@@ -260,6 +260,21 @@ describe('013 · antes de correrla (O-1)', () => {
   });
 });
 
+describe('013 · piso por topic (R2-1)', () => {
+  it('30 s por topic, antes de leer Vault y de gastar la compuerta, con return de trigger AFTER', () => {
+    const c = cuerpoDe('relay_push_bell');
+    const piso = c.indexOf("last_sent_at > now() - interval '30 seconds'");
+    expect(piso).toBeGreaterThan(-1);
+    expect(c).toMatch(/exists \(select 1 from public\.push_throttle where topic = new\.topic\s+and last_sent_at > now\(\) - interval '30 seconds'\)/);
+    expect(piso).toBeLessThan(c.indexOf('vault.decrypted_secrets'));
+    expect(piso).toBeLessThan(c.indexOf('insert into public.push_throttle'));
+  });
+  it('el riesgo H-7 queda acotado y dicho', () => {
+    expect(leer('013a_push_tablas.sql')).toMatch(/2 alertas por minuto por grupo/);
+    expect(leer('013b_push_disparo.sql')).toMatch(/piso de 30 s/i);
+  });
+});
+
 describe('013 · rollbacks (H-1, H-2)', () => {
   const rb = leer('013_rollback.sql').replace(/--.*$/gm, '').toLowerCase();
   it('013_rollback saca el trigger y los dos crons y NO toca publish_envelope', () => {

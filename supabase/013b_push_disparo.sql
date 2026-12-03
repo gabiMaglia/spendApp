@@ -4,7 +4,8 @@
 -- Segunda mitad de 013 (ver 013a). Requiere 013a aplicada. Contenido:
 --  4. `publish_envelope` suma `p_notify boolean default true`; la de 6 argumentos
 --     se borra (dos sobrecargas dan PGRST203 con llamadas por nombre).
---  5. Trigger `envelopes_zz_push` (después de `envelopes_z_notify`).
+--  5. Trigger `envelopes_zz_push` (después de `envelopes_z_notify`): piso de 30 s
+--     por topic, luego compuerta por (topic, autor) cada 5 min.
 --  6. Crons: purga cada 5 min y receipts cada 15.
 --
 -- ROLLBACK: `supabase/013_rollback.sql`.
@@ -80,6 +81,13 @@ begin
       return null;
     end if;
     if not exists (select 1 from public.push_tokens where topic = new.topic) then
+      return null;
+    end if;
+
+    -- Piso de 30 s por topic, sea quien sea el autor: acota el abuso de una prenda
+    -- inventada por sobre (H-7). Va antes de Vault y de la compuerta: no gasta nada.
+    if exists (select 1 from public.push_throttle where topic = new.topic
+                  and last_sent_at > now() - interval '30 seconds') then
       return null;
     end if;
 

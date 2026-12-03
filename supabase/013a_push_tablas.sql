@@ -34,9 +34,9 @@
 --
 -- RIESGO ACEPTADO (PO 2026-12-03, H-7): la compuerta es por (topic, autor) y el
 -- autor sale de `owner_tag`, que sale de un `owner_proof` que elige el cliente.
--- Un miembro que invente una prenda distinta en cada sobre abre la compuerta en
--- cada insert: una invocación de `push` por sobre, acotada sólo por la cuota de
--- ADR-017. No se agrega compuerta por topic.
+-- Un miembro que invente una prenda distinta en cada sobre abre la compuerta de
+-- su autor en cada insert. Lo acota el piso de 30 s por topic de 013b: como
+-- máximo 2 alertas por minuto por grupo (una invocación de `push` cada una).
 --
 -- ROLLBACK: `supabase/013_rollback.sql`. Deja `publish_envelope` de 7 args.
 -- NO recrear la de 6: con las dos, las llamadas por nombre dan PGRST203.

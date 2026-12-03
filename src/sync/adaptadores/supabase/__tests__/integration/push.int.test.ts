@@ -298,7 +298,7 @@ soloEn013('013 · push', () => {
       expect(r.data?.[0]?.seq).toBeGreaterThan(0);
     });
 
-    it('con secretos: manda {seq} con el header, una vez por (topic, autor) y por ventana', async () => {
+    it('con secretos: manda {seq} con el header; piso de 30 s por topic y compuerta por (topic, autor)', async () => {
       psql("select vault.create_secret('http://host.docker.internal:" + puerto + "/push', 'push_hook_url')");
       psql("select vault.create_secret('secreto-del-hook', 'push_hook_secret')");
       const t = topic();
@@ -315,7 +315,13 @@ soloEn013('013 · push', () => {
       await quieto();
       expect(recibidos.length).toBe(n0 + 1);
 
-      const r3 = await pub(c, t, 'devB'); // otro autor: su propia compuerta
+      await pub(c, t, 'devB'); // otro autor, pero dentro del piso de 30 s del topic: no avisa
+      await quieto();
+      expect(recibidos.length).toBe(n0 + 1);
+
+      // Pasados los 30 s (se simulan moviendo la marca) cada autor tiene su compuerta.
+      psql(`update public.push_throttle set last_sent_at = last_sent_at - interval '31 seconds' where topic = '${t}'`);
+      const r3 = await pub(c, t, 'devB');
       await esperar(() => recibidos.length > n0 + 1);
       expect(recibidos.length).toBe(n0 + 2);
       expect(JSON.parse(recibidos[n0 + 1].body)).toEqual({ seq: r3.data[0].seq });
