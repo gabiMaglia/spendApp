@@ -17,6 +17,10 @@
 -- ANTES DE CORRERLA
 --  · 011b aplicado: el pre-vuelo aborta si no lo está. Un buzón que se lista
 --    con la anon key haría del timbre un oráculo de actividad de cualquier grupo.
+--  · `publish_envelope` de producción es la de 011a: comparar
+--      select md5(prosrc) from pg_proc where proname = 'publish_envelope';
+--    con 26677e4a6b07df4786d456d5570cba81 (o 3b21c714e058927e9485d89d13ec199a
+--    sin blancos). Si difiere, alguien la tocó a mano: 013b la reemplaza entera.
 --  · Secretos de Vault (SQL editor, una sola vez; valores que dé T-298):
 --      select vault.create_secret('<url de la función push>', 'push_hook_url');
 --      select vault.create_secret('<secreto del hook>',       'push_hook_secret');
@@ -120,10 +124,12 @@ alter table public.push_tickets   enable row level security;
 revoke all on public.push_tokens, public.push_throttle, public.push_reg_quota, public.push_tickets
   from public, anon, authenticated;
 
--- Mínimos para las Edge Functions (no dependen de los default privileges).
-grant select, update, delete on public.push_tokens to service_role;
+-- Mínimos para las Edge Functions: se quita lo que dan los default privileges y
+-- se otorga sólo lo necesario.
+revoke all on public.push_tokens, public.push_throttle, public.push_tickets from service_role;
+grant select, delete on public.push_tokens to service_role;
 grant select, insert, delete on public.push_tickets to service_role;
-grant select on public.push_throttle to service_role;
+grant select, update on public.push_throttle to service_role;  -- update: consume el seq
 
 -- 3 · Alta y baja ---------------------------------------------------------------
 -- Declarativa: el conjunto de topics de ese `reg_id` pasa a ser exactamente

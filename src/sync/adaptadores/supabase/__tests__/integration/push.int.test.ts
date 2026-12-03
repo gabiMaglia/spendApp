@@ -59,6 +59,24 @@ const tokenExpo = () => `ExponentPushToken[${unico()}${unico()}]`;
 const topic = () => randomBytes(32).toString('hex');
 const filas = (where: string) => Number(psql(`select count(*) from public.push_tokens where ${where}`));
 
+const SQL_011B_ROLLBACK = join(__dirname, '../../../../../../supabase/011b_rollback.sql');
+const SQL_011B = join(__dirname, '../../../../../../supabase/011b_relay_rls_corte.sql');
+const psqlArchivo = (f: string, antes = '') =>
+  execFileSync('docker', ['exec', '-i', DB, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres', '-q'], {
+    input: antes + readFileSync(f, 'utf8'),
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+
+// B-1/R2-3: el rollback de 011b tiene que correr SIN 013 (hoy en producción).
+(env.SUPA_INT_STAGE === '011b' ? describe : describe.skip)('011b_rollback sin 013', () => {
+  it('corre sin error y se puede volver a cortar', () => {
+    expect(psql("select count(*) from pg_proc where proname = 'publish_envelope'")).toBe('1');
+    expect(() => psqlArchivo(SQL_011B_ROLLBACK)).not.toThrow();
+    expect(() => psqlArchivo(SQL_011B)).not.toThrow();
+  });
+});
+
 const soloEn013 = env.SUPA_INT_STAGE === '013' ? describe : describe.skip;
 
 soloEn013('013 · push', () => {
@@ -104,9 +122,9 @@ soloEn013('013 · push', () => {
 
     it('service_role tiene los grants mínimos que usan las Edge Functions (H-9)', () => {
       const t = (tabla: string, p: string) => psql(`select has_table_privilege('service_role', 'public.${tabla}', '${p}')`);
-      expect([t('push_tokens', 'select'), t('push_tokens', 'update'), t('push_tokens', 'delete')]).toEqual(['t', 't', 't']);
+      expect([t('push_tokens', 'select'), t('push_tokens', 'delete'), t('push_tokens', 'update')]).toEqual(['t', 't', 'f']);
       expect([t('push_tickets', 'insert'), t('push_tickets', 'select'), t('push_tickets', 'delete')]).toEqual(['t', 't', 't']);
-      expect(t('push_throttle', 'select')).toBe('t');
+      expect([t('push_throttle', 'select'), t('push_throttle', 'update'), t('push_throttle', 'insert')]).toEqual(['t', 't', 'f']);
     });
 
     it('es declarativa: reemplaza el conjunto, cambia de token y guarda el hash', async () => {
@@ -202,6 +220,30 @@ soloEn013('013 · push', () => {
       expect(psql("select count(*) from cron.job where jobname in ('purge_push','push_receipts')")).toBe('2');
     });
 
+    it('013b aborta sin 013a y no deja nada cambiado', () => {
+      const antes = 'begin;\nalter table public.push_tokens rename to push_tokens_x;\n';
+      expect(() => psqlArchivo(SQL_013[1], antes)).toThrow(/falta correr 013a/);
+      expect(psql("select to_regclass('public.push_tokens') is not null")).toBe('t');
+    });
+
+    it('013_rollback apaga el timbre y el sync sigue andando; 013b lo vuelve a armar', async () => {
+      psqlArchivo(join(__dirname, '../../../../../../supabase/013_rollback.sql'));
+      try {
+        expect(psql("select count(*) from pg_trigger where tgname = 'envelopes_zz_push'")).toBe('0');
+        expect(psql("select count(*) from cron.job where jobname in ('purge_push','push_receipts')")).toBe('0');
+        expect(psql("select count(*) from pg_proc where proname = 'publish_envelope'")).toBe('1');
+        const t = topic();
+        const c = await conCuenta();
+        const r = await c.rpc('publish_envelope', { p_topic: t, p_payload: 'x', p_sender: 'a' });
+        expect(r.error).toBeNull();
+        expect(r.data[0].seq).toBeGreaterThan(0);
+      } finally {
+        psqlArchivo(SQL_013[1]);
+      }
+      expect(psql("select count(*) from pg_trigger where tgname = 'envelopes_zz_push'")).toBe('1');
+      expect(psql("select count(*) from cron.job where jobname in ('purge_push','push_receipts')")).toBe('2');
+    });
+
     it('aborta si 011b no está aplicado', () => {
       psql('grant select on public.envelopes to anon');
       try {
@@ -286,23 +328,32 @@ soloEn013('013 · push', () => {
       expect(psql(`select seq from public.push_throttle where topic = '${t}'`)).toBe(String(r.data[0].seq));
     });
 
-    it('cliente viejo (6 args por nombre) y p_notify nulo publican y avisan', async () => {
+    it('la función consume el seq una sola vez (update ... set seq = null)', async () => {
       const t = topic();
       const c = await registrar(t);
-      const n0 = recibidos.length;
+      const r = await pub(c, t, 'devA');
+      const q = `update public.push_throttle set seq = null where seq = ${r.data[0].seq} and last_sent_at > now() - interval '2 minutes' returning topic`;
+      expect(psql(q).split('\n')[0]).toBe(t);
+      expect(psql(q).split('\n')[0]).not.toBe(t); // ya consumido: UPDATE 0
+    });
+
+    it('cliente viejo (6 args por nombre) y p_notify nulo publican y avisan', async () => {
+      const llego = (seq: number) => recibidos.some((r) => JSON.parse(r.body).seq === seq);
+      const t = topic();
+      const c = await registrar(t);
       const viejo = await c.rpc('publish_envelope', {
         p_topic: t, p_payload: 'x', p_sender: 'v', p_compactable: false, p_owner_proof: null, p_ckey: null,
       });
       expect(viejo.error).toBeNull();
-      await esperar(() => recibidos.length > n0);
-      expect(recibidos.length).toBe(n0 + 1);
+      await esperar(() => llego(viejo.data[0].seq));
+      expect(llego(viejo.data[0].seq)).toBe(true);
 
       const t2 = topic();
       const c2 = await registrar(t2);
-      const n1 = recibidos.length;
-      expect((await pub(c2, t2, 'devA', { p_notify: null })).error).toBeNull();
-      await esperar(() => recibidos.length > n1);
-      expect(recibidos.length).toBe(n1 + 1);
+      const nulo = await pub(c2, t2, 'devA', { p_notify: null });
+      expect(nulo.error).toBeNull();
+      await esperar(() => llego(nulo.data[0].seq));
+      expect(llego(nulo.data[0].seq)).toBe(true);
     });
 
     it('una URL de Vault inválida no rompe la publicación', async () => {

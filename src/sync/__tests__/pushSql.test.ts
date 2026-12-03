@@ -221,10 +221,13 @@ describe('013 · endurecimiento tras la revisión (T-297)', () => {
     const c = cuerpoDe('relay_push_bell');
     expect(c.indexOf('vault.decrypted_secrets')).toBeLessThan(c.indexOf('insert into public.push_throttle'));
   });
+  it('R2-4: antes de otorgar, quita todo lo que service_role tenga por default', () => {
+    expect(bajo).toMatch(/revoke all on public\.push_tokens, public\.push_throttle, public\.push_tickets from service_role/);
+  });
   it('H-9: grants explícitos y mínimos a service_role', () => {
-    expect(bajo).toMatch(/grant select, update, delete on public\.push_tokens to service_role/);
+    expect(bajo).toMatch(/grant select, delete on public\.push_tokens to service_role/);
     expect(bajo).toMatch(/grant select, insert, delete on public\.push_tickets to service_role/);
-    expect(bajo).toMatch(/grant select on public\.push_throttle to service_role/);
+    expect(bajo).toMatch(/grant select, update on public\.push_throttle to service_role/);
   });
   it('H-13: receipts no llama si la URL derivada es igual a la original', () => {
     const c = cuerpoDe('push_receipts_tick');
@@ -249,6 +252,14 @@ describe('013 · decisiones del PO 2026-12-03', () => {
   });
 });
 
+describe('013 · antes de correrla (O-1)', () => {
+  it('manda a comparar el md5 de publish_envelope de producción', () => {
+    const a = leer('013a_push_tablas.sql');
+    expect(a).toContain('26677e4a6b07df4786d456d5570cba81');
+    expect(a).toContain('3b21c714e058927e9485d89d13ec199a');
+  });
+});
+
 describe('013 · rollbacks (H-1, H-2)', () => {
   const rb = leer('013_rollback.sql').replace(/--.*$/gm, '').toLowerCase();
   it('013_rollback saca el trigger y los dos crons y NO toca publish_envelope', () => {
@@ -263,8 +274,9 @@ describe('013 · rollbacks (H-1, H-2)', () => {
   });
   it('011b_rollback usa la firma de 7 args y saca el trigger primero', () => {
     const r = leer('011b_rollback.sql').replace(/--.*$/gm, '').toLowerCase();
-    expect(r).toMatch(/publish_envelope\(text, text, text, boolean, text, text, boolean\)/);
     expect(r).not.toMatch(/publish_envelope\(text, text, text, boolean, text, text\)/);
+    expect(r).not.toMatch(/publish_envelope\(/); // R2-3: sin lista de argumentos, sirve con 6 o 7
+    expect(r).toMatch(/public\.publish_envelope,/);
     expect(r.indexOf('drop trigger if exists envelopes_zz_push')).toBeGreaterThan(-1);
     expect(r.indexOf('drop trigger if exists envelopes_zz_push')).toBeLessThan(r.indexOf('grant select on public.envelopes'));
   });
