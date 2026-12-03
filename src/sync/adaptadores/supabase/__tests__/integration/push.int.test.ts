@@ -4,6 +4,7 @@
  * Sólo corre en la etapa 013.
  */
 import { execFileSync } from 'child_process';
+import { randomBytes } from 'crypto';
 import { createServer, type Server } from 'http';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -23,7 +24,7 @@ const ANON = env.SUPA_INT_ANON!;
 const SERVICE = env.SUPA_INT_SERVICE!;
 const CAPTCHA = 'XXXX.DUMMY.TOKEN.XXXX';
 const DB = 'supabase_db_splitp2p-int';
-const SQL_013 = join(__dirname, '../../../../../../supabase/013_push.sql');
+const SQL_013 = ['013a_push_tablas.sql', '013b_push_disparo.sql'].map((f) => join(__dirname, '../../../../../../supabase', f));
 
 const sinSesion = () => createClient(URL, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
 const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -43,16 +44,19 @@ async function conCuenta(): Promise<SupabaseClient> {
 const psql = (sql: string): string =>
   execFileSync('docker', ['exec', DB, 'psql', '-U', 'postgres', '-d', 'postgres', '-Atc', sql], { encoding: 'utf8' }).trim();
 const aplicar013 = () =>
-  execFileSync('docker', ['exec', '-i', DB, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres', '-q'], {
-    input: readFileSync(SQL_013),
-    encoding: 'utf8',
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
+  SQL_013.forEach((f) =>
+    execFileSync('docker', ['exec', '-i', DB, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres', '-q'], {
+      input: readFileSync(f),
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+    }),
+  );
 
 const unico = () => Math.random().toString(36).slice(2, 12);
 const secreto = () => (unico() + unico() + unico() + unico()).padEnd(40, 'x');
 const tokenExpo = () => `ExponentPushToken[${unico()}${unico()}]`;
-const topic = () => `t-${Date.now()}-${unico()}`;
+// Los topics reales son sha256 hex (envelopeCrypto.deriveTopic).
+const topic = () => randomBytes(32).toString('hex');
 const filas = (where: string) => Number(psql(`select count(*) from public.push_tokens where ${where}`));
 
 const soloEn013 = env.SUPA_INT_STAGE === '013' ? describe : describe.skip;
@@ -72,6 +76,37 @@ soloEn013('013 · push', () => {
       const args = { p_reg_secret: secreto(), p_token: tokenExpo(), p_topics: [topic()], p_lang: 'es' };
       expect((await sinSesion().rpc('register_push', args)).error).not.toBeNull();
       expect((await (await conCuenta()).rpc('register_push', args)).error).toBeNull();
+    });
+
+    it('rechaza con 22023 un topic que no es sha256 hex', async () => {
+      const c = await conCuenta();
+      for (const t of ['t-1', 'A'.repeat(64), 'a'.repeat(63), 'a'.repeat(65)]) {
+        const r = await c.rpc('register_push', { p_reg_secret: secreto(), p_token: tokenExpo(), p_topics: [t], p_lang: 'es' });
+        expect(r.error?.code).toBe('22023');
+      }
+      expect(Number(psql("select count(*) from public.push_tokens where topic !~ '^[0-9a-f]{64}$'"))).toBe(0);
+    });
+
+    it('un token que vuelve con secreto nuevo pierde los topics del reg_id anterior (H-10)', async () => {
+      const c = await conCuenta();
+      const [tok, viejo, nuevo] = [tokenExpo(), topic(), topic()];
+      await c.rpc('register_push', { p_reg_secret: secreto(), p_token: tok, p_topics: [viejo], p_lang: 'es' });
+      await c.rpc('register_push', { p_reg_secret: secreto(), p_token: tok, p_topics: [nuevo], p_lang: 'es' });
+      expect(filas(`topic = '${viejo}'`)).toBe(0);
+      expect(filas(`topic = '${nuevo}'`)).toBe(1);
+    });
+
+    it('anon no ejecuta unregister_push ni push_receipts_tick; authenticated tampoco el tick', async () => {
+      expect((await sinSesion().rpc('unregister_push', { p_reg_secret: secreto() })).error).not.toBeNull();
+      expect((await sinSesion().rpc('push_receipts_tick')).error).not.toBeNull();
+      expect((await (await conCuenta()).rpc('push_receipts_tick')).error).not.toBeNull();
+    });
+
+    it('service_role tiene los grants mínimos que usan las Edge Functions (H-9)', () => {
+      const t = (tabla: string, p: string) => psql(`select has_table_privilege('service_role', 'public.${tabla}', '${p}')`);
+      expect([t('push_tokens', 'select'), t('push_tokens', 'update'), t('push_tokens', 'delete')]).toEqual(['t', 't', 't']);
+      expect([t('push_tickets', 'insert'), t('push_tickets', 'select'), t('push_tickets', 'delete')]).toEqual(['t', 't', 't']);
+      expect(t('push_throttle', 'select')).toBe('t');
     });
 
     it('es declarativa: reemplaza el conjunto, cambia de token y guarda el hash', async () => {
@@ -242,6 +277,59 @@ soloEn013('013 · push', () => {
       await esperar(() => recibidos.length > n0 + 1);
       expect(recibidos.length).toBe(n0 + 2);
       expect(JSON.parse(recibidos[n0 + 1].body)).toEqual({ seq: r3.data[0].seq });
+    });
+
+    it('la compuerta guarda el seq del sobre que la abrió (H-6)', async () => {
+      const t = topic();
+      const c = await registrar(t);
+      const r = await pub(c, t, 'devA');
+      expect(psql(`select seq from public.push_throttle where topic = '${t}'`)).toBe(String(r.data[0].seq));
+    });
+
+    it('cliente viejo (6 args por nombre) y p_notify nulo publican y avisan', async () => {
+      const t = topic();
+      const c = await registrar(t);
+      const n0 = recibidos.length;
+      const viejo = await c.rpc('publish_envelope', {
+        p_topic: t, p_payload: 'x', p_sender: 'v', p_compactable: false, p_owner_proof: null, p_ckey: null,
+      });
+      expect(viejo.error).toBeNull();
+      await esperar(() => recibidos.length > n0);
+      expect(recibidos.length).toBe(n0 + 1);
+
+      const t2 = topic();
+      const c2 = await registrar(t2);
+      const n1 = recibidos.length;
+      expect((await pub(c2, t2, 'devA', { p_notify: null })).error).toBeNull();
+      await esperar(() => recibidos.length > n1);
+      expect(recibidos.length).toBe(n1 + 1);
+    });
+
+    it('una URL de Vault inválida no rompe la publicación', async () => {
+      psql("delete from vault.secrets where name = 'push_hook_url'");
+      psql("select vault.create_secret('::::no-url', 'push_hook_url')");
+      try {
+        const t = topic();
+        const c = await registrar(t);
+        const r = await pub(c, t, 'devA');
+        expect(r.error).toBeNull();
+        expect(r.data[0].seq).toBeGreaterThan(0);
+      } finally {
+        psql("delete from vault.secrets where name = 'push_hook_url'");
+        psql("select vault.create_secret('http://host.docker.internal:" + puerto + "/push', 'push_hook_url')");
+      }
+    });
+
+    it('sin secretos en Vault no se gasta la compuerta', async () => {
+      psql("delete from vault.secrets where name = 'push_hook_secret'");
+      try {
+        const t = topic();
+        const c = await registrar(t);
+        await pub(c, t, 'devA');
+        expect(psql(`select count(*) from public.push_throttle where topic = '${t}'`)).toBe('0');
+      } finally {
+        psql("select vault.create_secret('secreto-del-hook', 'push_hook_secret')");
+      }
     });
 
     it('p_notify = false no dispara ni gasta la compuerta; sin tokens no se anota nada', async () => {

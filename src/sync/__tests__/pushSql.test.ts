@@ -8,7 +8,10 @@ import { join } from 'path';
  * Que Postgres se comporte así lo prueba `push.int.test.ts` contra Supabase local.
  */
 const RAIZ = join(__dirname, '..', '..', '..');
-const crudo = readFileSync(join(RAIZ, 'supabase', '013_push.sql'), 'utf8');
+// 013 va en dos archivos para no pasar el tope de 400 líneas: a = tablas y RPC, b = disparo.
+const leer = (f: string) => readFileSync(join(RAIZ, 'supabase', f), 'utf8');
+const ARCHIVOS = ['013a_push_tablas.sql', '013b_push_disparo.sql'];
+const crudo = ARCHIVOS.map(leer).join('\n');
 const sql = crudo.replace(/--.*$/gm, '');
 const bajo = sql.toLowerCase().replace(/[ \t]+/g, ' '); // tolera columnas alineadas
 
@@ -27,11 +30,19 @@ function tablaDe(nombre: string): string {
 }
 
 describe('013 · tamaño y forma', () => {
-  it('es una sola transacción idempotente y no pasa el tope de 400 líneas', () => {
-    expect(crudo.split('\n').length).toBeLessThanOrEqual(400);
-    expect(bajo).toMatch(/\bbegin;/);
-    expect(bajo).toMatch(/\bcommit;/);
+  it('cada archivo es una transacción idempotente, bajo el tope de 400 líneas y con lock_timeout (H-3)', () => {
+    for (const f of ARCHIVOS) {
+      const t = leer(f);
+      expect(t.split('\n').length).toBeLessThanOrEqual(400);
+      const q = t.replace(/--.*$/gm, '').toLowerCase();
+      expect(q).toMatch(/\bbegin;\s*set local lock_timeout = '3s';/);
+      expect(q).toMatch(/\bcommit;/);
+    }
     expect(bajo).not.toMatch(/create table (?!if not exists)/);
+  });
+  it('013b se niega a correr sin 013a', () => {
+    const b = leer(ARCHIVOS[1]).replace(/--.*$/gm, '').toLowerCase();
+    expect(b).toMatch(/raise exception[^;]*013a/);
   });
   it('refresca el caché de PostgREST', () => {
     expect(bajo).toMatch(/notify pgrst, 'reload schema'/);
@@ -43,7 +54,8 @@ describe('013 · pre-vuelo (H-3)', () => {
     const pre = bajo.indexOf('raise exception');
     expect(pre).toBeGreaterThan(-1);
     expect(pre).toBeLessThan(bajo.indexOf('create table'));
-    expect(bajo).toMatch(/role_table_grants/);
+    expect(bajo).toMatch(/has_table_privilege\('anon', 'public\.envelopes'/);
+    expect(bajo).toMatch(/has_table_privilege\('authenticated', 'public\.envelopes'/);
     expect(bajo).toMatch(/pubname = 'supabase_realtime'/);
     expect(bajo).toMatch(/relay_quota_config/);
   });
@@ -73,7 +85,7 @@ describe('013 · push_tokens (criterios 1 y 7)', () => {
       expect(bajo).toMatch(new RegExp(`alter table public\\.${t} enable row level security`));
       expect(bajo).toMatch(new RegExp(`revoke all on [^;]*public\\.${t}\\b[^;]*from[^;]*anon, authenticated`));
     }
-    expect(bajo).not.toMatch(/grant [^;]*on (table )?public\.push_[a-z_]+ to/);
+    expect(bajo).not.toMatch(/grant [^;]*on (table )?public\.push_[a-z_]+ to (public|anon|authenticated)/);
   });
   it('push_tickets y push_reg_quota no guardan topic', () => {
     expect(tablaDe('push_tickets')).not.toContain('topic');
@@ -122,7 +134,7 @@ describe('013 · publish_envelope con p_notify (criterio 5)', () => {
   });
   it('p_notify viaja por set_config local a la transacción, antes del insert', () => {
     const c = cuerpoDe('publish_envelope');
-    expect(c).toMatch(/set_config\('hushsplit\.notify', case when p_notify then 'on' else 'off' end, true\)/);
+    expect(c).toMatch(/set_config\('hushsplit\.notify', case when coalesce\(p_notify, true\) then 'on' else 'off' end, true\)/);
     expect(c.indexOf('set_config')).toBeLessThan(c.indexOf('insert into'));
   });
   it('repite revoke/grant sólo a authenticated con la firma nueva', () => {
@@ -157,16 +169,16 @@ describe('013 · trigger envelopes_zz_push (criterios 3, 4 y 6)', () => {
     expect(c).toMatch(/current_setting\('hushsplit\.notify', true\) = 'off'/);
     expect(c).toMatch(/exists \(select 1 from public\.push_tokens where topic = new\.topic\)/);
   });
-  it('lee URL y secreto dedicados de Vault y manda sólo seq, con timeout de 1500 ms', () => {
+  it('lee URL y secreto dedicados de Vault y manda sólo seq, con timeout de 5 s (H-12)', () => {
     expect(c).toContain("'push_hook_url'");
     expect(c).toContain("'push_hook_secret'");
     expect(c).toMatch(/vault\.decrypted_secrets/);
     expect(c).toMatch(/jsonb_build_object\('seq', new\.seq\)/);
-    expect(c).toMatch(/timeout_milliseconds => 1500/);
+    expect(c).toMatch(/timeout_milliseconds => 5000/);
     expect(c).toMatch(/'x-push-secret'/);
   });
-  it('nunca nombra la llave de servicio ni guarda el secreto en el trigger', () => {
-    expect(bajo).not.toContain('service_role');
+  it('el trigger no usa la llave de servicio ni guarda el secreto en sus argumentos', () => {
+    expect(c).not.toContain('service_role');
     expect(bajo).not.toMatch(/create trigger envelopes_zz_push[^;]*execute function public\.relay_push_bell\([^)]+\)/);
   });
   it('no existe collapse, tag ni HMAC de topic en el SQL (viven en la función)', () => {
@@ -191,5 +203,69 @@ describe('013 · purgas y receipts', () => {
   });
   it('las funciones de cron no las ejecuta nadie de la app', () => {
     expect(bajo).toMatch(/revoke execute on function public\.purge_push\(\), public\.push_receipts_tick\(\) from public, anon, authenticated/);
+  });
+});
+
+describe('013 · endurecimiento tras la revisión (T-297)', () => {
+  it('H-4: topic es sha256 hex, en la tabla y en register_push (22023)', () => {
+    expect(tablaDe('push_tokens')).toMatch(/topic\s+text not null check \(topic ~ '\^\[0-9a-f\]\{64\}\$'\)/);
+    expect(cuerpoDe('register_push')).toMatch(/!~ '\^\[0-9a-f\]\{64\}\$'/);
+  });
+  it('H-6: la compuerta guarda el seq y la función lo resuelve ahí', () => {
+    expect(tablaDe('push_throttle')).toMatch(/seq\s+bigint/);
+    const c = cuerpoDe('relay_push_bell');
+    expect(c).toMatch(/insert into public\.push_throttle \(topic, author, last_sent_at, seq\)/);
+    expect(c).toMatch(/set last_sent_at = excluded\.last_sent_at, seq = excluded\.seq/);
+  });
+  it('OBS-3: Vault se lee antes de gastar la compuerta', () => {
+    const c = cuerpoDe('relay_push_bell');
+    expect(c.indexOf('vault.decrypted_secrets')).toBeLessThan(c.indexOf('insert into public.push_throttle'));
+  });
+  it('H-9: grants explícitos y mínimos a service_role', () => {
+    expect(bajo).toMatch(/grant select, update, delete on public\.push_tokens to service_role/);
+    expect(bajo).toMatch(/grant select, insert, delete on public\.push_tickets to service_role/);
+    expect(bajo).toMatch(/grant select on public\.push_throttle to service_role/);
+  });
+  it('H-13: receipts no llama si la URL derivada es igual a la original', () => {
+    const c = cuerpoDe('push_receipts_tick');
+    expect(c).toMatch(/v_recibos = v_url/);
+  });
+  it('H-15 y H-16: p_notify nulo cuenta como true y publish_envelope fija search_path vacío', () => {
+    const c = cuerpoDe('publish_envelope');
+    expect(c).toMatch(/case when coalesce\(p_notify, true\)/);
+    expect(c).toMatch(/set search_path = ''/);
+  });
+  it('H-10: gana el último alta también sobre filas de otro reg_id con el mismo token', () => {
+    expect(cuerpoDe('register_push')).toMatch(/where token = p_token and reg_id <> v_reg/);
+  });
+});
+
+describe('013 · decisiones del PO 2026-12-03', () => {
+  it('H-8a: sin throttle por destinatario (push_tokens no tiene last_pushed_at)', () => {
+    expect(bajo).not.toContain('last_pushed_at');
+  });
+  it('H-7: el riesgo de la prenda inventada queda dicho en el docblock', () => {
+    expect(leer('013a_push_tablas.sql')).toMatch(/RIESGO ACEPTADO[\s\S]*owner_proof/);
+  });
+});
+
+describe('013 · rollbacks (H-1, H-2)', () => {
+  const rb = leer('013_rollback.sql').replace(/--.*$/gm, '').toLowerCase();
+  it('013_rollback saca el trigger y los dos crons y NO toca publish_envelope', () => {
+    expect(rb).toMatch(/drop trigger if exists envelopes_zz_push on public\.envelopes/);
+    expect(rb).toContain("cron.unschedule('purge_push')");
+    expect(rb).toContain("cron.unschedule('push_receipts')");
+    expect(rb).not.toMatch(/publish_envelope/);
+  });
+  it('013 apunta al archivo de rollback en vez de describirlo', () => {
+    expect(crudo).toContain('013_rollback.sql');
+    expect(crudo).not.toMatch(/recrear `publish_envelope` de 6/);
+  });
+  it('011b_rollback usa la firma de 7 args y saca el trigger primero', () => {
+    const r = leer('011b_rollback.sql').replace(/--.*$/gm, '').toLowerCase();
+    expect(r).toMatch(/publish_envelope\(text, text, text, boolean, text, text, boolean\)/);
+    expect(r).not.toMatch(/publish_envelope\(text, text, text, boolean, text, text\)/);
+    expect(r.indexOf('drop trigger if exists envelopes_zz_push')).toBeGreaterThan(-1);
+    expect(r.indexOf('drop trigger if exists envelopes_zz_push')).toBeLessThan(r.indexOf('grant select on public.envelopes'));
   });
 });

@@ -40,7 +40,8 @@ if [[ "$STAGE" != "010" ]]; then aplicar "$RAIZ/supabase/011a_relay_rls_aditiva.
 if [[ "$STAGE" == "011b" || "$STAGE" == "013" ]]; then aplicar "$RAIZ/supabase/011b_relay_rls_corte.sql"; fi
 if [[ "$STAGE" == "013" ]]; then
   aplicar "$RAIZ/supabase/012_borrar_mi_cuenta.sql"
-  aplicar "$RAIZ/supabase/013_push.sql"
+  aplicar "$RAIZ/supabase/013a_push_tablas.sql"
+  aplicar "$RAIZ/supabase/013b_push_disparo.sql"
 fi
 
 # `db reset` reinicia Realtime y Auth: hasta que estén sanos, el primer canal
