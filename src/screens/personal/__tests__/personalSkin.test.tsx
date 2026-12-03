@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react-native';
-import { PersonalMonthNav } from '@/src/screens/personal/components/PersonalMonthNav';
+import { NavegadorDeMes } from '@/src/components/NavegadorDeMes';
 import { MovimientosHeader } from '@/src/screens/personal/components/MovimientosHeader';
 import { MovimientosList } from '@/src/screens/personal/components/MovimientosList';
 import { useSettingsStore } from '@/src/store/settingsStore';
@@ -16,7 +16,7 @@ describe.each(['default', 'aero'] as const)('Personal con skin %s', skinId => {
   beforeEach(() => useSettingsStore.setState({ skin: skinId, reduceAnimations: false }));
 
   it('el navegador de mes conserva su testID y su mes', () => {
-    render(<PersonalMonthNav activeMonth="2026-09" atCurrentMonth onChangeMonth={() => {}} />);
+    render(<NavegadorDeMes activeMonth="2026-09" atCurrentMonth onChangeMonth={() => {}} />);
     expect(screen.getByTestId('month-nav')).toBeTruthy();
   });
 

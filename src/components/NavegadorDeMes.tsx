@@ -9,29 +9,38 @@ import { hapticSeleccionar } from '@/src/utils/haptics';
 import { monthLabel, nextMonth, prevMonth } from '@/src/screens/personal/utils/monthLabel';
 
 /**
- * Navegador de mes de Personal — mármol de fondo, patrón "franja" (PO
- * 2026-09-22): tercera variante, para no repetir la del header ni la de
- * Movimientos en la misma pantalla.
+ * Navegador de mes de Personal y de Métricas (T-308) — mármol de fondo, patrón
+ * "franja" (PO 2026-09-22): tercera variante, para no repetir la del header
+ * ni la de Movimientos en la misma pantalla.
  */
-export function PersonalMonthNav({
-  activeMonth, atCurrentMonth, onChangeMonth,
+export function NavegadorDeMes({
+  activeMonth, atCurrentMonth, onChangeMonth, testID = 'month-nav',
 }: {
   activeMonth: string;
   atCurrentMonth: boolean;
   onChangeMonth: (month: string) => void;
+  testID?: string;
 }) {
   const skin = useSkinTokens();
   const c = skin.colors;
 
   return (
-    <MarmolPill testID="month-nav" patron="franja" style={styles.monthNav}>
-      <Pressable onPress={() => { hapticSeleccionar(); onChangeMonth(prevMonth(activeMonth)); }} hitSlop={12}>
+    <MarmolPill testID={testID} patron="franja" style={styles.monthNav}>
+      <Pressable
+        testID={`${testID}-anterior`}
+        accessibilityRole="button"
+        onPress={() => { hapticSeleccionar(); onChangeMonth(prevMonth(activeMonth)); }}
+        hitSlop={12}
+      >
         <Ionicons name="chevron-back" size={19} color={c.textSecondary} />
       </Pressable>
       <Text style={{ fontSize: 15, fontWeight: '700', color: c.text }}>
         {monthLabel(activeMonth)}
       </Text>
       <Pressable
+        testID={`${testID}-siguiente`}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: atCurrentMonth }}
         onPress={() => { hapticSeleccionar(); onChangeMonth(nextMonth(activeMonth)); }}
         disabled={atCurrentMonth}
         hitSlop={12}

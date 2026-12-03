@@ -29,7 +29,7 @@ import { useMonthRollover } from '@/src/screens/personal/hooks/useMonthRollover'
 import { useBudgetSummary } from '@/src/screens/personal/hooks/useBudgetSummary';
 import { useMovimientosPersonales } from '@/src/screens/personal/hooks/useMovimientosPersonales';
 import { useRemoveEntry } from '@/src/screens/personal/hooks/useRemoveEntry';
-import { PersonalMonthNav } from '@/src/screens/personal/components/PersonalMonthNav';
+import { NavegadorDeMes } from '@/src/components/NavegadorDeMes';
 import { PersonalBudgetMeter } from '@/src/screens/personal/components/PersonalBudgetMeter';
 import { MovimientosHeader } from '@/src/screens/personal/components/MovimientosHeader';
 import { MovimientosList } from '@/src/screens/personal/components/MovimientosList';
@@ -129,7 +129,7 @@ export default function PersonalScreen() {
               (opción A): el neto grande, Te deben / Debés como desglose. */}
           <SaldoNeto noTop owedToYou={owedToMe} youOwe={youOwe} code={cur} />
 
-          <PersonalMonthNav
+          <NavegadorDeMes
             activeMonth={activeMonth}
             atCurrentMonth={atCurrentMonth}
             onChangeMonth={setActiveMonth}
