@@ -10,7 +10,7 @@ import { join } from 'path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const env = Object.fromEntries(
-  readFileSync(join(__dirname, '../../../../tools/supabase-int/int.env'), 'utf8')
+  readFileSync(join(__dirname, '../../../../../../tools/supabase-int/int.env'), 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((l) => {
