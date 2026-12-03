@@ -50,7 +50,7 @@ function aportes(f: FuentesMetricas): Aporte[] {
   return [...deGrupo, ...personales].filter(a => a.monto > 0);
 }
 
-function semanaDe(ts: number): 0 | 1 | 2 | 3 {
+export function semanaDe(ts: number): 0 | 1 | 2 | 3 {
   const dia = new Date(ts).getDate();
   return dia <= 7 ? 0 : dia <= 14 ? 1 : dia <= 21 ? 2 : 3;
 }

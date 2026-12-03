@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { IconoGlifo } from '@/src/components/IconoGlifo';
 import type { IdGlifo } from '@/src/components/glifos';
@@ -27,13 +27,15 @@ import { hapticSeleccionar } from '@/src/utils/haptics';
 export type SegmentedVariant = 'control' | 'tabs';
 
 export function Segmented<T extends string>({
-  options, value, onChange, compact, variant = 'control', scroll, fondo, borde = 'abajo',
+  options, value, onChange, compact, variant = 'control', scroll, fondo, borde = 'abajo', style,
 }: {
   /** `icon` sólo se dibuja en `tabs`; en `control` no hay lugar. */
   options: { key: T; label: string; icon?: keyof typeof Ionicons.glyphMap; /** Glifo propio de trazo; gana sobre `icon`. */ glifo?: IdGlifo }[];
   value: T;
   onChange: (v: T) => void;
   compact?: boolean;
+  /** Sólo `control`: márgenes de quien lo pone, sin sumar un View envoltorio (T-216 cuenta nodos). */
+  style?: ViewStyle;
   variant?: SegmentedVariant;
   /**
    * Para cuando las opciones son muchas y de largo variable —los filtros por
@@ -166,7 +168,7 @@ export function Segmented<T extends string>({
   }
 
   return (
-    <View style={[styles.segWrap, { backgroundColor: c.hair2, borderRadius: compact ? 9 : 11 }]}>
+    <View style={[styles.segWrap, { backgroundColor: c.hair2, borderRadius: compact ? 9 : 11 }, style]}>
       {options.map(o => {
         const on = o.key === value;
         return (
