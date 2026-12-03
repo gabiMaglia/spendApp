@@ -24,8 +24,9 @@ export function BloqueLoQueTeToco({
 }) {
   const { t } = useTranslation();
   const c = useColors();
-  const hayComparacion = mesAnterior > 0;
-  const variacion = hayComparacion ? Math.round(((monto - mesAnterior) / mesAnterior) * 100) : 0;
+  const variacion = mesAnterior > 0 ? Math.round(((monto - mesAnterior) / mesAnterior) * 100) : 0;
+  // «0% más» no dice nada: si redondea a 0 se calla la comparación.
+  const hayComparacion = variacion !== 0;
   const sube = variacion > 0;
   const montoTxt = formatMoney(monto, moneda);
 
@@ -41,7 +42,7 @@ export function BloqueLoQueTeToco({
       <Text style={[Typography.amountXL, { color: c.text }]}>{montoTxt}</Text>
       {hayComparacion && (
         <Text testID="metricas-delta" style={[Typography.bodyS, styles.delta, { color: c.textSecondary }]}>
-          {variacion === 0 ? '' : sube ? '▲ ' : '▼ '}
+          {sube ? '▲ ' : '▼ '}
           {t('activity.metrics.vs_previous', { pct: Math.abs(variacion), mes: nombreMes })}
         </Text>
       )}

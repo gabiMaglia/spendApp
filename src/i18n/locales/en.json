@@ -325,7 +325,7 @@
     "time_yesterday": "yesterday",
     "time_days": "{{count}} days ago",
     "metrics": {
-      "tab_feed": "Activity",
+      "tab_feed": "Feed",
       "tab_metrics": "Metrics",
       "your_share": "Your share",
       "vs_previous": "{{pct}}% vs {{mes}}",
