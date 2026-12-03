@@ -323,7 +323,28 @@
     "time_minutes": "hace {{count}} min",
     "time_hours": "hace {{count}} h",
     "time_yesterday": "ayer",
-    "time_days": "hace {{count}} días"
+    "time_days": "hace {{count}} días",
+    "metrics": {
+      "tab_feed": "Movimientos",
+      "tab_metrics": "Métricas",
+      "your_share": "Lo que te tocó",
+      "vs_previous": "{{pct}}% vs {{mes}}",
+      "where_it_went": "En qué se fue",
+      "others": "Otras",
+      "by_week": "Cómo viene el mes",
+      "week_label": "S{{n}}",
+      "who_pays": "Quién pone más",
+      "paid_vs_share": "Barra: lo que pagó · línea: lo que le toca",
+      "empty_title": "Sin movimientos este mes",
+      "empty_body": "Cuando cargues gastos, acá vas a ver en qué se fue la plata.",
+      "a11y_share": "Lo que te tocó en {{mes}}: {{monto}}",
+      "a11y_share_delta": "Lo que te tocó en {{mes}}: {{monto}}, {{pct}}% {{dir}} que {{mesAnterior}}",
+      "a11y_more": "más",
+      "a11y_less": "menos",
+      "a11y_category": "{{categoria}}: {{monto}}",
+      "a11y_week": "Semana {{n}}: {{monto}}",
+      "a11y_person": "{{nombre}} pagó {{pago}}, le toca {{leToca}}"
+    }
   },
   "settings": {
     "title": "Ajustes",
