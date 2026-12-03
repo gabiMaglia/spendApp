@@ -17,8 +17,9 @@
 -- ANTES DE CORRERLA
 --  · 011b aplicado: el pre-vuelo aborta si no lo está. Un buzón que se lista
 --    con la anon key haría del timbre un oráculo de actividad de cualquier grupo.
---  · `publish_envelope` de producción es la de 011a: comparar
---      select md5(prosrc) from pg_proc where proname = 'publish_envelope';
+--  · `publish_envelope` de producción es la de 011a (correr ANTES de 013b):
+--      select md5(prosrc) from pg_proc where oid =
+--        'public.publish_envelope(text,text,text,boolean,text,text)'::regprocedure;
 --    con 26677e4a6b07df4786d456d5570cba81 (o 3b21c714e058927e9485d89d13ec199a
 --    sin blancos). Si difiere, alguien la tocó a mano: 013b la reemplaza entera.
 --  · Secretos de Vault (SQL editor, una sola vez; valores que dé T-298):
@@ -126,7 +127,8 @@ revoke all on public.push_tokens, public.push_throttle, public.push_reg_quota, p
 
 -- Mínimos para las Edge Functions: se quita lo que dan los default privileges y
 -- se otorga sólo lo necesario.
-revoke all on public.push_tokens, public.push_throttle, public.push_tickets from service_role;
+revoke all on public.push_tokens, public.push_throttle, public.push_reg_quota, public.push_tickets
+  from service_role;  -- push_reg_quota: ninguna Edge Function la usa
 grant select, delete on public.push_tokens to service_role;
 grant select, insert, delete on public.push_tickets to service_role;
 grant select, update on public.push_throttle to service_role;  -- update: consume el seq

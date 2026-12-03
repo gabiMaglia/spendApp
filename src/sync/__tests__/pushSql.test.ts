@@ -222,7 +222,7 @@ describe('013 · endurecimiento tras la revisión (T-297)', () => {
     expect(c.indexOf('vault.decrypted_secrets')).toBeLessThan(c.indexOf('insert into public.push_throttle'));
   });
   it('R2-4: antes de otorgar, quita todo lo que service_role tenga por default', () => {
-    expect(bajo).toMatch(/revoke all on public\.push_tokens, public\.push_throttle, public\.push_tickets from service_role/);
+    expect(bajo).toMatch(/revoke all on public\.push_tokens, public\.push_throttle, public\.push_reg_quota, public\.push_tickets\s+from service_role/);
   });
   it('H-9: grants explícitos y mínimos a service_role', () => {
     expect(bajo).toMatch(/grant select, delete on public\.push_tokens to service_role/);
@@ -257,6 +257,8 @@ describe('013 · antes de correrla (O-1)', () => {
     const a = leer('013a_push_tablas.sql');
     expect(a).toContain('26677e4a6b07df4786d456d5570cba81');
     expect(a).toContain('3b21c714e058927e9485d89d13ec199a');
+    // La firma exacta de 6 args: después de 013b daría un falso «difiere».
+    expect(a).toContain("'public.publish_envelope(text,text,text,boolean,text,text)'::regprocedure");
   });
 });
 
