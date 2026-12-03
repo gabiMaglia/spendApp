@@ -1,5 +1,6 @@
 import { expensePayers } from '@/src/algorithms/payers';
 import { gruposQueCuentan } from '@/src/algorithms/gruposQueCuentan';
+import { mismaPersona } from '@/src/store/identityAlias';
 import { toMonthKey } from '@/src/store/personalStore';
 import type { CurrencyCode } from '@/src/constants/currencies';
 import type { Expense, Group } from '@/src/types/models';
@@ -10,9 +11,11 @@ export type FilaQuienPone = { userId: string; pago: number; leToca: number };
 const delMes = (e: Expense, mes: string, moneda: CurrencyCode) =>
   !e.isDeleted && e.currency === moneda && toMonthKey(e.date) === mes;
 
-export function quienPone(expenses: Expense[], groupId: string, mes: string, moneda: CurrencyCode): FilaQuienPone[] {
+export function quienPone(expenses: Expense[], groupId: string, mes: string, moneda: CurrencyCode, me: string): FilaQuienPone[] {
   const filas = new Map<string, FilaQuienPone>();
-  const fila = (userId: string) => {
+  // Mis identidades viejas y la activa son una sola persona: una sola fila.
+  const fila = (id: string) => {
+    const userId = mismaPersona(id, me) ? me : id;
     let f = filas.get(userId);
     if (!f) { f = { userId, pago: 0, leToca: 0 }; filas.set(userId, f); }
     return f;

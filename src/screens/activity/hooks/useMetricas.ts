@@ -44,8 +44,8 @@ export function useMetricas(): EstadoMetricas {
   const grupos = useMemo(() => (moneda ? gruposConGasto(fuentes, mes, moneda) : []), [fuentes, mes, moneda]);
   const grupoId = grupoElegido && grupos.some(g => g.id === grupoElegido) ? grupoElegido : (grupos[0]?.id ?? null);
   const filasQuienPone = useMemo(
-    () => (moneda && grupoId ? quienPone(expenses, grupoId, mes, moneda) : []),
-    [expenses, grupoId, mes, moneda],
+    () => (moneda && grupoId ? quienPone(expenses, grupoId, mes, moneda, me) : []),
+    [expenses, grupoId, mes, moneda, me],
   );
 
   return {

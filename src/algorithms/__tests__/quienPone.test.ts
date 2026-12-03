@@ -1,5 +1,7 @@
 import { quienPone, gruposConGasto } from '@/src/algorithms/quienPone';
-import type { Expense, Group } from '@/src/types/models';
+import { useAuthStore } from '@/src/store/authStore';
+import { recargarAlias, restaurarAlias } from '@/src/store/identityAlias';
+import type { Expense, Group, User } from '@/src/types/models';
 
 const YO = 'u_yo';
 const NOV = new Date(2026, 10, 10, 12).getTime();
@@ -20,7 +22,7 @@ const gasto = (id: string, extra: Partial<Expense> = {}): Expense => ({
 describe('quienPone', () => {
   it('por persona: lo que pagó y lo que le toca, ordenado por lo que pagó', () => {
     const filas = quienPone([gasto('a'), gasto('b', { paidById: YO, amount: 3_000,
-      splits: [YO, 'u_sofi', 'u_martin'].map(userId => ({ userId, amount: 1_000, isPaid: false })) })], 'g1', '2026-11', 'ARS');
+      splits: [YO, 'u_sofi', 'u_martin'].map(userId => ({ userId, amount: 1_000, isPaid: false })) })], 'g1', '2026-11', 'ARS', YO);
     expect(filas).toEqual([
       { userId: 'u_sofi', pago: 9_000, leToca: 4_000 },
       { userId: YO, pago: 3_000, leToca: 4_000 },
@@ -30,22 +32,47 @@ describe('quienPone', () => {
 
   it('con varios pagadores reparte lo pagado entre ellos', () => {
     const e = gasto('a', { payers: [{ userId: 'u_sofi', amount: 6_000 }, { userId: YO, amount: 3_000 }] } as Partial<Expense>);
-    const filas = quienPone([e], 'g1', '2026-11', 'ARS');
+    const filas = quienPone([e], 'g1', '2026-11', 'ARS', YO);
     expect(filas.find(f => f.userId === 'u_sofi')?.pago).toBe(6_000);
     expect(filas.find(f => f.userId === YO)?.pago).toBe(3_000);
   });
 
   it('quien pagó sin participar aparece con le toca 0', () => {
     const e = gasto('a', { paidById: 'u_caro' });
-    expect(quienPone([e], 'g1', '2026-11', 'ARS').find(f => f.userId === 'u_caro')).toEqual({ userId: 'u_caro', pago: 9_000, leToca: 0 });
+    expect(quienPone([e], 'g1', '2026-11', 'ARS', YO).find(f => f.userId === 'u_caro')).toEqual({ userId: 'u_caro', pago: 9_000, leToca: 0 });
   });
 
   it('ignora otro grupo, otro mes, otra moneda y borrados', () => {
     const filas = quienPone([
       gasto('otro', { groupId: 'g2' }), gasto('oct', { date: OCT }),
       gasto('usd', { currency: 'USD' }), gasto('borrado', { isDeleted: true }),
-    ], 'g1', '2026-11', 'ARS');
+    ], 'g1', '2026-11', 'ARS', YO);
     expect(filas).toEqual([]);
+  });
+});
+
+describe('quienPone con identidades viejas', () => {
+  const VIEJA = 'apple:vieja';
+  afterEach(() => {
+    restaurarAlias([]);
+    useAuthStore.setState({ currentUser: null });
+    recargarAlias();
+  });
+
+  it('mi identidad vieja y la actual son una sola fila, con el id activo', () => {
+    useAuthStore.setState({ currentUser: { id: YO, name: 'Yo' } as User });
+    recargarAlias();
+    restaurarAlias([VIEJA]);
+    const e = gasto('a', {
+      paidById: VIEJA,
+      splits: [
+        { userId: VIEJA, amount: 3_000, isPaid: false },
+        { userId: YO, amount: 3_000, isPaid: false },
+        { userId: 'u_sofi', amount: 3_000, isPaid: false },
+      ],
+    });
+    const filas = quienPone([e], 'g1', '2026-11', 'ARS', YO);
+    expect(filas.filter(f => f.userId === YO || f.userId === VIEJA)).toEqual([{ userId: YO, pago: 9_000, leToca: 6_000 }]);
   });
 });
 

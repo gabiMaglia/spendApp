@@ -1,7 +1,9 @@
 import {
   metricasDelMes, monedasConDatos, monedaInicial, mesAnteriorDe, type FuentesMetricas,
 } from '@/src/algorithms/metricasDelMes';
-import type { Expense, Group, PersonalEntry } from '@/src/types/models';
+import { useAuthStore } from '@/src/store/authStore';
+import { recargarAlias, restaurarAlias } from '@/src/store/identityAlias';
+import type { Expense, Group, PersonalEntry, User } from '@/src/types/models';
 
 const YO = 'u_yo';
 const NOV = (dia: number) => new Date(2026, 10, dia, 12, 0).getTime();
@@ -110,6 +112,23 @@ describe('metricasDelMes', () => {
 
   it('mes sin datos devuelve todo en 0 y sin categorías', () => {
     expect(metricasDelMes(fuentes(), '2026-11', 'ARS')).toEqual({ loQueTeToco: 0, mesAnterior: 0, categorias: [], semanas: [0, 0, 0, 0] });
+  });
+});
+
+describe('metricasDelMes con identidades viejas', () => {
+  const VIEJA = 'apple:vieja';
+  afterEach(() => {
+    restaurarAlias([]);
+    useAuthStore.setState({ currentUser: null });
+    recargarAlias();
+  });
+
+  it('mi split bajo una identidad vieja también cuenta', () => {
+    useAuthStore.setState({ currentUser: { id: YO, name: 'Yo' } as User });
+    recargarAlias();
+    restaurarAlias([VIEJA]);
+    const e = gasto('e1', { splits: [{ userId: VIEJA, amount: 4_000, isPaid: false }, { userId: 'u_sofi', amount: 6_000, isPaid: false }] });
+    expect(metricasDelMes(fuentes({ expenses: [e] }), '2026-11', 'ARS').loQueTeToco).toBe(4_000);
   });
 });
 
