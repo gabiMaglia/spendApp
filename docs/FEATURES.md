@@ -54,7 +54,8 @@
 | Anuncios (AdMob) y plan Pro (RevenueCat) | Apagados por decisión; sólo queda el contador diario |
 | OCR de tickets (ML Kit) | No instalado. La foto del ticket se guarda local, nada más |
 | Conversión de moneda **al liquidar** (`Payment.targetCurrency`) | Campos en el modelo, sin UI. Un pago va siempre en la moneda del grupo |
-| Gráficos y estadísticas, búsqueda avanzada | No |
+| Gráficos y estadísticas | Sí (Métricas en Actividad: una moneda por vez, sin conversión) |
+| Búsqueda avanzada | No |
 | Backup a iCloud / Google Drive | No: el archivo se comparte con la hoja del sistema |
 | WatermelonDB | Evaluado y sacado (2026-09-03) |
 | WebRTC / BLE / Wi-Fi local | WebRTC sacado (T-083); BLE y mDNS nunca implementados |
