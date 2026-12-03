@@ -9,7 +9,7 @@ import { Segmented } from '@/src/components/Band';
 import { NavegadorDeMes } from '@/src/components/NavegadorDeMes';
 import { mesAnteriorDe, semanaDe } from '@/src/algorithms/metricasDelMes';
 import { useMetricas } from '@/src/screens/activity/hooks/useMetricas';
-import { monthLabel } from '@/src/screens/personal/utils/monthLabel';
+import { monthLabel } from '@/src/utils/monthLabel';
 import { esYo } from '@/src/store/identityAlias';
 import { useUserStore } from '@/src/store/userStore';
 import { BloqueLoQueTeToco } from '@/src/screens/activity/metricas/BloqueLoQueTeToco';

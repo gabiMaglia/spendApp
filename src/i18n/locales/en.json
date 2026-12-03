@@ -1,5 +1,7 @@
 {
   "common": {
+    "prev_month": "Previous month",
+    "next_month": "Next month",
     "cancel": "Cancel",
     "save": "Save",
     "confirm": "Confirm",

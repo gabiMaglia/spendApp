@@ -22,7 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { UnconvertedNotice } from '@/src/components/UnconvertedNotice';
 import { capitalizar } from '@/src/utils/capitalizar';
 
-import { monthLabel } from '@/src/screens/personal/utils/monthLabel';
+import { monthLabel } from '@/src/utils/monthLabel';
 import { usePersonalDebtsAndGroups } from '@/src/screens/personal/hooks/usePersonalDebtsAndGroups';
 import { usePersonalMonthTotals } from '@/src/screens/personal/hooks/usePersonalMonthTotals';
 import { useMonthRollover } from '@/src/screens/personal/hooks/useMonthRollover';
