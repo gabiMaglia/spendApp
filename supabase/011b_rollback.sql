@@ -15,10 +15,17 @@
 --      update public.relay_quota_config set enforce = false, retention = interval '8 days';
 --  - La higiene de EXECUTE de purga/trigger (D7): nadie legítimo la usaba.
 --
+-- Si 013 (push) está aplicada, este rollback le saca antes el trigger del timbre:
+-- con `anon` leyendo `envelopes` el timbre sería un oráculo de actividad. El grant
+-- de `publish_envelope` va sin lista de argumentos: en cualquier estado (con o
+-- sin 013) hay una sola sobrecarga, así que sirve para la de 6 y para la de 7.
+--
 -- Idempotente: se puede correr dos veces.
 -- ---------------------------------------------------------------------------
 
 begin;
+
+drop trigger if exists envelopes_zz_push on public.envelopes;
 
 drop policy if exists envelopes_read on public.envelopes;
 create policy envelopes_read on public.envelopes
@@ -42,7 +49,7 @@ grant select on public.device_keys to anon;
 
 grant execute on function
   public.fetch_since(text, bigint, text, integer),
-  public.publish_envelope(text, text, text, boolean, text, text),
+  public.publish_envelope,
   public.account_keys(text),
   public.delete_my_envelopes(text, text)
   to anon, authenticated;
