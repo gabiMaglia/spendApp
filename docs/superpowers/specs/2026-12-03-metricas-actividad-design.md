@@ -33,7 +33,7 @@ La app no tiene ninguna métrica ni gráfico (`docs/FEATURES.md`: «Gráficos y 
 - Movimientos personales de `kind === 'expense'` no borrados, en C y M: su `amount`.
 - **No cuentan:** ingresos, saldados (`payment_in` / `payment_out`, pagos de grupo), arrastres (`carryover`), réplicas guardadas viejas (`group_replicated`, ya cubiertas por el gasto de grupo de origen) y gastos borrados.
 
-**Categorías:** la del gasto de grupo (`ExpenseCategory`) o la del movimiento personal (las de gasto de `PersonalCategory`). Se ordenan de mayor a menor; con más de 5, las que siguen se agrupan en «Otras».
+**Categorías:** la del gasto de grupo (`ExpenseCategory`) o la del movimiento personal (las de gasto de `PersonalCategory`). Se ordenan de mayor a menor. Con 6 o menos se muestran todas; con 7 o más, las 5 mayores y el resto agrupado en «Otras» (así «Otras» nunca contiene una sola categoría).
 
 **Semanas del mes:** 4 barras por día del mes: 1–7, 8–14, 15–21 y 22 al último día. En el mes actual, la barra de la semana en curso va destacada y las siguientes vacías.
 
@@ -53,7 +53,7 @@ quienPone({ expenses, groupId, mes, moneda }) → { userId, pago, leToca }[]
 
 monedasConDatos({ ... , mes }) → CurrencyCode[]        // para los chips
 monedaInicial(monedas, presupuesto) → CurrencyCode | null
-grupoInicial({ expenses, groups, mes, moneda }) → groupId | null
+gruposConGasto({ expenses, groups, archivedIds, me }, mes, moneda) → { id, name, total }[]  // el primero es el grupo inicial
 ```
 
 **Hook** — `src/screens/activity/hooks/useMetricas.ts`: lee los stores, guarda mes/moneda/grupo elegidos en estado local y memoiza los cálculos.
