@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 import { useAuthStore } from '@/src/store/authStore';
 import { usePersonalStore, toMonthKey, currentMonthKey } from '@/src/store/personalStore';
 import { syncedNow } from '@/src/utils/syncedClock';
-import { monthLabel } from '@/src/screens/personal/utils/monthLabel';
+import { monthLabel } from '@/src/utils/monthLabel';
 import { calcularArrastre, monedasDelMes } from '@/src/screens/personal/utils/arrastreMensual';
 import { ensureRates, readCache, type FxCache } from '@/src/services/fx';
 import type { PersonalEntry } from '@/src/types/models';

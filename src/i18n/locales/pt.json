@@ -1,5 +1,7 @@
 {
   "common": {
+    "prev_month": "Mês anterior",
+    "next_month": "Próximo mês",
     "cancel": "Cancelar",
     "save": "Salvar",
     "confirm": "Confirmar",
@@ -323,7 +325,28 @@
     "time_minutes": "há {{count}} min",
     "time_hours": "há {{count}} h",
     "time_yesterday": "ontem",
-    "time_days": "há {{count}} dias"
+    "time_days": "há {{count}} dias",
+    "metrics": {
+      "tab_feed": "Movimentos",
+      "tab_metrics": "Métricas",
+      "your_share": "Sua parte",
+      "vs_previous": "{{pct}}% vs {{mes}}",
+      "where_it_went": "Para onde foi",
+      "others": "Outras",
+      "by_week": "Como vai o mês",
+      "week_label": "S{{n}}",
+      "who_pays": "Quem paga mais",
+      "paid_vs_share": "Barra: o que pagou · linha: a parte dele",
+      "empty_title": "Sem movimentos neste mês",
+      "empty_body": "Quando você adicionar gastos, vai ver aqui para onde foi o dinheiro.",
+      "a11y_share": "Sua parte em {{mes}}: {{monto}}",
+      "a11y_share_delta": "Sua parte em {{mes}}: {{monto}}, {{pct}}% {{dir}} que {{mesAnterior}}",
+      "a11y_more": "a mais",
+      "a11y_less": "a menos",
+      "a11y_category": "{{categoria}}: {{monto}}",
+      "a11y_week": "Semana {{n}}: {{monto}}",
+      "a11y_person": "{{nombre}} pagou {{pago}}, a parte dele é {{leToca}}"
+    }
   },
   "settings": {
     "title": "Configurações",

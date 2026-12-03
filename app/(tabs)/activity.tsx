@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { FlashList } from '@shopify/flash-list';
@@ -7,6 +7,7 @@ import { useHeaderColapsable } from '@/src/hooks/useHeaderColapsable';
 import { useRellenoBarraPestanas } from '@/src/hooks/useRellenoBarraPestanas';
 import { useTranslation } from 'react-i18next';
 
+import { Spacing } from '@/src/constants/spacing';
 import { useSettingsStore } from '@/src/store/settingsStore';
 import { esYo } from '@/src/store/identityAlias';
 import { contarSinVer } from '@/src/screens/activity/utils/sinVer';
@@ -24,6 +25,8 @@ import { useActivitySections } from '@/src/screens/activity/hooks/useActivitySec
 import { useActivityTrust } from '@/src/screens/activity/hooks/useActivityTrust';
 import { useRestoreExpense } from '@/src/screens/activity/hooks/useRestoreExpense';
 import { ActivitySearchBar } from '@/src/screens/activity/components/ActivitySearchBar';
+import { Segmented } from '@/src/components/Band';
+import { VistaMetricas } from '@/src/screens/activity/metricas/VistaMetricas';
 import { ActivityFilterTabs } from '@/src/screens/activity/components/ActivityFilterTabs';
 import {
   buildActivityFlatItems, ActivityFeedItem, ActivityEmptyState, type ActivityFlatItem,
@@ -38,6 +41,9 @@ const AnimatedFlashList = Animated.createAnimatedComponent(FlashList<ActivityFla
 
 export default function ActivityScreen() {
   const { t } = useTranslation();
+  // T-308: el segmento no se persiste; al entrar siempre Movimientos.
+  const [vista, setVista] = useState<'feed' | 'metricas'>('feed');
+  const enMetricas = vista === 'metricas';
   // Pegado al header como en Grupos/Amigos (PO 2026-09-27): sin aire arriba.
   const headerPad = useHeaderPadding(0);
   const limiteContenido = useLimiteContenido();
@@ -69,7 +75,7 @@ export default function ActivityScreen() {
 
   const feedIsEmpty = feed.length === 0;
   const filteredIsEmpty = feed.length > 0 && filteredFeed.length === 0;
-  const items = filteredIsEmpty || feedIsEmpty
+  const items = enMetricas || filteredIsEmpty || feedIsEmpty
     ? []
     : buildActivityFlatItems(sections, t('activity.section_today'));
 
@@ -106,23 +112,37 @@ export default function ActivityScreen() {
           ListHeaderComponentStyle={{ paddingTop: headerPad }}
           ListHeaderComponent={
             <>
-              <ActivityFilterTabs
-                allGroupNames={allGroupNames}
-                value={activeFilter}
-                onChange={setActiveFilter}
+              <Segmented
+                style={styles.vista}
+                value={vista}
+                onChange={setVista}
+                options={[
+                  { key: 'feed', label: t('activity.metrics.tab_feed') },
+                  { key: 'metricas', label: t('activity.metrics.tab_metrics') },
+                ]}
               />
 
-              {/* PO 2026-09-27: la búsqueda va debajo de las pestañas, no arriba. */}
-              <ActivitySearchBar value={query} onChangeText={setQuery} />
+              {enMetricas ? <VistaMetricas /> : (
+                <>
+                  <ActivityFilterTabs
+                    allGroupNames={allGroupNames}
+                    value={activeFilter}
+                    onChange={setActiveFilter}
+                  />
+
+                  {/* PO 2026-09-27: la búsqueda va debajo de las pestañas, no arriba. */}
+                  <ActivitySearchBar value={query} onChangeText={setQuery} />
+                </>
+              )}
             </>
           }
           ListFooterComponent={
-            restantes > 0
+            !enMetricas && restantes > 0
               ? <VerMasFooter label={t('activity.see_more', { count: restantes })} onPress={verMas} />
               : null
           }
           ListEmptyComponent={
-            <ActivityEmptyState feedIsEmpty={feedIsEmpty} activeFilter={activeFilter} />
+            enMetricas ? null : <ActivityEmptyState feedIsEmpty={feedIsEmpty} activeFilter={activeFilter} />
           }
         />
       </View>
@@ -135,4 +155,5 @@ export default function ActivityScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   lista: { flex: 1 },
+  vista: { marginHorizontal: Spacing.screenPad, marginVertical: Spacing[2] },
 });

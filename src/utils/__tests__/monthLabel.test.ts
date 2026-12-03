@@ -1,4 +1,4 @@
-import { monthLabel, prevMonth, nextMonth } from '@/src/screens/personal/utils/monthLabel';
+import { monthLabel, prevMonth, nextMonth } from '@/src/utils/monthLabel';
 
 describe('personalMonthLabel', () => {
   it('monthLabel capitaliza el mes', () => {

@@ -1,5 +1,7 @@
 {
   "common": {
+    "prev_month": "Previous month",
+    "next_month": "Next month",
     "cancel": "Cancel",
     "save": "Save",
     "confirm": "Confirm",
@@ -323,7 +325,28 @@
     "time_minutes": "{{count}} min ago",
     "time_hours": "{{count}} h ago",
     "time_yesterday": "yesterday",
-    "time_days": "{{count}} days ago"
+    "time_days": "{{count}} days ago",
+    "metrics": {
+      "tab_feed": "Feed",
+      "tab_metrics": "Metrics",
+      "your_share": "Your share",
+      "vs_previous": "{{pct}}% vs {{mes}}",
+      "where_it_went": "Where it went",
+      "others": "Others",
+      "by_week": "How the month is going",
+      "week_label": "W{{n}}",
+      "who_pays": "Who pays more",
+      "paid_vs_share": "Bar: what they paid · line: their share",
+      "empty_title": "No activity this month",
+      "empty_body": "Once you add expenses, you'll see where the money went.",
+      "a11y_share": "Your share in {{mes}}: {{monto}}",
+      "a11y_share_delta": "Your share in {{mes}}: {{monto}}, {{pct}}% {{dir}} than {{mesAnterior}}",
+      "a11y_more": "more",
+      "a11y_less": "less",
+      "a11y_category": "{{categoria}}: {{monto}}",
+      "a11y_week": "Week {{n}}: {{monto}}",
+      "a11y_person": "{{nombre}} paid {{pago}}, their share is {{leToca}}"
+    }
   },
   "settings": {
     "title": "Settings",
