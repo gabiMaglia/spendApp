@@ -60,6 +60,11 @@ jest.mock('@/src/sync/motor/relayEngine', () => ({
   publishNow: jest.fn(async (groupId: string) => { mockLlamadas.push(`publish:${groupId}`); }),
 }));
 
+// T-299: la baja del push necesita la sesión del buzón; tiene que ir antes de borrar la cuenta.
+jest.mock('@/src/services/push/iniciarPush', () => ({
+  darDeBajaPush: jest.fn(async () => { mockLlamadas.push('baja-push'); }),
+}));
+
 jest.mock('../deleteTopics', () => ({
   topicsDeLaCuenta: jest.fn(async () => ['t_grupo', 't_contacto', 't_invite']),
 }));
@@ -451,7 +456,7 @@ describe('la cuenta también se borra del servidor (B-1)', () => {
 
     await resumePendingDeletion();
 
-    expect(mockLlamadas).toEqual(['cuenta', 'cerrar-sesion-buzon']);
+    expect(mockLlamadas).toEqual(['baja-push', 'cuenta', 'cerrar-sesion-buzon']);
     expect(readJournal()).toBeNull();
   });
 
@@ -525,6 +530,31 @@ describe('T-265 · el borrado interrumpido se termina', () => {
     writeJournal({ accountId: 'u1', pendientes: [], purgados: 3, ultimaCuenta: true, startedAt: 1 });
     await resumePendingDeletion();
     expect(await resumePendingDeletion()).toBeNull();
+  });
+});
+
+describe('T-299 · el push se da de baja ANTES de borrar la cuenta del servidor', () => {
+  it('unregister_push corre antes que delete_my_account', async () => {
+    await deleteAccount({ timeoutMs: 200 });
+    expect(mockLlamadas).toContain('baja-push');
+    expect(mockLlamadas.indexOf('baja-push')).toBeLessThan(mockLlamadas.indexOf('cuenta'));
+  });
+
+  it('también en el reintento al arrancar, antes de borrar la cuenta', async () => {
+    writeJournal({
+      accountId: 'u1', pendientes: [], purgados: 0, ultimaCuenta: false, startedAt: 1,
+      cuentaEnServidor: 'pendiente',
+    });
+    await resumePendingDeletion();
+    expect(mockLlamadas.indexOf('baja-push')).toBeGreaterThanOrEqual(0);
+    expect(mockLlamadas.indexOf('baja-push')).toBeLessThan(mockLlamadas.indexOf('cuenta'));
+  });
+
+  it('una baja que se cuelga no frena el borrado de la cuenta', async () => {
+    const { darDeBajaPush } = jest.requireMock('@/src/services/push/iniciarPush') as { darDeBajaPush: jest.Mock };
+    darDeBajaPush.mockImplementationOnce(() => new Promise(() => {}));
+    await deleteAccount({ timeoutMs: 200 });
+    expect(mockLlamadas).toContain('cuenta');
   });
 });
 

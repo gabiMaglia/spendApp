@@ -5,6 +5,7 @@ import { yaSeAviso, marcarAvisado } from './noticeDedupe';
 import { UMBRAL_RESUMEN } from './resumirAvisos';
 import { cargarNotificaciones } from '@/src/services/nativoNotificaciones';
 import { textFor, textoResumen } from '@/src/services/textoAvisos';
+import { esPush } from '@/src/services/push/esPush';
 
 /** Destino general del tap en un resumen: la pestaña Actividad ya existe. */
 export const DESTINO_RESUMEN = '/(tabs)/activity';
@@ -57,12 +58,16 @@ export function installNotificationHandler(): void {
 
   try {
     Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList:   true,
-        shouldPlaySound:  true,
-        shouldSetBadge:   false,
-      }),
+      handleNotification: async (notification) => {
+        // T-299: un push remoto en primer plano no se muestra (ADR-018).
+        const descartar = esPush(notification);
+        return {
+          shouldShowBanner: !descartar,
+          shouldShowList:   !descartar,
+          shouldPlaySound:  !descartar,
+          shouldSetBadge:   false,
+        };
+      },
     });
     handlerInstalado = true;
   } catch {

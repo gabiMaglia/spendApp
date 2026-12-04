@@ -148,7 +148,7 @@ describe('reintentarPublicacionesConCuota (vía el ciclo de poll)', () => {
     await startRelay(); // T-252: el arranque ya reintenta lo pendiente
     await jest.advanceTimersByTimeAsync(POLL_CAIDO_MS);
 
-    expect(mockPublishToGroup).toHaveBeenCalledWith('g1', ME, deviceId());
+    expect(mockPublishToGroup).toHaveBeenCalledWith('g1', ME, deviceId(), { notificar: true });
     // `publishToGroup` mockeado devuelve `ok: true`: el reintento tuvo éxito
     // y `recordPublish` (real) borra el fallo anotado.
     expect(publishFailures()).toEqual([]);
@@ -234,7 +234,7 @@ describe('stopRelay', () => {
     // El publish agendado, en cambio, dispara igual: `stopRelay` no lo
     // cancela — sólo `cancelPendingPublishes`/`reiniciarSyncPorCambioDeCuenta`
     // lo hacen. Es el comportamiento de HOY; el refactor no puede cambiarlo.
-    expect(mockPublishToGroup).toHaveBeenCalledWith('g1', ME, deviceId());
+    expect(mockPublishToGroup).toHaveBeenCalledWith('g1', ME, deviceId(), { notificar: true });
 
     mockPublishToGroup.mockClear();
     // El poll no sigue corriendo tras el stop.

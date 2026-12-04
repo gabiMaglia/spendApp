@@ -48,7 +48,8 @@ export async function renovarGruposVencidos(): Promise<void> {
     if (masViejo === null || ahora - masViejo <= RENEWAL_WINDOW_MS) continue;
 
     proximoIntento.set(groupId, ahora + ENFRIAMIENTO_RENOVACION_MS);
-    const r = await publishNow(groupId);
+    // T-299 (ADR-018): renovar contra el TTL no es una novedad para nadie.
+    const r = await publishNow(groupId, { notificar: false });
     if (r.ok) {
       const despues = publicadoMasViejoEn(adaptador.almacen, topic, deviceId());
       if (despues !== null && ahora - despues > RENEWAL_WINDOW_MS) {

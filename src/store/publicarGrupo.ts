@@ -12,9 +12,10 @@
  * `jest.mock('@/src/sync/motor/relayEngine', …)` sigue interceptando esta
  * llamada: `require` devuelve el módulo mockeado.
  */
-export function schedulePublish(groupId: string, delay?: number): void {
+export function schedulePublish(groupId: string, delay?: number, opts?: { silenciosa?: boolean }): void {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const motor = require('@/src/sync/motor/relayEngine') as typeof import('@/src/sync/motor/relayEngine');
-  if (delay === undefined) motor.schedulePublish(groupId);
+  if (opts) motor.schedulePublish(groupId, delay, opts);
+  else if (delay === undefined) motor.schedulePublish(groupId);
   else motor.schedulePublish(groupId, delay);
 }

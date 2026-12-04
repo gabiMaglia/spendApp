@@ -67,7 +67,7 @@ describe('T-267 · renovación contra el TTL sin cambios locales', () => {
     await grupoConLedger('g1', T0 - RENEWAL_WINDOW_MS - DIA);
     await renovarGruposVencidos();
     expect(mockPublish).toHaveBeenCalledTimes(1);
-    expect(mockPublish).toHaveBeenCalledWith('g1', ME, deviceId());
+    expect(mockPublish).toHaveBeenCalledWith('g1', ME, deviceId(), { notificar: false });
   });
 
   it('NO dispara si todo está dentro de la ventana', async () => {
@@ -99,7 +99,7 @@ describe('T-267 · renovación contra el TTL sin cambios locales', () => {
     await grupoConLedger('fresco', T0 - DIA);
     await renovarGruposVencidos();
     expect(mockPublish).toHaveBeenCalledTimes(1);
-    expect(mockPublish).toHaveBeenCalledWith('viejo', ME, deviceId());
+    expect(mockPublish).toHaveBeenCalledWith('viejo', ME, deviceId(), { notificar: false });
   });
 
   it('D3 · ledger huérfano: si tras un envío OK sigue vencido, espera 24 h (no cada hora)', async () => {
