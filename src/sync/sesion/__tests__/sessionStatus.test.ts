@@ -4,7 +4,7 @@
  * resuelve, Auth caído): sin esto, después de 011b ese teléfono deja de
  * sincronizar en silencio.
  */
-import { setUltimaSesionConocida, sinSesionDeSync, __resetSessionStatus } from '../sessionStatus';
+import { setUltimaSesionConocida, sinSesionDeSync, alConseguirSesion, __resetSessionStatus } from '../sessionStatus';
 
 beforeEach(() => __resetSessionStatus());
 
@@ -27,4 +27,23 @@ it('se retira al recuperar sesión', () => {
   expect(sinSesionDeSync()).toBe(true);
   setUltimaSesionConocida('anonymous');
   expect(sinSesionDeSync()).toBe(false);
+});
+
+describe('alConseguirSesion (T-299: el push espera a tener sesión)', () => {
+  it('avisa cuando hay sesión (cuenta o anónima), no cuando no la hay', () => {
+    const cb = jest.fn();
+    alConseguirSesion(cb);
+    setUltimaSesionConocida('none');
+    expect(cb).not.toHaveBeenCalled();
+    setUltimaSesionConocida('identity');
+    setUltimaSesionConocida('anonymous');
+    expect(cb).toHaveBeenCalledTimes(2);
+  });
+
+  it('devuelve la baja', () => {
+    const cb = jest.fn();
+    alConseguirSesion(cb)();
+    setUltimaSesionConocida('anonymous');
+    expect(cb).not.toHaveBeenCalled();
+  });
 });
