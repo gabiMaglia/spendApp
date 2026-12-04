@@ -31,8 +31,24 @@ export function aplicarVariante(config: ExpoConfig, variante: string | undefined
   };
 }
 
+/**
+ * El google-services.json trae la API key de Firebase, y el repo es público: no se
+ * versiona. EAS lo monta como variable de entorno de tipo archivo y expone su ruta
+ * en GOOGLE_SERVICES_JSON; en local se usa el de la raíz (ignorado por git). Un solo
+ * archivo trae los dos paquetes, el de producción y el `.dev`.
+ * Doc: https://docs.expo.dev/eas/environment-variables/manage/
+ */
+export function rutaGoogleServices(env: Record<string, string | undefined>): string {
+  return env.GOOGLE_SERVICES_JSON ?? './google-services.json';
+}
+
+export function conGoogleServices(config: ExpoConfig, env: Record<string, string | undefined>): ExpoConfig {
+  if (!config.android) return config;
+  return { ...config, android: { ...config.android, googleServicesFile: rutaGoogleServices(env) } };
+}
+
 // app.json sigue siendo la fuente; esto sólo ajusta la variante de desarrollo.
 // APP_VARIANT lo pone eas.json en el perfil `development`. La función vive acá y no en
 // src/: Expo evalúa este archivo sin transpilar los .ts que importe.
 export default ({ config }: ConfigContext): ExpoConfig =>
-  aplicarVariante(config as ExpoConfig, process.env.APP_VARIANT);
+  conGoogleServices(aplicarVariante(config as ExpoConfig, process.env.APP_VARIANT), process.env);

@@ -109,6 +109,14 @@
       ],
       "expo-apple-authentication",
       [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#0a7ea4",
+          "defaultChannel": "novedades"
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "ios": {

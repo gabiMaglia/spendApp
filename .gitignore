@@ -83,3 +83,6 @@ google-service-account*.json
 tools/supabase-int/int.env
 tools/supabase-int/supabase/.temp/
 tools/supabase-int/supabase/.branches/
+
+# Config de Firebase (T-300): la API key no va a un repo público; EAS la monta como variable de tipo archivo.
+/google-services.json
