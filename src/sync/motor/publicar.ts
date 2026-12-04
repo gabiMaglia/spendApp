@@ -114,6 +114,12 @@ export async function publishToGroup(
   groupId: string,
   currentUserId: string,
   deviceId: string,
+  /**
+   * `notificar: false` (T-299, ADR-018): publica igual pero el servidor no toca
+   * el timbre push. Para backup y borrar cuenta; la renovación ya sale muda
+   * porque `publicarPorCubos` no cuenta el reenvío por TTL como cambio.
+   */
+  opts: { notificar?: boolean } = {},
 ): Promise<PublishResult> {
   const key = groupKeyBytes(groupId);
   if (!key) return { ok: false, reason: 'no_key' };
@@ -121,7 +127,7 @@ export async function publishToGroup(
   const record = useGroupKeyStore.getState().getKey(groupId)!;
   const topic = await deriveTopic(key, record.epoch);
 
-  const enviar = async (ckey: string, json: string) => {
+  const enviar = async (ckey: string, json: string, notificar: boolean) => {
     const sealed = sealEnvelope(key, json);
     // La firma va POR FUERA del cifrado: autentica quién lo mandó sin exponer
     // nada de lo que va adentro (T-033). Compactable: cada cubo (y el
@@ -133,7 +139,7 @@ export async function publishToGroup(
     // si el pedido viejo aterrizara después de uno más nuevo, la
     // compactación se quedaría con el más viejo (ADR-007 §T-191).
     const controller = new AbortController();
-    const cruda = sendEnvelope(topic, firmado, deviceId, true, ckey, controller.signal);
+    const cruda = sendEnvelope(topic, firmado, deviceId, true, ckey, controller.signal, notificar);
     registrarPendienteSinAsentar(topic, cruda);
 
     const TIMEOUT = Symbol('timeout');
@@ -190,6 +196,8 @@ export async function publishToGroup(
       enviar,
       cederHilo,
       onExcluidos,
+      undefined,
+      opts.notificar !== false,
     );
   });
 

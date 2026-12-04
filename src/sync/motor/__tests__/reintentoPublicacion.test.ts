@@ -142,7 +142,7 @@ describe('T-252 · cola persistente de publicaciones', () => {
     mockPublishToGroup.mockClear().mockResolvedValue({ ok: true, seq: 2 });
     await jest.advanceTimersByTimeAsync(POLL_CAIDO_MS * 3); // pasa el backoff
 
-    expect(mockPublishToGroup).toHaveBeenCalledWith('g1', ME, deviceId());
+    expect(mockPublishToGroup).toHaveBeenCalledWith('g1', ME, deviceId(), { notificar: true });
     expect(estaPublicacionPendiente('g1')).toBe(false);
   });
 
@@ -194,7 +194,7 @@ describe('T-252 · cola persistente de publicaciones', () => {
 
     await jest.advanceTimersByTimeAsync(POLL_CAIDO_MS);
 
-    expect(mockPublishToGroup).toHaveBeenCalledWith('g1', ME, deviceId());
+    expect(mockPublishToGroup).toHaveBeenCalledWith('g1', ME, deviceId(), { notificar: true });
   });
 
   it('pending_drain: no publica, y cuando el drenaje termina SÍ publica', async () => {
@@ -208,7 +208,7 @@ describe('T-252 · cola persistente de publicaciones', () => {
     await drainNow('g1');
     await jest.advanceTimersByTimeAsync(0);
 
-    expect(mockPublishToGroup).toHaveBeenCalledWith('g1', ME, deviceId());
+    expect(mockPublishToGroup).toHaveBeenCalledWith('g1', ME, deviceId(), { notificar: true });
     expect(estaPublicacionPendiente('g1')).toBe(false);
   });
 

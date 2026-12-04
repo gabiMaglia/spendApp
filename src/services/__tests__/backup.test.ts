@@ -296,7 +296,8 @@ describe('T-188b · el backup restaura la sesión completa (claves + roster)', (
 
     // se publica el grupo al que reingresé
     const { schedulePublish } = jest.requireMock('@/src/sync/motor/relayEngine') as { schedulePublish: jest.Mock };
-    expect(schedulePublish).toHaveBeenCalledWith('g1', expect.anything());
+    // T-299: restaurar un backup republica sin timbre (ADR-018).
+    expect(schedulePublish).toHaveBeenCalledWith('g1', expect.anything(), { silenciosa: true });
 
     // la clave restaurada sirve DE VERDAD para derivar el topic del relay
     const stored = useGroupKeyStore.getState().getKey('g1')!;

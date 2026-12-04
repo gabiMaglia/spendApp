@@ -51,11 +51,23 @@ export function syncableGroupIds(): string[] {
 const pendientes = new Map<string, ReturnType<typeof setTimeout>>();
 
 /**
+ * Grupos cuya publicación en espera es SÓLO silenciosa (T-299: backup). Si en
+ * la misma ventana cae una edición normal, el grupo sale de acá y el aviso gana:
+ * perder un timbre real es peor que sonar uno de más.
+ */
+const soloSilenciosas = new Set<string>();
+
+/**
  * Publica el estado del grupo, agrupando ráfagas de cambios.
  * Llamarla muchas veces seguidas produce UN solo envío.
  */
-export function schedulePublish(groupId: string, delay = PUBLISH_DEBOUNCE_MS): void {
+export function schedulePublish(
+  groupId: string, delay = PUBLISH_DEBOUNCE_MS, opts: { silenciosa?: boolean } = {},
+): void {
   if (!isRelayConfigured()) return;
+
+  if (!opts.silenciosa) soloSilenciosas.delete(groupId);
+  else if (!pendientes.has(groupId)) soloSilenciosas.add(groupId);
 
   // T-252: la marca se pone ANTES del debounce. Si la app muere dentro de la
   // ventana, el próximo arranque ve la marca y publica.
@@ -66,7 +78,8 @@ export function schedulePublish(groupId: string, delay = PUBLISH_DEBOUNCE_MS): v
 
   pendientes.set(groupId, setTimeout(() => {
     pendientes.delete(groupId);
-    void publishNow(groupId);
+    const silenciosa = soloSilenciosas.delete(groupId);
+    void publishNow(groupId, { notificar: !silenciosa });
   }, delay));
 }
 
@@ -78,7 +91,7 @@ export function schedulePublish(groupId: string, delay = PUBLISH_DEBOUNCE_MS): v
  * republicar estado viejo de un grupo que este teléfono nunca drenó.
  */
 export async function publishNow(
-  groupId: string, opts: { forzar?: boolean } = {},
+  groupId: string, opts: { forzar?: boolean; notificar?: boolean } = {},
 ): Promise<PublishResult> {
   const userId = useAuthStore.getState().currentUser?.id;
   if (!userId) return { ok: false, reason: 'not_configured' };
@@ -110,7 +123,7 @@ export async function publishNow(
   enVuelo.add(groupId);
   let result: PublishResult;
   try {
-    result = await publishToGroup(groupId, userId, deviceId());
+    result = await publishToGroup(groupId, userId, deviceId(), { notificar: opts.notificar ?? true });
   } catch (e) {
     result = { ok: false, reason: 'network', detail: String(e) };
   } finally {
@@ -183,6 +196,7 @@ async function avisarSiElRelojEstaMal(): Promise<void> {
 export function cancelPendingPublishes(): void {
   for (const t of pendientes.values()) clearTimeout(t);
   pendientes.clear();
+  soloSilenciosas.clear();
 }
 
 /**

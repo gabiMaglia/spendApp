@@ -28,7 +28,8 @@ import {
  * hayan mandado en esta vuelta o no).
  */
 
-export type EnviarPieza = (ckey: string, json: string) => Promise<
+/** `notificar`: ¿esta pieza debe sonar el timbre push? Sólo el manifiesto con cambio real (T-299). */
+export type EnviarPieza = (ckey: string, json: string, notificar: boolean) => Promise<
   { ok: true; seq: number } | { ok: false; reason: string; detail?: string }
 >;
 
@@ -46,15 +47,20 @@ export async function publicarPorCubos(
   ceder: () => Promise<void>,
   onExcluidos?: (campo: string, excluidos: { id: string }[]) => void,
   splitBytes: number = SPLIT_BYTES,
+  /** `false` en backup y borrar cuenta: publican, pero no deben avisar a nadie. */
+  avisarSiHayCambio = true,
 ): Promise<{ ok: true; seq: number } | { ok: false; reason: string; detail?: string }> {
   const manifiestoEntradas: { ckey: string; digest: string }[] = [];
   let huboEnvio = false;
-  const enviarConCesion: EnviarPieza = async (ckey, json) => {
+  // Cambio REAL = contenido nuevo o un cubo que dejó de existir. Reenviar un
+  // cubo sólo porque venció la ventana del TTL (renovación) no es novedad.
+  let huboCambio = false;
+  const enviarConCesion: EnviarPieza = async (ckey, json, notificar) => {
     // Cede el hilo ENTRE piezas, nunca antes de la primera (T-157b): mismo
     // criterio que el loop viejo de `publishToGroup`.
     if (huboEnvio) await ceder();
     huboEnvio = true;
-    return enviar(ckey, json);
+    return enviar(ckey, json, notificar);
   };
 
   for (const { campo, registros: crudos } of campos) {
@@ -86,7 +92,8 @@ export async function publicarPorCubos(
       const vencido = !!entradaLedger && (ahora - entradaLedger.publicadaEn > RENEWAL_WINDOW_MS);
       if (!cambio && !vencido) continue;
 
-      const r = await enviarConCesion(ckey, json);
+      if (cambio) huboCambio = true;
+      const r = await enviarConCesion(ckey, json, false);
       if (!r.ok) return r;
       registrarCubo(almacen, topic, deviceId, ckey, digest, ahora);
     }
@@ -111,7 +118,8 @@ export async function publicarPorCubos(
     const ckeysViejas = ckeysDeCampo(almacen, topic, campo);
     for (const ckeyVieja of ckeysViejas) {
       if (ckeysNuevas.includes(ckeyVieja)) continue;
-      const r = await enviarConCesion(ckeyVieja, JSON.stringify(envolver(campo, [])));
+      huboCambio = true;
+      const r = await enviarConCesion(ckeyVieja, JSON.stringify(envolver(campo, [])), false);
       if (!r.ok) return r;
       olvidarCubo(almacen, topic, deviceId, ckeyVieja);
     }
@@ -120,7 +128,7 @@ export async function publicarPorCubos(
 
   const manifiesto: SliceManifest = { version: MANIFEST_VERSION, entries: manifiestoEntradas };
   const manifiestoCkey = await deriveCkey(key, 'manifest', 'unica');
-  const r = await enviarConCesion(manifiestoCkey, JSON.stringify(manifiesto));
+  const r = await enviarConCesion(manifiestoCkey, JSON.stringify(manifiesto), huboCambio && avisarSiHayCambio);
   if (!r.ok) return r;
   return { ok: true, seq: r.seq };
 }
