@@ -8,12 +8,15 @@ const mockNotif = {
 };
 let mockModulo: typeof mockNotif | null = mockNotif;
 jest.mock('@/src/services/nativoNotificaciones', () => ({ cargarNotificaciones: () => mockModulo }));
+const mockCanal = jest.fn();
+jest.mock('../canalAndroid', () => ({ asegurarCanalAndroid: () => mockCanal() }));
 
 import { permisoConcedido, tokenExpo, alCambiarToken, limpiarPushMostradas } from '../pushNativo';
 
 beforeEach(() => {
   Object.values(mockNotif).forEach(f => f.mockReset());
   mockModulo = mockNotif;
+  mockCanal.mockReset().mockResolvedValue(undefined);
 });
 
 describe('permisoConcedido', () => {
@@ -43,6 +46,16 @@ describe('tokenExpo', () => {
   it('un valor que no es token de Expo se descarta', async () => {
     mockNotif.getExpoPushTokenAsync.mockResolvedValue({ type: 'expo', data: 'otra-cosa' });
     expect(await tokenExpo()).toBeNull();
+  });
+});
+
+describe('tokenExpo y el canal de Android', () => {
+  it('crea el canal ANTES de pedir el token', async () => {
+    const orden: string[] = [];
+    mockCanal.mockImplementation(async () => { orden.push('canal'); });
+    mockNotif.getExpoPushTokenAsync.mockImplementation(async () => { orden.push('token'); return { data: 'ExponentPushToken[abcdefghijklmnopqrstuv]' }; });
+    await tokenExpo();
+    expect(orden).toEqual(['canal', 'token']);
   });
 });
 

@@ -1,5 +1,6 @@
 import { cargarNotificaciones } from '@/src/services/nativoNotificaciones';
 import { esPush } from './esPush';
+import { asegurarCanalAndroid } from './canalAndroid';
 
 /**
  * Puente a expo-notifications para el push (T-299). Nada acá lanza: sin módulo
@@ -23,6 +24,7 @@ export async function tokenExpo(): Promise<string | null> {
   const N = cargarNotificaciones();
   if (!N) return null;
   try {
+    await asegurarCanalAndroid();
     const { data } = await N.getExpoPushTokenAsync();
     return /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,64}\]$/.test(data) ? data : null;
   } catch {

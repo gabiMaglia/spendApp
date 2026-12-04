@@ -57,6 +57,7 @@ describe('buildMessages', () => {
       to: 'ExponentPushToken[aaaaaaaaaaaa]',
       collapseId: 'hs',
       tag: 'hs',
+      channelId: 'novedades',
       ttl: 21600,
       priority: 'high',
     });
@@ -65,7 +66,7 @@ describe('buildMessages', () => {
   });
   it('no lleva data ni nada del gasto', () => {
     const m = buildMessages(rows)[0] as unknown as Record<string, unknown>;
-    expect(Object.keys(m).sort()).toEqual(['body', 'collapseId', 'priority', 'tag', 'title', 'to', 'ttl']);
+    expect(Object.keys(m).sort()).toEqual(['body', 'channelId', 'collapseId', 'priority', 'tag', 'title', 'to', 'ttl']);
   });
   it('lista vacía', () => expect(buildMessages([])).toEqual([]));
 });
