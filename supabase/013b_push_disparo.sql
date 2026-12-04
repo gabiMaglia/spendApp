@@ -192,6 +192,12 @@ $$;
 revoke execute on function public.purge_push(), public.push_receipts_tick() from public, anon, authenticated;
 revoke execute on function public.relay_push_bell() from public, anon, authenticated;
 
+-- La cola de pg_net guarda el header `x-push-secret` en claro hasta enviarlo.
+-- Supabase la crea con grant a PUBLIC hecho por supabase_admin: `postgres` no lo
+-- puede revocar (has_table_privilege da t). Lo que la protege es que el esquema
+-- `net` NO esté en «Exposed schemas» de la Data API (PGRST106 si se lo pide).
+-- Nunca exponer `net`.
+
 select cron.unschedule('purge_push')
   where exists (select 1 from cron.job where jobname = 'purge_push');
 select cron.schedule(
@@ -220,6 +226,6 @@ notify pgrst, 'reload schema';
 --   select count(*) from information_schema.role_table_grants
 --    where table_name like 'push\_%' and grantee in ('anon','authenticated');     -- 0
 --   select has_table_privilege('service_role', 'public.push_tokens', 'select');   -- t
---   select has_table_privilege('authenticated', 'net.http_request_queue', 'select'); -- f (guarda el header en claro)
+--   Dashboard → Settings → Data API → Exposed schemas: SIN `net` (la cola guarda el header en claro)
 --   -- Salud del timbre (el trigger se traga los errores): tras cargar los secretos,
 --   select count(*) from net._http_response where created > now() - interval '1 hour' and status_code <> 204;

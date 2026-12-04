@@ -262,6 +262,14 @@ describe('013 · antes de correrla (O-1)', () => {
   });
 });
 
+describe('013b · cola de pg_net (prod 2026-12-03: has_table_privilege da t)', () => {
+  it('documenta que la protege no exponer el esquema net, en vez de un revoke que no surte efecto', () => {
+    const b = leer('013b_push_disparo.sql');
+    expect(b).not.toMatch(/revoke [^;]*net\.http_request_queue/);
+    expect(b).toMatch(/Exposed schemas[^\n]*SIN `net`/);
+  });
+});
+
 describe('013 · piso por topic (R2-1)', () => {
   it('30 s por topic, antes de leer Vault y de gastar la compuerta, con return de trigger AFTER', () => {
     const c = cuerpoDe('relay_push_bell');
