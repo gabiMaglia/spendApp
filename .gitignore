@@ -86,3 +86,7 @@ tools/supabase-int/supabase/.branches/
 
 # Config de Firebase (T-300): la API key no va a un repo público; EAS la monta como variable de tipo archivo.
 /google-services.json
+
+# CLI de Supabase (proyecto vinculado; no va al repo público)
+supabase/.temp/
+supabase/.branches/
