@@ -2,6 +2,7 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
+    "allowImportingTsExtensions": true,
     "paths": {
       "@/*": [
         "./*"
@@ -22,6 +23,8 @@
     "jest.config.js",
     "android",
     "ios",
-    "assets/**"
+    "assets/**",
+    "supabase/functions/*/index.ts",
+    "supabase/functions/_shared/runtime.ts"
   ]
 }
