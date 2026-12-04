@@ -13,6 +13,7 @@ export interface PushMessage {
   title: string;
   body: string;
   collapseId: string;
+  tag: string;
   ttl: number;
   priority: 'high';
 }
@@ -55,6 +56,8 @@ export function secretsEqual(a: string | null | undefined, b: string | null | un
   return diff === 0;
 }
 
+// En Android collapseId sólo junta mensajes en tránsito; `tag` es lo que
+// reemplaza la notificación ya mostrada (en iOS lo hace collapseId).
 export function buildMessages(rows: TokenRow[]): PushMessage[] {
   const vistos = new Set<string>();
   const out: PushMessage[] = [];
@@ -62,7 +65,7 @@ export function buildMessages(rows: TokenRow[]): PushMessage[] {
     if (vistos.has(r.token)) continue;
     vistos.add(r.token);
     const { title, body } = textFor(r.lang);
-    out.push({ to: r.token, title, body, collapseId: 'hs', ttl: 21600, priority: 'high' });
+    out.push({ to: r.token, title, body, collapseId: 'hs', tag: 'hs', ttl: 21600, priority: 'high' });
   }
   return out;
 }

@@ -4,6 +4,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { createExpoClient } from './expoClient.ts';
 import type { Deps, Out, Req } from './handlers.ts';
 import { createPushDb } from './pushDb.ts';
+import { secretsEqual } from './pushLogic.ts';
 
 const EXPO_URL_POR_DEFECTO = 'https://exp.host/--/api/v2/push';
 
@@ -28,16 +29,17 @@ export function buildDeps(): Deps {
 export function serve(handler: (req: Req, deps: Deps) => Promise<Out>) {
   const deps = buildDeps();
   Deno.serve(async (request: Request) => {
+    const secret = request.headers.get('x-push-secret');
+    // Autentica antes de parsear: un cuerpo ajeno no gasta CPU ni memoria.
     let body: unknown = null;
-    try {
-      body = await request.json();
-    } catch {
-      // cuerpo vacío o ajeno: el handler lo trata como «sin seq»
+    if (secretsEqual(secret, deps.secret)) {
+      try {
+        body = await request.json();
+      } catch {
+        // cuerpo vacío o ajeno: el handler lo trata como «sin seq»
+      }
     }
-    const out = await handler(
-      { method: request.method, secret: request.headers.get('x-push-secret'), body },
-      deps,
-    );
+    const out = await handler({ method: request.method, secret, body }, deps);
     // Responde ya (pg_net corta a los 5 s) y termina el envío en segundo plano.
     if (out.work) {
       // deno-lint-ignore no-explicit-any
