@@ -14,6 +14,8 @@ export interface PushMessage {
   body: string;
   collapseId: string;
   tag: string;
+  // Mismo id que el canal que crea la app (src/services/push/canalAndroid.ts).
+  channelId: string;
   ttl: number;
   priority: 'high';
 }
@@ -65,7 +67,7 @@ export function buildMessages(rows: TokenRow[]): PushMessage[] {
     if (vistos.has(r.token)) continue;
     vistos.add(r.token);
     const { title, body } = textFor(r.lang);
-    out.push({ to: r.token, title, body, collapseId: 'hs', tag: 'hs', ttl: 21600, priority: 'high' });
+    out.push({ to: r.token, title, body, collapseId: 'hs', tag: 'hs', channelId: 'novedades', ttl: 21600, priority: 'high' });
   }
   return out;
 }
