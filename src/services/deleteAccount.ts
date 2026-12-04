@@ -15,6 +15,7 @@ import { clearErrors, recordError } from './errorLog';
 import { anonymizeSelf } from './anonymizeSelf';
 import { topicsDeLaCuenta } from './deleteTopics';
 import { gruposParaSalir } from './salidasAlBorrar';
+import { darDeBajaPush } from './push/iniciarPush';
 
 /**
  * Borrado de cuenta (T-074). Requisito duro de las dos tiendas.
@@ -137,6 +138,7 @@ export async function deleteAccount(opts: Opciones = {}): Promise<DeleteOutcome>
   await conTimeout(purgar(diario), opts.timeoutMs ?? TIMEOUT_PURGA_MS);
 
   // ── Fase 3b · La cuenta en el servidor (auditoría pre-tiendas, B-1) ──────
+  await bajaDePushAntesDeBorrar(opts.timeoutMs ?? TIMEOUT_PURGA_MS);
   await conTimeout(borrarCuentaDelServidor(diario).then(() => undefined), opts.timeoutMs ?? TIMEOUT_PURGA_MS);
 
   // ── Fase 3c · Cerrar la sesión (ahora sí) ────────────────────────────────
@@ -190,6 +192,7 @@ export async function resumePendingDeletion(): Promise<DeleteOutcome | null> {
     await purgar(diario);
   }
   if (diario.cuentaEnServidor === 'pendiente') {
+    await bajaDePushAntesDeBorrar(TIMEOUT_PURGA_MS);
     // Recién ahora se cierra la sesión que se conservó para este reintento.
     if (await borrarCuentaDelServidor(diario)) {
       try { await signOutOfDirectory(); } catch { /* … */ }
@@ -397,8 +400,17 @@ async function publicarGrupos(groupIds: string[]): Promise<void> {
      * —este envío puede republicar estado viejo de ese grupo— porque la
      * alternativa es incumplir lo que la pantalla de borrado promete.
      */
-    try { await publishNow(id, { forzar: true }); } catch { /* best-effort */ }
+    try { await publishNow(id, { forzar: true, notificar: false }); } catch { /* best-effort */ }
   }
+}
+
+/**
+ * T-299 (ADR-018): `unregister_push` exige sesión y `delete_my_account` la
+ * destruye, así que la baja va ANTES. Idempotente (sin registro no toca la red)
+ * y con medio presupuesto propio: una baja colgada no frena el borrado.
+ */
+function bajaDePushAntesDeBorrar(presupuestoMs: number): Promise<void> {
+  return conTimeout(darDeBajaPush(), presupuestoMs / 2);
 }
 
 /** El presupuesto de red. Al vencer se sigue: el usuario no espera a internet. */

@@ -28,12 +28,27 @@ describe('presentación con la app en primer plano', () => {
   it('el aviso se muestra en primer plano (banner + lista)', async () => {
     installNotificationHandler();
     const config = mockSetHandler.mock.calls[0][0] as {
-      handleNotification: () => Promise<Record<string, boolean>>;
+      handleNotification: (n?: unknown) => Promise<Record<string, boolean>>;
     };
     const r = await config.handleNotification();
     // SDK 54: shouldShowAlert está deprecado; lo reemplazan estos dos.
     expect(r.shouldShowBanner).toBe(true);
     expect(r.shouldShowList).toBe(true);
+  });
+
+  // T-299 (ADR-018): el push sin contenido sólo avisa «hay novedades». Con la
+  // app abierta ya sincronizamos y avisamos localmente: mostrarlo duplicaría.
+  it('una push remota en primer plano se descarta; una local se sigue mostrando', async () => {
+    installNotificationHandler();
+    const config = mockSetHandler.mock.calls[0][0] as {
+      handleNotification: (n: unknown) => Promise<Record<string, boolean>>;
+    };
+    const push = await config.handleNotification({ request: { trigger: { type: 'push' } } });
+    expect(push).toEqual({
+      shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false,
+    });
+    const local = await config.handleNotification({ request: { trigger: null } });
+    expect(local.shouldShowBanner).toBe(true);
   });
 
   it('es idempotente: llamarlo dos veces no registra dos handlers', () => {
