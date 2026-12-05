@@ -17,10 +17,18 @@ import type { SessionKind } from './relaySession';
  */
 
 let ultima: SessionKind | 'desconocido' = 'desconocido';
+const oyentes = new Set<() => void>();
 
 /** Lo llama `relayEngine` cada vez que `ensureRelaySession()` resuelve. */
 export function setUltimaSesionConocida(kind: SessionKind): void {
   ultima = kind;
+  if (kind !== 'none') for (const cb of [...oyentes]) { try { cb(); } catch { /* un oyente no rompe al motor */ } }
+}
+
+/** Suscripción a «ya hay sesión» (T-299: el registro de push espera a tenerla). Devuelve la baja. */
+export function alConseguirSesion(cb: () => void): () => void {
+  oyentes.add(cb);
+  return () => { oyentes.delete(cb); };
 }
 
 /**

@@ -87,6 +87,10 @@ export async function sendEnvelope(
   // todos modos, más tarde, pisando una publicación más nueva del mismo
   // dispositivo (T-191, hallazgo verifier tercera tanda sobre M2).
   signal?: AbortSignal,
+  // T-299 (ADR-018): ¿este sobre debe sonar el timbre push? Siempre se manda
+  // explícito — el default del servidor es `true`, y confiar en él haría
+  // sonar cada sobre de contacto o invitación.
+  notificar = false,
 ): Promise<SendResult> {
   const supabase = getRelayClient();
   if (!supabase) return { ok: false, reason: 'not_configured' };
@@ -119,6 +123,7 @@ export async function sendEnvelope(
       p_compactable: compactable,
       p_owner_proof: proof,
       p_ckey: ckey ?? null,
+      p_notify: notificar,
     });
     if (signal) builder = builder.abortSignal(signal);
     const { data, error } = await builder;
@@ -154,7 +159,7 @@ export async function sendEnvelope(
     // grupo sin sincronizar.
     if (proof && esRechazoDeLaPrenda(error.message)) {
       servidorSinPrenda = true;
-      return sendEnvelope(topic, payload, sender, compactable, ckey, signal);
+      return sendEnvelope(topic, payload, sender, compactable, ckey, signal, notificar);
     }
     // La cuota (`relay_enforce_quota`) corre también sobre el INSERT directo:
     // el trigger no distingue el camino de escritura.

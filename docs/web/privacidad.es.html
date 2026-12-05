@@ -36,7 +36,7 @@
 <body>
 <p class="idiomas"><a href="privacidad.en.html">English</a> <a href="privacidad.pt.html">Português</a></p>
 <h1>Política de privacidad</h1>
-<p class="fecha">HushSplit · actualizada el 29 de septiembre de 2026</p>
+<p class="fecha">HushSplit · actualizada el 5 de diciembre de 2026</p>
 
 <h2>Lo corto</h2>
 <p>
@@ -47,7 +47,8 @@
 <p>
   Del lado del servidor guardamos sólo lo necesario para que el buzón reconozca tu cuenta: si entrás
   con Google o Apple, <strong>tu mail y tu identificador de cuenta</strong>. Si entrás como invitado,
-  ni eso.
+  ni eso. Y si tenés activadas las notificaciones, la dirección de tu teléfono para mandarte el aviso
+  «Hay novedades en tus grupos», que no dice qué pasó ni quién lo hizo.
 </p>
 
 <h2>Qué datos existen, y dónde</h2>
@@ -75,6 +76,17 @@ de afuera no, porque sin la clave la etiqueta no se adivina ni el contenido se d
       paquetes y bytes mandás) para frenar abusos. Los contadores se borran solos en un día como
       máximo.</li>
 </ul>
+<p><strong>Avisos con la app cerrada</strong> (sólo si tenés activadas las notificaciones):</p>
+<ul>
+  <li>El <strong>registro de tu teléfono</strong>: su dirección de notificaciones (un token de Expo),
+      las etiquetas de tus grupos —las mismas de los paquetes— y el idioma del aviso. <strong>No está
+      atado a tu cuenta</strong>: no lleva tu mail ni tu identificador. Se borra al cerrar sesión o
+      al borrar la cuenta, y si no se renueva vence solo a los <strong>30 días</strong>.</li>
+  <li>Para no mandar un aviso por cada cambio: la etiqueta del grupo, el identificador del
+      dispositivo que publicó y la hora del último aviso, durante <strong>10 minutos</strong> como
+      máximo. Un contador de altas por hora de tu cuenta, para frenar abusos, que se borra en una
+      hora. Y el comprobante de entrega de cada aviso, que se borra en <strong>24 horas</strong>.</li>
+</ul>
 <p>Esos datos se usan <strong>sólo para que la sincronización funcione</strong>. No te mandamos
 mails, no los usamos para publicidad y no los compartimos con nadie.</p>
 
@@ -88,6 +100,11 @@ mails, no los usamos para publicidad y no los compartimos con nadie.</p>
   <li><strong>Cotizaciones de monedas</strong>: si tenés gastos en más de una moneda, la app pide la
       tabla del día a un servicio público (open.er-api.com). No manda ningún dato tuyo; como
       cualquier pedido a internet, ese servicio ve tu IP. Con una sola moneda, no se hace nunca.</li>
+  <li><strong>Expo</strong> (el servicio de notificaciones de la plataforma con la que está hecha la
+      app) y, para entregarlas, <strong>Apple Push Notification service</strong> en iPhone y
+      <strong>Firebase Cloud Messaging</strong> de Google en Android, si tenés activadas las
+      notificaciones. Reciben la dirección de tu teléfono y el texto fijo del aviso; nunca el
+      contenido de tus grupos.</li>
 </ul>
 
 <h2>Permisos</h2>
@@ -96,7 +113,9 @@ mails, no los usamos para publicidad y no los compartimos con nadie.</p>
   <li><strong>Fotos:</strong> elegir tu foto de perfil, con el selector del sistema. En Android no
       pide permiso de galería.</li>
   <li><strong>Notificaciones:</strong> avisarte de gastos nuevos, comentarios, pagos, restauraciones
-      e invitaciones. Se generan en tu teléfono, no las manda un servidor.</li>
+      e invitaciones, que se generan en tu teléfono al sincronizar. Con la app cerrada, el servidor
+      manda un único aviso sin detalle («Hay novedades en tus grupos») para que sepas que hay algo
+      para ver. Si desactivás las notificaciones, tu teléfono se da de baja la próxima vez que abras la app.</li>
   <li><strong>Internet:</strong> dejar y buscar paquetes en el buzón.</li>
 </ul>
 <p>La app <strong>no pide micrófono, no pide Bluetooth y no pide ubicación</strong>.</p>
@@ -111,7 +130,7 @@ mails, no los usamos para publicidad y no los compartimos con nadie.</p>
 <p>
   Desde <strong>Yo → Borrar cuenta</strong> se borra de tu teléfono todo lo de esa cuenta; del
   buzón, los paquetes que dejó ese teléfono; y <strong>tu cuenta del buzón</strong>: mail,
-  identificador, clave pública y contadores. Si no hay internet en ese momento, lo del servidor se
+  identificador, clave pública y contadores, y el registro de avisos de ese teléfono. Si no hay internet en ese momento, lo del servidor se
   completa la próxima vez que abras la app con conexión. Si ya no tenés la app, escribinos desde el
   mail de tu cuenta y la borramos. Los detalles, y lo que no se puede borrar, están en la
   <a href="borrar-cuenta.es.html">página de borrado de cuenta</a>.

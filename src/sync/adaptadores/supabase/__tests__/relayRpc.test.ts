@@ -53,6 +53,13 @@ describe('sendEnvelope por RPC (H1)', () => {
     expect(mockRpc).toHaveBeenCalledWith('publish_envelope', expect.objectContaining({ p_topic: 't', p_payload: 'p', p_sender: 'd', p_compactable: true, p_ckey: 'k' }));
     expect(mockInsert).not.toHaveBeenCalled();
   });
+  it('T-299: p_notify viaja SIEMPRE explícito (false por defecto, true sólo si se pide)', async () => {
+    rpcResp.publish_envelope = { data: [{ seq: 1 }], error: null };
+    await relay.sendEnvelope('t', 'p', 'd');
+    expect(mockRpc).toHaveBeenLastCalledWith('publish_envelope', expect.objectContaining({ p_notify: false }));
+    await relay.sendEnvelope('t', 'p', 'd', true, 'k', undefined, true);
+    expect(mockRpc).toHaveBeenLastCalledWith('publish_envelope', expect.objectContaining({ p_notify: true }));
+  });
   it('servidor sin 011a: cae al insert y lo recuerda', async () => {
     await expect(relay.sendEnvelope('t', 'p', 'd')).resolves.toEqual({ ok: true, seq: 7 });
     await relay.sendEnvelope('t', 'p', 'd');

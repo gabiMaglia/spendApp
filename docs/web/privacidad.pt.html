@@ -36,7 +36,7 @@
 <body>
 <p class="idiomas"><a href="privacidad.es.html">Español</a> <a href="privacidad.en.html">English</a></p>
 <h1>Política de privacidade</h1>
-<p class="fecha">HushSplit · atualizada em 29 de setembro de 2026</p>
+<p class="fecha">HushSplit · atualizada em 5 de dezembro de 2026</p>
 
 <h2>O resumo</h2>
 <p>
@@ -47,7 +47,8 @@
 <p>
   Do lado do servidor guardamos só o necessário para a caixa reconhecer sua conta: se você entra com
   Google ou Apple, <strong>seu e-mail e seu identificador de conta</strong>. Se entra como convidado,
-  nem isso.
+  nem isso. E, se as notificações estiverem ativadas, o endereço do seu telefone para enviar o aviso
+  "Há novidades nos seus grupos", que não diz o que aconteceu nem quem fez.
 </p>
 
 <h2>Que dados existem, e onde</h2>
@@ -75,6 +76,17 @@ adivinha nem o conteúdo se decifra.</p>
       pacotes e bytes você envia) para frear abusos. Os contadores se apagam sozinhos em no máximo
       um dia.</li>
 </ul>
+<p><strong>Avisos com o app fechado</strong> (só se as notificações estiverem ativadas):</p>
+<ul>
+  <li>O <strong>registro do seu telefone</strong>: o endereço de notificações dele (um token do Expo),
+      as etiquetas dos seus grupos —as mesmas dos pacotes— e o idioma do aviso. <strong>Não está
+      ligado à sua conta</strong>: não leva seu e-mail nem seu identificador. É apagado ao sair da
+      conta ou ao excluí-la e, se não for renovado, vence sozinho em <strong>30 dias</strong>.</li>
+  <li>Para não enviar um aviso a cada mudança: a etiqueta do grupo, o identificador do dispositivo que
+      publicou e a hora do último aviso, por no máximo <strong>10 minutos</strong>. Um contador de
+      registros por hora da sua conta, para frear abusos, apagado em uma hora. E o comprovante de
+      entrega de cada aviso, apagado em <strong>24 horas</strong>.</li>
+</ul>
 <p>Esses dados são usados <strong>só para a sincronização funcionar</strong>. Não enviamos e-mails,
 não usamos para publicidade e não compartilhamos com ninguém.</p>
 
@@ -88,6 +100,11 @@ não usamos para publicidade e não compartilhamos com ninguém.</p>
   <li><strong>Cotações de moedas</strong>: se você tem despesas em mais de uma moeda, o app pede a
       tabela do dia a um serviço público (open.er-api.com). Não envia nenhum dado seu; como qualquer
       pedido à internet, esse serviço vê seu IP. Com uma moeda só, isso nunca acontece.</li>
+  <li><strong>Expo</strong> (o serviço de notificações da plataforma com que o app é feito) e, para
+      entregá-las, o <strong>Apple Push Notification service</strong> no iPhone e o
+      <strong>Firebase Cloud Messaging</strong> do Google no Android, se as notificações estiverem
+      ativadas. Recebem o endereço do seu telefone e o texto fixo do aviso; nunca o conteúdo dos seus
+      grupos.</li>
 </ul>
 
 <h2>Permissões</h2>
@@ -96,7 +113,9 @@ não usamos para publicidade e não compartilhamos com ninguém.</p>
   <li><strong>Fotos:</strong> escolher sua foto de perfil, com o seletor do sistema. No Android não
       pede permissão da galeria.</li>
   <li><strong>Notificações:</strong> avisar de despesas novas, comentários, pagamentos, restaurações e
-      convites. São geradas no seu telefone, não enviadas por um servidor.</li>
+      convites, geradas no seu telefone ao sincronizar. Com o app fechado, o servidor envia um único
+      aviso sem detalhes ("Há novidades nos seus grupos") para você saber que há algo para ver. Se você
+      desativar as notificações, seu telefone é descadastrado na próxima vez que você abrir o app.</li>
   <li><strong>Internet:</strong> deixar e buscar pacotes na caixa.</li>
 </ul>
 <p>O app <strong>não pede microfone, não pede Bluetooth e não pede localização</strong>.</p>
@@ -112,7 +131,7 @@ não usamos para publicidade e não compartilhamos com ninguém.</p>
 <p>
   Em <strong>Eu → Excluir conta</strong> se apaga do seu telefone tudo dessa conta; da caixa, os
   pacotes que esse telefone deixou; e <strong>sua conta da caixa</strong>: e-mail, identificador,
-  chave pública e contadores. Se não houver internet nesse momento, a parte do servidor se completa
+  chave pública e contadores, além do registro de avisos desse telefone. Se não houver internet nesse momento, a parte do servidor se completa
   na próxima vez que você abrir o app com conexão. Se você não tem mais o app, escreva para nós do
   e-mail da sua conta e nós a apagamos. Os detalhes, e o que não pode ser apagado, estão na
   <a href="borrar-cuenta.pt.html">página de exclusão de conta</a>.

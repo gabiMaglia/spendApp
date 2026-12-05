@@ -329,6 +329,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setLoading: (loading) => set({ isLoading: loading }),
 
   signOut: (opts) => {
+    // T-299 (ADR-018): la baja del push exige la sesión del buzón, así que se
+    // encola ANTES de soltar el usuario y de que los coordinadores de sesión
+    // encolen su reinicio. Va sin await: el logout local no espera a la red.
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      void (require('@/src/services/push/bajaDePush') as typeof import('@/src/services/push/bajaDePush')).bajarPushEnLaColaDeSesion();
+    } catch { /* sin baja el registro vence solo a los 30 días */ }
     storage.delete(KEYS.USER);
     // Las pruebas de proveedor son de ESTA sesión: heredarlas sería dejarle al
     // próximo la credencial del anterior.

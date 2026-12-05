@@ -18,7 +18,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const WebSocket = require('ws');
 
 const env = Object.fromEntries(
-  readFileSync(join(__dirname, '../../../../tools/supabase-int/int.env'), 'utf8')
+  readFileSync(join(__dirname, '../../../../../../tools/supabase-int/int.env'), 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((l) => {
@@ -29,7 +29,8 @@ const env = Object.fromEntries(
 const URL = env.SUPA_INT_URL!;
 const ANON = env.SUPA_INT_ANON!;
 const SERVICE = env.SUPA_INT_SERVICE!;
-const STAGE = env.SUPA_INT_STAGE as '010' | '011a' | '011b';
+// La etapa 013 (push) es 011b + 012 + 013: esta suite la trata como 011b.
+const STAGE = (env.SUPA_INT_STAGE === '013' ? '011b' : env.SUPA_INT_STAGE) as '010' | '011a' | '011b';
 // Con la secret de prueba de Cloudflare, Turnstile valida cualquier token.
 const CAPTCHA = 'XXXX.DUMMY.TOKEN.XXXX';
 

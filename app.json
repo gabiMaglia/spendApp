@@ -2,7 +2,7 @@
   "expo": {
     "name": "HushSplit",
     "slug": "spendApp",
-    "version": "1.0.7",
+    "version": "1.0.8",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "hushsplit",
@@ -108,6 +108,14 @@
         }
       ],
       "expo-apple-authentication",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#0a7ea4",
+          "defaultChannel": "novedades"
+        }
+      ],
       [
         "expo-build-properties",
         {

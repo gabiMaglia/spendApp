@@ -401,7 +401,8 @@ export function applyBackup(backup: BackupFile): void {
           groups: useGroupStore.getState().groups.map(x =>
             x.id === g.id ? conAlta(x, current!.id, ahora) : x),
         });
-        schedulePublish(g.id, 0);
+        // T-299: restaurar un backup republica todo, pero no es una novedad.
+        schedulePublish(g.id, 0, { silenciosa: true });
       }
     }
 

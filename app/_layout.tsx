@@ -27,6 +27,7 @@ import { tomarEnlacePendiente } from '@/src/utils/enlacePendiente';
 import { useEnlacesEntrantes } from '@/src/hooks/useEnlacesEntrantes';
 import { installNotificationHandler } from '@/src/services/notifications';
 import { onNotificationTap, atenderRespuestaDeArranque } from '@/src/services/notificacionTap';
+import { iniciarPush } from '@/src/services/push/iniciarPush';
 import { installGlobalErrorHandler } from '@/src/services/globalErrorHandler';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { exportarDiagnostico } from '@/src/services/exportDiagnostico';
@@ -119,6 +120,10 @@ function AuthGuard() {
 
   // T-295: el tap en el resumen de avisos abre la pestaña Actividad.
   useEffect(() => onNotificationTap(destino => router.push(destino as any)), [router]);
+
+  // T-299 (ADR-018): registro del push sin contenido. No pide el permiso: sólo
+  // se registra si el usuario ya lo concedió por las notificaciones locales.
+  useEffect(() => iniciarPush(), []);
 
   useEffect(() => {
     const inAuth = segments[0] === 'auth';

@@ -193,7 +193,7 @@ describe('011b · rollback', () => {
     expect(sql).not.toMatch(/grant (select, )?insert on public\.envelopes/i);
     expect(sql).toMatch(/grant select on public\.device_keys to anon/i);
     for (const fn of ['fetch_since', 'publish_envelope', 'account_keys', 'delete_my_envelopes']) {
-      expect(sql).toMatch(new RegExp(`grant execute on function[\\s\\S]*public\\.${fn}\\([\\s\\S]*to anon`, 'i'));
+      expect(sql).toMatch(new RegExp(`grant execute on function[\\s\\S]*public\\.${fn}\\b[\\s\\S]*to anon`, 'i'));
     }
   });
   it('no toca la cuota (la decide el PO aparte)', () => {

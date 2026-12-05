@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { DetailHeader, useRellenoDetailHeader } from '@/src/components/CollapsibleHeader';
 import { useColors } from '@/src/skins/useSkin';
 import { toMonthKey } from '@/src/store/personalStore';
-import { monthLabel } from '@/src/screens/personal/utils/monthLabel';
+import { monthLabel } from '@/src/utils/monthLabel';
 import { mesDeParams } from '@/src/screens/personal/utils/rutaVerTodos';
 import { movimientosDelMes } from '@/src/screens/personal/utils/movimientosDelMes';
 import { useMovimientosPersonales } from '@/src/screens/personal/hooks/useMovimientosPersonales';
