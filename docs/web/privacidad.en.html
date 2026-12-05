@@ -36,7 +36,7 @@
 <body>
 <p class="idiomas"><a href="privacidad.es.html">Español</a> <a href="privacidad.pt.html">Português</a></p>
 <h1>Privacy policy</h1>
-<p class="fecha">HushSplit · updated September 29, 2026</p>
+<p class="fecha">HushSplit · updated December 5, 2026</p>
 
 <h2>The short version</h2>
 <p>
@@ -47,7 +47,8 @@
 <p>
   On the server side we keep only what the mailbox needs to recognize your account: if you sign in
   with Google or Apple, <strong>your email and your account identifier</strong>. If you use the app as
-  a guest, not even that.
+  a guest, not even that. And if notifications are on, your phone's address so we can send you the
+  alert "There's something new in your groups", which doesn't say what happened or who did it.
 </p>
 
 <h2>What data exists, and where</h2>
@@ -72,6 +73,18 @@ because without the key the label can't be guessed and the content can't be decr
       you write is yours, and <strong>usage counters</strong> (how many packets and bytes you send) to
       stop abuse. Counters delete themselves within a day at most.</li>
 </ul>
+<p><strong>Alerts while the app is closed</strong> (only if notifications are on):</p>
+<ul>
+  <li>Your <strong>phone's registration</strong>: its notification address (an Expo token), your
+      groups' labels —the same ones the packets carry— and the alert's language. <strong>It isn't
+      tied to your account</strong>: it holds neither your email nor your identifier. It's deleted
+      when you sign out or delete your account, and if it isn't renewed it expires on its own after
+      <strong>30 days</strong>.</li>
+  <li>To avoid sending an alert for every change: the group's label, the identifier of the device that
+      published and the time of the last alert, for <strong>10 minutes</strong> at most. An hourly
+      count of registrations per account, to stop abuse, deleted within an hour. And each alert's
+      delivery receipt, deleted within <strong>24 hours</strong>.</li>
+</ul>
 <p>This data is used <strong>only to make syncing work</strong>. We don't email you, we don't use it
 for advertising and we don't share it with anyone.</p>
 
@@ -85,6 +98,10 @@ for advertising and we don't share it with anyone.</p>
   <li><strong>Exchange rates</strong>: if you have expenses in more than one currency, the app fetches
       the day's table from a public service (open.er-api.com). It sends no data about you; like any
       internet request, that service sees your IP. With a single currency, it never happens.</li>
+  <li><strong>Expo</strong> (the notification service of the platform the app is built with) and, to
+      deliver them, <strong>Apple Push Notification service</strong> on iPhone and Google's
+      <strong>Firebase Cloud Messaging</strong> on Android, if notifications are on. They receive your
+      phone's address and the alert's fixed text; never the content of your groups.</li>
 </ul>
 
 <h2>Permissions</h2>
@@ -93,7 +110,9 @@ for advertising and we don't share it with anyone.</p>
   <li><strong>Photos:</strong> pick your profile photo, using the system picker. On Android it asks
       for no gallery permission.</li>
   <li><strong>Notifications:</strong> tell you about new expenses, comments, payments, restorations
-      and invitations. They're generated on your phone, not sent by a server.</li>
+      and invitations, generated on your phone when it syncs. While the app is closed, the server sends
+      a single alert with no details ("There's something new in your groups") so you know there's
+      something to see. If you turn notifications off, your phone is unregistered the next time you open the app.</li>
   <li><strong>Internet:</strong> drop off and pick up packets at the mailbox.</li>
 </ul>
 <p>The app <strong>does not ask for the microphone, Bluetooth or location</strong>.</p>
@@ -108,7 +127,7 @@ for advertising and we don't share it with anyone.</p>
 <p>
   From <strong>Me → Delete account</strong> everything for that account is deleted from your phone;
   from the mailbox, the packets that phone left; and <strong>your mailbox account</strong>: email,
-  identifier, public key and counters. If there's no internet at that moment, the server part is
+  identifier, public key and counters, plus that phone's alert registration. If there's no internet at that moment, the server part is
   completed the next time you open the app online. If you no longer have the app, write to us from
   your account's email and we'll delete it. Details, and what can't be deleted, are on the
   <a href="borrar-cuenta.en.html">account deletion page</a>.
