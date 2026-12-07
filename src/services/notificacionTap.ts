@@ -1,4 +1,19 @@
 import { cargarNotificaciones } from '@/src/services/nativoNotificaciones';
+import { esPush } from '@/src/services/push/esPush';
+import { useNovedadesEnCamino } from '@/src/store/novedadesEnCamino';
+
+/**
+ * T-309: sólo la push remota («Hay novedades en tus grupos») enciende la
+ * búsqueda animada. Los avisos locales y el resumen (con `destino`) no.
+ */
+function atenderTap(
+  r: { notification: { request: { content: { data?: unknown }; trigger?: unknown } } },
+  navegar: (destino: string) => void,
+): void {
+  const destino = (r.notification.request.content.data as { destino?: unknown } | undefined)?.destino;
+  if (typeof destino === 'string') navegar(destino);
+  else if (esPush(r.notification)) useNovedadesEnCamino.getState().iniciarPorPush();
+}
 
 /**
  * Al tocar una notificación que trae `destino` (hoy sólo el resumen), navega.
@@ -13,8 +28,7 @@ export function onNotificationTap(navegar: (destino: string) => void): () => voi
       // Se marca aunque no navegue: el mismo tap queda como "última respuesta"
       // y el arranque no debe reatenderlo.
       atendidas.add(r.notification.request.identifier);
-      const destino = r.notification.request.content.data?.destino;
-      if (typeof destino === 'string') navegar(destino);
+      atenderTap(r, navegar);
     });
     return () => sub.remove();
   } catch {
@@ -44,8 +58,7 @@ export function atenderRespuestaDeArranque(navegar: (destino: string) => void): 
     const id = r.notification.request.identifier;
     if (atendidas.has(id)) return;
     atendidas.add(id);
-    const destino = r.notification.request.content.data?.destino;
-    if (typeof destino === 'string') navegar(destino);
+    atenderTap(r, navegar);
   } catch {
     // best effort, como el resto del módulo
   }

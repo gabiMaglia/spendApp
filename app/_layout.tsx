@@ -30,6 +30,7 @@ import { onNotificationTap, atenderRespuestaDeArranque } from '@/src/services/no
 import { iniciarPush } from '@/src/services/push/iniciarPush';
 import { installGlobalErrorHandler } from '@/src/services/globalErrorHandler';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
+import { NovedadesOverlay } from '@/src/components/NovedadesOverlay';
 import { exportarDiagnostico } from '@/src/services/exportDiagnostico';
 import { useEntryGateStore } from '@/src/store/entryGateStore';
 import { decidirNavegacionAuthGuard } from '@/src/navigation/authGuardDecision';
@@ -241,6 +242,8 @@ export default function RootLayout() {
         <Stack.Screen name="debug/relay"    options={{ presentation: 'fullScreenModal', headerShown: false }} />
       </Stack>
       </ErrorBoundary>
+      {/* Después del splash animado: el viaje no puede correr tapado por él. */}
+      {splashListo && <NovedadesOverlay />}
       <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
       {!splashListo && <AnimatedSplash onDone={() => setSplashListo(true)} />}
       {/*
