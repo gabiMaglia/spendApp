@@ -13,6 +13,7 @@ function poner(estado: 'idle' | 'buscando' | 'error', animando = false) {
 beforeEach(() => {
   useNovedadesEnCamino.getState().reiniciar();
   __resetLecturaTerminada();
+  registrarRelectura(jest.fn());
 });
 
 describe('NoticeBell según el estado de las novedades (T-309)', () => {

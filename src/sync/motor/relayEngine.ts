@@ -20,7 +20,8 @@ import { subscribeInvites, subscribeContacts, crearOnInviteNews } from '@/src/sy
 import { vaciarCola } from './relayQueue';
 import { renovarSinRomper } from './renovacion';
 import { ejecutarGanchoPostSync } from './ganchoPostSync';
-import { avisarLectura, registrarRelectura } from './lecturaTerminada';
+import { avisarLectura, avisarInicioDeLectura, registrarRelectura } from './lecturaTerminada';
+import { useNovedadesEnCamino } from '@/src/store/novedadesEnCamino';
 
 // ── API pública que sigue viviendo en esta ruta (13 importadores + 84 tests que la mockean) ──
 export { readCursor, writeCursor, olvidarCursor, deviceId } from './cursor';
@@ -67,12 +68,14 @@ async function doStartRelay(permitirCaptcha: boolean): Promise<void> {
   stopRelay();
   if (!isRelayConfigured()) { avisarLectura(false); return; }
 
-  // T-309: `withTimeout` devuelve el fallback si la cadena rechaza o se cuelga.
-  const ok = await withTimeout(
-    arrancarCadenaDeSync(permitirCaptcha).then(() => true), STARTUP_TIMEOUT_MS, false,
-  );
+  // T-309: la lectura cuenta como hecha cuando se leyeron los grupos (la
+  // cadena avisa ahí, antes de los ganchos); si nunca llegó —rechazó o se
+  // colgó antes— es fallida. `withTimeout` traga el rechazo y devuelve el fallback.
+  avisarInicioDeLectura();
+  const aviso = { hecho: false };
+  await withTimeout(arrancarCadenaDeSync(permitirCaptcha, aviso).then(() => true), STARTUP_TIMEOUT_MS, false);
   startPolling(releerTodo);
-  avisarLectura(ok && sesionVigente());
+  if (!aviso.hecho) avisarLectura(false);
 }
 
 /** T-309: con usuario, una sesión del buzón `none` es una lectura que no pudo leer nada. */
@@ -80,7 +83,7 @@ function sesionVigente(): boolean {
   return !useAuthStore.getState().currentUser || kindAlArrancar !== 'none';
 }
 
-async function arrancarCadenaDeSync(permitirCaptcha: boolean): Promise<void> {
+async function arrancarCadenaDeSync(permitirCaptcha: boolean, aviso: { hecho: boolean }): Promise<void> {
   // T-147: sin usuario (login en curso) no hay grupos que sincronizar
   // — abrir sesión (y su captcha) sólo interrumpiría el login. El resto SÍ
   // corre sin usuario (T-096: invitaciones de CONTACTO no dependen de cuenta).
@@ -126,6 +129,11 @@ async function arrancarCadenaDeSync(permitirCaptcha: boolean): Promise<void> {
   // mirando la pantalla esperando verlo.
   for (const groupId of adoptados) await drainNow(groupId);
 
+  // T-309: grupos leídos. Lo que sigue (reenvío de claves, pendientes, gancho)
+  // es trabajo posterior: si falla, la lectura ya se hizo.
+  aviso.hecho = true;
+  avisarLectura(sesionVigente());
+
   await reenviarClavesDeGrupo(adoptados);
 
   // T-252: lo que quedó sin publicar en la sesión anterior (sin señal, app
@@ -143,6 +151,7 @@ async function releerTodo(): Promise<void> {
   // D5: sin usuario no se pide sesión en cada vuelta (evita el captcha cada
   // 20s en login). T-147 (D1/D5): si la sesión cambió desde el arranque,
   // reinicia TODA la cadena — el poll NUNCA puede mostrar captcha.
+  avisarInicioDeLectura();
   let sesionOk = true;
   if (useAuthStore.getState().currentUser) {
     let kind: SessionKind;
@@ -160,18 +169,21 @@ async function releerTodo(): Promise<void> {
     sesionOk = kind !== 'none';
   }
 
-  const ok = await withTimeout((async () => {
+  let avisada = false;
+  await withTimeout((async () => {
     try {
       await drainContactsNow(startRelay);
       await drainAll();
       await processAllContactInvites(deviceId());
+      // T-309: grupos leídos; los ganchos de abajo no cuentan para la lectura.
+      avisada = true;
+      avisarLectura(sesionOk);
       await reintentarPublicacionesPendientes();
       await renovarSinRomper(); // T-267
       await ejecutarGanchoPostSync();
-      return true;
-    } catch { return false; /* offline: se reintenta en la próxima vuelta */ }
-  })(), STARTUP_TIMEOUT_MS, false);
-  avisarLectura(ok && sesionOk);
+    } catch { /* offline: se reintenta en la próxima vuelta */ }
+  })(), STARTUP_TIMEOUT_MS, undefined);
+  if (!avisada) avisarLectura(false);
 }
 
 // T-309: «reintentar» de la campana. Sin buzón configurado no hay qué releer.
@@ -204,6 +216,7 @@ export function reiniciarSyncPorCambioDeCuenta(): void {
   stopRelay();
   cancelPendingPublishes();
   vaciarCola();
+  useNovedadesEnCamino.getState().reiniciar(); // T-309: no arrastrar la búsqueda de la cuenta anterior
   if (readJournal()?.cuentaEnServidor === 'pendiente') return;
   void reabrirSesionAnonima();
 }

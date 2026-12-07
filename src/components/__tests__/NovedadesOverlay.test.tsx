@@ -2,6 +2,7 @@ import React from 'react';
 import { render } from '@testing-library/react-native';
 import { NovedadesOverlay } from '../NovedadesOverlay';
 import { useNovedadesEnCamino } from '@/src/store/novedadesEnCamino';
+import { registrarRelectura, __resetLecturaTerminada } from '@/src/sync/motor/lecturaTerminada';
 
 let mockReducida: boolean | null = false;
 jest.mock('@/src/hooks/useAnimacionesReducidas', () => ({ useAnimacionesReducidas: () => mockReducida }));
@@ -9,6 +10,8 @@ jest.mock('@/src/hooks/useAnimacionesReducidas', () => ({ useAnimacionesReducida
 beforeEach(() => {
   mockReducida = false;
   useNovedadesEnCamino.getState().reiniciar();
+  __resetLecturaTerminada();
+  registrarRelectura(jest.fn());
 });
 
 describe('overlay de novedades en camino (T-309)', () => {

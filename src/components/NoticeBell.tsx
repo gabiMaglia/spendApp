@@ -82,7 +82,7 @@ export function NoticeBell({ unread, onPress }: { unread: number; onPress: () =>
           entering={FadeIn.duration(120)} testID="notice-error"
           style={[styles.error, { backgroundColor: c.semantic.negative }]}
         >
-          <Text style={styles.errorTexto}>!</Text>
+          <Text style={[styles.errorTexto, { color: c.textOnBrand }]}>!</Text>
         </Animated.View>
       )}
       {visible === 'idle' && (conFundido.current
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
   glifo:     { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   cuadradito: { width: 14, height: 14, borderRadius: 3.5 },
   error: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  errorTexto: { color: '#FFFFFF', fontWeight: '800', fontSize: 16, lineHeight: 20 },
+  errorTexto: { fontWeight: '800', fontSize: 16, lineHeight: 20 },
   badge: {
     position: 'absolute', top: 0, right: 0,
     minWidth: 16, height: 16, borderRadius: 8,

@@ -1,6 +1,6 @@
 import { atenderRespuestaDeArranque, onNotificationTap, olvidarRespuestasAtendidas } from '@/src/services/notificacionTap';
 import { useNovedadesEnCamino } from '@/src/store/novedadesEnCamino';
-import { __resetLecturaTerminada } from '@/src/sync/motor/lecturaTerminada';
+import { __resetLecturaTerminada, registrarRelectura } from '@/src/sync/motor/lecturaTerminada';
 
 let mockUltima: unknown = null;
 let mockListener: ((r: unknown) => void) | null = null;
@@ -24,6 +24,7 @@ beforeEach(() => {
   mockListener = null;
   olvidarRespuestasAtendidas();
   __resetLecturaTerminada();
+  registrarRelectura(jest.fn());
   useNovedadesEnCamino.getState().reiniciar();
 });
 afterEach(() => { useNovedadesEnCamino.getState().reiniciar(); jest.useRealTimers(); });

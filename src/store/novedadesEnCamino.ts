@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { alTerminarLectura, pedirRelectura, ultimaLectura } from '@/src/sync/motor/lecturaTerminada';
+import { alTerminarLectura, lecturaEnVuelo, pedirRelectura, ultimaLectura } from '@/src/sync/motor/lecturaTerminada';
 
 /**
  * T-309: «novedades en camino». Tras tocar la push remota hay un hueco entre
@@ -49,11 +49,16 @@ export const useNovedadesEnCamino = create<NovedadesState>((set, get) => {
 
     iniciarPorPush: () => {
       set({ animando: true });
+      // Un segundo tap con la búsqueda en curso no rearma tope ni relee.
+      if (get().estado === 'buscando') return;
       armarBusqueda();
       // La lectura de este mismo arranque pudo terminar antes de que el tap
       // llegara hasta acá (app cerrada): esa es la que el usuario espera.
       const u = ultimaLectura();
-      if (u && Date.now() - u.en < VENTANA_LECTURA_RECIENTE_MS) resolver(u.ok);
+      if (u?.ok && Date.now() - u.en < VENTANA_LECTURA_RECIENTE_MS) { resolver(true); return; }
+      // Ni una lectura en vuelo ni una reciente: esperar al poll dejaría 15 s
+      // girando para terminar en un «!» falso. Se pide una ahora.
+      if (!lecturaEnVuelo()) pedirRelectura();
     },
 
     reintentar: () => {

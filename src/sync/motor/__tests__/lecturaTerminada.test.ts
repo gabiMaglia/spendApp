@@ -7,6 +7,7 @@ jest.mock('@/src/sync/sesion/relaySession', () => ({
   ensureRelaySession: jest.fn(async () => 'anonymous'),
   bindAuthRefreshToAppState: jest.fn(() => jest.fn()),
   haySesionEnCurso: jest.fn(() => false),
+  reabrirSesionAnonima: jest.fn(),
 }));
 jest.mock('@/src/sync/adaptadores/supabase/relay', () => ({
   isRelayConfigured: () => true,
@@ -37,8 +38,9 @@ jest.mock('@/src/sync/contactos/contactChannel', () => ({
 }));
 jest.mock('@/src/sync/contactos/contactInviteEngine', () => ({ processAllContactInvites: jest.fn(async () => false) }));
 
-import { startRelay, stopRelay, POLL_CAIDO_MS } from '../relayEngine';
+import { startRelay, stopRelay, POLL_CAIDO_MS, reiniciarSyncPorCambioDeCuenta } from '../relayEngine';
 import { alTerminarLectura, pedirRelectura } from '../lecturaTerminada';
+import { useNovedadesEnCamino } from '@/src/store/novedadesEnCamino';
 import { useAuthStore } from '@/src/store/authStore';
 import type { User } from '@/src/types/models';
 
@@ -101,4 +103,36 @@ describe('fin de lectura del motor', () => {
     await jest.advanceTimersByTimeAsync(50);
     expect(resultados).toEqual([true]);
   });
+});
+
+describe('qué cuenta como lectura (T-309 ronda 2)', () => {
+  it('el aviso sale ANTES de los ganchos posteriores', async () => {
+    let avisadoAntes: boolean | null = null;
+    jest.spyOn(require('../ganchoPostSync'), 'ejecutarGanchoPostSync').mockImplementation(async () => {
+      avisadoAntes = resultados.length > 0;
+    });
+    await startRelay();
+    expect(avisadoAntes).toBe(true);
+  });
+
+  it('un rechazo del gancho posterior NO es una lectura fallida', async () => {
+    jest.spyOn(require('../ganchoPostSync'), 'ejecutarGanchoPostSync').mockRejectedValue(new Error('gancho'));
+    await startRelay().catch(() => {});
+    expect(resultados).toEqual([true]);
+  });
+
+  it('en la vuelta de poll tampoco cuenta un rechazo del gancho', async () => {
+    await startRelay();
+    resultados.length = 0;
+    jest.spyOn(require('../ganchoPostSync'), 'ejecutarGanchoPostSync').mockRejectedValue(new Error('gancho'));
+    await jest.advanceTimersByTimeAsync(POLL_CAIDO_MS + 50);
+    expect(resultados).toEqual([true]);
+  });
+});
+
+it('un cambio de cuenta apaga la búsqueda de la cuenta anterior', () => {
+  useNovedadesEnCamino.setState({ estado: 'buscando', animando: true });
+  reiniciarSyncPorCambioDeCuenta();
+  expect(useNovedadesEnCamino.getState().estado).toBe('idle');
+  expect(useNovedadesEnCamino.getState().animando).toBe(false);
 });

@@ -10,9 +10,20 @@ type Oyente = (ok: boolean) => void;
 
 const oyentes = new Set<Oyente>();
 let ultima: { ok: boolean; en: number } | null = null;
+let enVuelo = false;
 let releer: (() => void) | null = null;
 
+/** El motor empezó una lectura completa (sin terminarla todavía). */
+export function avisarInicioDeLectura(): void {
+  enVuelo = true;
+}
+
+export function lecturaEnVuelo(): boolean {
+  return enVuelo;
+}
+
 export function avisarLectura(ok: boolean): void {
+  enVuelo = false;
   ultima = { ok, en: Date.now() };
   for (const o of [...oyentes]) o(ok);
 }
@@ -40,5 +51,6 @@ export function pedirRelectura(): void {
 /** Sólo tests: los oyentes de módulo (el store) se conservan. */
 export function __resetLecturaTerminada(): void {
   ultima = null;
+  enVuelo = false;
   releer = null;
 }
