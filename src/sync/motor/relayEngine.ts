@@ -20,6 +20,7 @@ import { subscribeInvites, subscribeContacts, crearOnInviteNews } from '@/src/sy
 import { vaciarCola } from './relayQueue';
 import { renovarSinRomper } from './renovacion';
 import { ejecutarGanchoPostSync } from './ganchoPostSync';
+import { avisarLectura, registrarRelectura } from './lecturaTerminada';
 
 // ── API pública que sigue viviendo en esta ruta (13 importadores + 84 tests que la mockean) ──
 export { readCursor, writeCursor, olvidarCursor, deviceId } from './cursor';
@@ -64,10 +65,19 @@ let kindAlArrancar: SessionKind = 'none';
 
 async function doStartRelay(permitirCaptcha: boolean): Promise<void> {
   stopRelay();
-  if (!isRelayConfigured()) return;
+  if (!isRelayConfigured()) { avisarLectura(false); return; }
 
-  await withTimeout(arrancarCadenaDeSync(permitirCaptcha), STARTUP_TIMEOUT_MS, undefined);
+  // T-309: `withTimeout` devuelve el fallback si la cadena rechaza o se cuelga.
+  const ok = await withTimeout(
+    arrancarCadenaDeSync(permitirCaptcha).then(() => true), STARTUP_TIMEOUT_MS, false,
+  );
   startPolling(releerTodo);
+  avisarLectura(ok && sesionVigente());
+}
+
+/** T-309: con usuario, una sesión del buzón `none` es una lectura que no pudo leer nada. */
+function sesionVigente(): boolean {
+  return !useAuthStore.getState().currentUser || kindAlArrancar !== 'none';
 }
 
 async function arrancarCadenaDeSync(permitirCaptcha: boolean): Promise<void> {
@@ -133,16 +143,24 @@ async function releerTodo(): Promise<void> {
   // D5: sin usuario no se pide sesión en cada vuelta (evita el captcha cada
   // 20s en login). T-147 (D1/D5): si la sesión cambió desde el arranque,
   // reinicia TODA la cadena — el poll NUNCA puede mostrar captcha.
+  let sesionOk = true;
   if (useAuthStore.getState().currentUser) {
-    const kind = await ensureRelaySession(false);
-    if (!haySesionEnCurso()) setUltimaSesionConocida(kind);
-    if (kind !== kindAlArrancar) {
-      void startRelay();
+    let kind: SessionKind;
+    try {
+      kind = await ensureRelaySession(false);
+    } catch {
+      avisarLectura(false);
       return;
     }
+    if (!haySesionEnCurso()) setUltimaSesionConocida(kind);
+    if (kind !== kindAlArrancar) {
+      void startRelay(); // ese arranque avisa su propio resultado
+      return;
+    }
+    sesionOk = kind !== 'none';
   }
 
-  await withTimeout((async () => {
+  const ok = await withTimeout((async () => {
     try {
       await drainContactsNow(startRelay);
       await drainAll();
@@ -150,9 +168,17 @@ async function releerTodo(): Promise<void> {
       await reintentarPublicacionesPendientes();
       await renovarSinRomper(); // T-267
       await ejecutarGanchoPostSync();
-    } catch { /* offline: se reintenta en la próxima vuelta */ }
-  })(), STARTUP_TIMEOUT_MS, undefined);
+      return true;
+    } catch { return false; /* offline: se reintenta en la próxima vuelta */ }
+  })(), STARTUP_TIMEOUT_MS, false);
+  avisarLectura(ok && sesionOk);
 }
+
+// T-309: «reintentar» de la campana. Sin buzón configurado no hay qué releer.
+registrarRelectura(() => {
+  if (!isRelayConfigured()) { avisarLectura(false); return; }
+  void releerTodo();
+});
 
 /** `crearOnInviteNews` recibe `startRelay` por parámetro (declaración
  *  hoisteada) para que `./relay/invitaciones.ts` no importe la fachada. */
