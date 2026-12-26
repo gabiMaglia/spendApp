@@ -163,6 +163,8 @@ export const INCLUIDOS_BACKUP: Record<string, string> = {
 
 /** Módulo scopeado por cuenta → por qué el backup NO lo exporta. */
 export const EXCLUIDOS_BACKUP: Record<string, string> = {
+  'sync/contactos/buzonesViejos':
+    'Secretos de los buzones de identidades viejas (T-353). No van al archivo en claro: sirven para recibir entregas envueltas a las claves de ESTE aparato, que un teléfono nuevo no tiene.',
   'sync/adaptadores/hushsplit/almacen':
     'Ledger de cubos publicados y rebanadas aplicadas (T-191): caché de «¿ya lo mandé/apliqué?» de ESTE dispositivo. En otro teléfono no vale nada y sería activamente peor (declararía cubos de otro dispositivo como ya publicados); al restaurar, `marcarConTopic` fuerza una publicación y relectura completas. (T-206-A)',
   'sync/motor/cursor':

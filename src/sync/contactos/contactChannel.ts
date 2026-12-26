@@ -11,6 +11,7 @@ import { ensureIdentity, ensureWrapKeypair } from '@/src/store/identityStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { estado, marcarAdoptada, ofertasDe } from '@/src/sync/invitaciones/groupKeyOffers';
+import { mismaPersona } from '@/src/store/identityAlias';
 import { getPeer, savePeerFromCard, listPeers, exportarPeers, restaurarPeers, type PeerInfo } from './contactPeers';
 import { deriveContactTopic, contactKey } from './contactTopic';
 import { type GroupKeyDrop, registrarDropComoOferta } from './contactGroupKeyDrop';
@@ -293,7 +294,7 @@ export async function drainContacts(
     if (!msg) continue;
 
     if (msg.kind === 'contact') {
-      if (msg.userId === me.id) continue;
+      if (mismaPersona(msg.userId, me.id)) continue;
       useUserStore.getState().addOrUpdateUser({
         id: msg.userId,
         name: msg.name,

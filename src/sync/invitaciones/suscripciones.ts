@@ -2,6 +2,7 @@ import { subscribeTopic } from '@/src/sync/adaptadores/supabase/relay';
 import { deriveInviteTopic, type GroupInvite } from './groupInvite';
 import { activeInvites, processInvite } from './inviteEngine';
 import { ensureContactSecret, deriveContactTopic } from '@/src/sync/contactos/contactChannel';
+import { secretosViejos } from '@/src/sync/contactos/buzonesViejos';
 import { deviceId } from '@/src/sync/motor/cursor';
 
 /**
@@ -14,18 +15,20 @@ import { deviceId } from '@/src/sync/motor/cursor';
 
 /**
  * Escucha mi buzón de contactos: quien escanea mi QR deja su tarjeta ahí.
+ * También los de mis identidades viejas (T-353).
  * Devuelve las funciones de desuscripción, igual que `subscribeInvites`.
  */
 export async function subscribeContacts(onNews: () => void): Promise<(() => void)[]> {
   const secret = ensureContactSecret();
   if (!secret) return [];
 
-  try {
-    const topic = await deriveContactTopic(secret);
-    return [subscribeTopic(topic, onNews)];
-  } catch {
-    return []; // sin buzón de contactos la app sigue andando
+  const unsubs: (() => void)[] = [];
+  for (const s of [secret, ...secretosViejos()]) {
+    try {
+      unsubs.push(subscribeTopic(await deriveContactTopic(s), onNews));
+    } catch { /* sin buzón de contactos la app sigue andando */ }
   }
+  return unsubs;
 }
 
 /**

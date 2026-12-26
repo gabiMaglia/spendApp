@@ -1,3 +1,4 @@
+import { mismaPersona } from '@/src/store/identityAlias';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { sealEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
 import { toHex, fromHex } from '@/src/sync/nucleo/hexBytes';
@@ -152,7 +153,8 @@ export function registrarDropComoOferta(drop: GroupKeyDrop, myUserId: string): b
   // Redundante con la criptografía —una entrega envuelta para otro no la puedo
   // abrir igual— y por eso ningún test puede matarlo. Se deja porque hace
   // explícita la intención y corta antes de gastar una operación de curva.
-  if (drop.forUserId !== myUserId || drop.fromUserId === myUserId) return false;
+  // T-353: «mío» incluye las identidades que este teléfono enlazó.
+  if (!mismaPersona(drop.forUserId, myUserId) || mismaPersona(drop.fromUserId, myUserId)) return false;
 
   const peer = getPeer(drop.fromUserId);
   if (!peer?.identityPublicKey || peer.identityPublicKey !== drop.senderIdentity) return false;

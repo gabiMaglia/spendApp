@@ -8,6 +8,8 @@ import {
   cardYaEnviada, marcarCardEnviada, ensureContactSecret, deriveContactTopic, drainContacts,
 } from './contactChannel';
 import { avisarConflictosDelDrenaje } from '@/src/sync/invitaciones/keyConflictNotice';
+import { secretosViejos } from './buzonesViejos';
+import { misIdentidades } from '@/src/store/identityAlias';
 import { encolar } from '@/src/sync/motor/relayQueue';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { readCursorDeContactos, writeCursor, deviceId } from '@/src/sync/motor/cursor';
@@ -228,10 +230,20 @@ export async function drainContactsNow(startRelay: () => Promise<void>): Promise
   const secret = ensureContactSecret();
   if (!secret) return 0;
 
+  const viejos = secretosViejos();
+  const identidades = misIdentidades().slice(1);
+  let novedades = await drenarBuzon(secret, [], startRelay);
+  for (const viejo of viejos) novedades += await drenarBuzon(viejo, identidades, startRelay);
+  return novedades;
+}
+
+async function drenarBuzon(
+  secret: string, identidadesViejas: string[], startRelay: () => Promise<void>,
+): Promise<number> {
   try {
     const topic = await deriveContactTopic(secret);
     const cuenta = activeUserId();
-    const r = await drainContacts(secret, deviceId(), readCursorDeContactos(topic));
+    const r = await drainContacts(secret, deviceId(), readCursorDeContactos(topic, identidadesViejas));
     if (activeUserId() !== cuenta) return 0; // T-315: el cursor es de la cuenta que leyó
     flushScopedWrites();
     writeCursor(topic, r.cursor);
