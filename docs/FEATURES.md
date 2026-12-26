@@ -27,7 +27,7 @@
 - Salir de un grupo o expulsar (sólo el creador) exige no tener deuda viva en ninguna dirección (decisión 2026-09-29; `docs/ALGORITHMS.md` §7).
 
 ### Personal y presupuesto
-- Tab Personal: gastos e ingresos propios del mes, presupuesto mensual por moneda, «incluir lo que me deben», carryover automático al cambiar de mes, lo que puse en gastos de grupo, lo que pagué al saldar (gastado) y lo que me pagaron (ingreso), derivados de los gastos y pagos (ADR-006 d3, T-229), «disponible tras saldar».
+- Tab Personal: gastos e ingresos propios del mes, presupuesto mensual con moneda propia (convertido a la de pantalla para mostrar), «incluir lo que me deben» (sólo en el mes actual), «Te deben / Debés» convertidos, arrastre automático mes por mes (también de los meses sin abrir), lo que puse en gastos de grupo, lo que pagué al saldar (gastado) y lo que me pagaron (ingreso), derivados de los gastos y pagos (ADR-006 d3, T-229), «disponible tras saldar».
 
 ### Contactos e invitaciones
 - Contactos por **QR presencial** (`app/contact/add.tsx`) con canal de contacto cifrado; crear un grupo con un contacto le entrega la clave por ese canal (ADR-013).
@@ -38,7 +38,9 @@
 - **Sync por buzón cifrado en Supabase** (ADR-003/007): el servidor no puede leer nada; cada publicación aporta las rebanadas que cambiaron y el buzón conserva el estado completo del grupo (T-191). Automática al abrir, al recuperar red y por Realtime con poll de respaldo (regla #10 de `CLAUDE.md`).
 - Firma del núcleo de cada registro por su autor, disputa de autoría visible, merge por niveles con tope de reloj (ADR-004/005/008).
 - **Notificaciones locales** post-sync (`expo-notifications`): gasto nuevo, restauración, pago registrado que me involucra, invitación, traspaso, conflicto de clave. Sin push ni Firebase.
-- **Backup** `.hushsplit` v3 (JSON en claro, con claves de grupo, restauración por reemplazo) exportable/importable desde Cuenta → Respaldo; **exportación CSV** de gastos y de movimientos personales desde el mismo lugar.
+- **Backup** `.hushsplit` v3 (JSON en claro, con claves de grupo, restauración por reemplazo) exportable/importable desde Cuenta → Respaldo.
+- **Exportación CSV** (T-323) desde el mismo lugar, para mirar los números en Excel o Google Sheets; **no se puede restaurar**. Dos archivos: gastos y pagos de los grupos, y movimientos personales guardados (los derivados de gastos y pagos de grupo no se repiten: salen en el primero). Sin borrados, moneda por fila sin convertir, `;` y coma decimal en es/pt, `,` y punto en inglés. El texto que empezaría una fórmula va precedido de `'`.
+- **Builds** (T-099/T-324): todo perfil de EAS salvo `development` corta si le faltan las variables de la app. El workflow manual `build-produccion.yml` pasa por lint, `tsc`, jest y requisitos de tienda antes de compilar iOS, Android y el APK del sitio (`apk-directo`). Un `eas build` a mano no corre ese gate.
 - Almacenamiento local: MMKV cifrado por bucket y scopeado por cuenta (`src/utils/secureStorage.ts`).
 
 ### Cuenta

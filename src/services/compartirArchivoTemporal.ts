@@ -24,6 +24,7 @@ export async function compartirArchivoTemporal(
   nombre: string,
   contenido: string,
   titulo: string,
+  tipo: { mimeType: string; UTI?: string } = { mimeType: 'application/json' },
 ): Promise<void> {
   const file = new File(Paths.cache, nombre);
   file.write(contenido);
@@ -34,7 +35,7 @@ export async function compartirArchivoTemporal(
   }
 
   try {
-    await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: titulo });
+    await Sharing.shareAsync(file.uri, { ...tipo, dialogTitle: titulo });
   } finally {
     // `shareAsync` puede fallar sin haber tocado el archivo: chequear que
     // siga existiendo antes de borrar evita un error sobre un archivo ausente.

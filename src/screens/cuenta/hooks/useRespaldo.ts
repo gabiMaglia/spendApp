@@ -9,6 +9,7 @@ import {
 } from '@/src/services/backup';
 import { listErrors } from '@/src/services/errorLog';
 import { exportarDiagnostico } from '@/src/services/exportDiagnostico';
+import { useExportarCsv } from '@/src/screens/cuenta/hooks/useExportarCsv';
 import { useLiveValue } from '@/src/hooks/useLiveValue';
 import { esYo } from '@/src/store/identityAlias';
 import { respaldoDeInvitadoAdoptable, adoptarRespaldoDeInvitado } from '@/src/services/adoptarRespaldoDeInvitado';
@@ -17,6 +18,7 @@ import { claveDeErrorDeImport } from '@/src/screens/cuenta/perfilDeCuenta';
 /** Exportar/importar el respaldo y exportar el diagnóstico de errores. */
 export function useRespaldo() {
   const { t } = useTranslation();
+  const csv = useExportarCsv();
 
   // T-124 · SEC L-F: el respaldo trae nombre/email/gastos/comentarios de OTRAS
   // personas del grupo, en claro. El usuario tiene que saberlo ANTES de
@@ -141,5 +143,5 @@ export function useRespaldo() {
     }
   }
 
-  return { handleExport, handleImport, handleExportDiagnostico, erroresAnotados };
+  return { handleExport, handleImport, handleExportDiagnostico, erroresAnotados, ...csv };
 }

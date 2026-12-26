@@ -7,6 +7,7 @@ import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useUserStore } from '@/src/store/userStore';
+import { adoptarMonedaDelPresupuesto } from '@/src/services/monedaDelPresupuesto';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { useCommentStore } from '@/src/store/commentStore';
@@ -164,6 +165,8 @@ export const INCLUIDOS_BACKUP: Record<string, string> = {
 export const EXCLUIDOS_BACKUP: Record<string, string> = {
   'sync/adaptadores/hushsplit/almacen':
     'Ledger de cubos publicados y rebanadas aplicadas (T-191): caché de «¿ya lo mandé/apliqué?» de ESTE dispositivo. En otro teléfono no vale nada y sería activamente peor (declararía cubos de otro dispositivo como ya publicados); al restaurar, `marcarConTopic` fuerza una publicación y relectura completas. (T-206-A)',
+  'sync/motor/cursor':
+    'Hasta dónde leyó cada cuenta cada buzón (T-315). En otro teléfono dejaría sin bajar lo que allí no está: al restaurar se relee.',
   'store/noticeInboxStore':
     'Bandeja de avisos: estado de lectura LOCAL a este dispositivo, no data que alguien quiera "restaurar" — un backup que resucita avisos ya leídos como no-leídos sería peor que no llevarlos. Decisión PO T-213.',
   'sync/motor/pendingDrain':
@@ -435,6 +438,10 @@ export function applyBackup(backup: BackupFile): void {
   // El respaldo puede traer un traspaso sin el viejo archivado (T-311). Va al
   // final: ya están el archivado del archivo y mis alias.
   if (current) archivarTraspasados(current.id);
+
+  // T-313: un respaldo viejo trae el presupuesto como ARS. Va al final, con las
+  // preferencias del archivo (si es mío) ya puestas.
+  adoptarMonedaDelPresupuesto();
 }
 
 /** Conveniencia: parsea desde string y aplica en un paso. */

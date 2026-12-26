@@ -10,6 +10,7 @@ import { useRecurringStore } from './recurringStore';
 import { useCommentStore } from './commentStore';
 import { useGroupKeyStore } from './groupKeyStore';
 import { purgeMergedScopes } from './accountLink';
+import { adoptarMonedaDelPresupuesto } from '@/src/services/monedaDelPresupuesto';
 import { migrarReplicadosUnaVez } from '@/src/services/runMigrateReplicated';
 import { startRelay, reiniciarSyncPorCambioDeCuenta } from '@/src/sync/motor/relayEngine';
 import { haySesionAnonimaValida } from '@/src/sync/sesion/relaySession';
@@ -65,6 +66,8 @@ function hidratarDatosDeCuentaActiva(): void {
   useCommentStore.getState().hydrate();
   useGroupKeyStore.getState().hydrate();
   useSettingsStore.getState().hydrate();
+  // T-313: necesita la moneda de pantalla de ESTA cuenta.
+  adoptarMonedaDelPresupuesto();
   useNoticeInboxStore.getState().hydrate();
   useBloqueoStore.getState().hydrate();
 

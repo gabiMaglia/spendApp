@@ -43,7 +43,8 @@ export function usePersonalMonthTotals(activeMonth: string) {
   const negativeCarryover = carryNeg.totalMinor;
   const totalSpent        = totalExpense + totalGroup + negativeCarryover;
 
-  const pendientes = [...expense.unconverted, ...group.unconverted];
+  const pendientes = [...expense.unconverted, ...group.unconverted, ...carryNeg.unconverted];
+  const pendientesAFavor = [...income.unconverted, ...carryPos.unconverted];
 
   // T-109: cualquiera de los baldes que compone "Gastado"/"Disponible" puede
   // haber quedado afuera por falta de cache (no por tasa ausente) — mientras
@@ -56,6 +57,6 @@ export function usePersonalMonthTotals(activeMonth: string) {
     cur, monthEntries, entriesOrdenadas,
     totalIncome, totalExpense, totalGroup, totalSpent,
     positiveCarryover, negativeCarryover,
-    pendientes, personalPending,
+    pendientes, pendientesAFavor, personalPending,
   };
 }

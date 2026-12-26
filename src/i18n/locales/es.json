@@ -560,6 +560,9 @@
     "locked_derived": "Se generó solo, no se edita",
     "locked_title": "No se puede editar",
     "locked_closed_month": "Es de un mes cerrado: sólo se tocan los movimientos del mes en curso",
+    "carryover_description": "Saldo de {{month}}",
+    "budget_stored_in": "Guardado como {{amount}}. Si cambiás el monto, pasa a la moneda que ves.",
+    "budget_no_rate": "Presupuesto de {{amount}}, sin cotización para convertirlo",
     "movements_title": "MOVIMIENTOS",
     "see_all": "Ver todos ({{count}})",
     "all_movements_title": "Movimientos"
@@ -772,6 +775,8 @@
     "close": "Entendido",
     "partial_spent": "Gastado",
     "partial_owed": "A favor",
+    "partial_budget": "Presupuesto",
+    "partial_owing": "Debés",
     "calculating": "Calculando conversión de moneda"
   },
   "trust": {
@@ -820,5 +825,30 @@
     "PYG": "guaraní paraguayo",
     "UYU": "peso uruguayo",
     "PEN": "sol peruano"
+  },
+  "csv": {
+    "section": "EXPORTAR A PLANILLA (CSV)",
+    "export_groups": "Gastos de grupos",
+    "export_personal": "Movimientos personales",
+    "read_only_sub": "Para leer en Excel o Google Sheets. No se puede restaurar.",
+    "personal_sub": "Sólo los que cargaste en Personal. Lo de tus grupos va en «Gastos de grupos». No se puede restaurar.",
+    "empty_personal": "No cargaste movimientos en Personal todavía. Lo de tus grupos se exporta en «Gastos de grupos».",
+    "empty": "No hay nada para exportar todavía.",
+    "error": "No se pudo exportar el CSV.",
+    "col_date": "Fecha",
+    "col_type": "Tipo",
+    "col_group": "Grupo",
+    "col_description": "Descripción",
+    "col_category": "Categoría",
+    "col_currency": "Moneda",
+    "col_amount": "Monto",
+    "col_paid_by": "Pagó",
+    "col_split_mode": "Reparto",
+    "col_shares": "Participantes",
+    "col_note": "Nota",
+    "type_expense": "Gasto",
+    "type_payment": "Pago",
+    "type_transfer": "Traspaso de saldo",
+    "payment_description": "Pago de {{from}} a {{to}}"
   }
 }

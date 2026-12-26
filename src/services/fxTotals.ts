@@ -1,3 +1,4 @@
+import type { DirectedDebt } from '@/src/algorithms/directedDebts';
 import type { CurrencyCode } from '@/src/constants/currencies';
 import { convertMinor, type FxCache } from './fx';
 
@@ -63,4 +64,17 @@ export function sumConverted(
     // dato adicional, `unconverted` se sigue calculando igual que antes.
     pending: cache === null && pendientes.size > 0,
   };
+}
+
+/**
+ * «Te deben» y «Debés» en una sola moneda, sin compensar (T-225). El mismo
+ * cálculo para Personal y Amigos.
+ */
+export function sumarDeudas(
+  deudas: readonly DirectedDebt[], display: CurrencyCode, cache: FxCache | null,
+): { deben: SumResult; debo: SumResult } {
+  const sumar = (lado: 'owesMe' | 'iOwe') => sumConverted(
+    deudas.filter(d => d[lado] > 0).map(d => ({ currency: d.currency, minor: d[lado] })), display, cache,
+  );
+  return { deben: sumar('owesMe'), debo: sumar('iOwe') };
 }
