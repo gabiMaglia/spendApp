@@ -1,0 +1,304 @@
+/**
+ * T-314 · Qué queda en el buzón después de borrar la cuenta, con el transporte
+ * REAL contra un Supabase de memoria (misma semántica que el SQL: compactación
+ * por ckey y `delete_my_envelopes` por prenda) y un segundo teléfono que tiene
+ * la app cerrada mientras el primero borra.
+ */
+import { sha256 } from '@noble/hashes/sha2.js';
+import { useAuthStore } from '@/src/store/authStore';
+import { useGroupStore } from '@/src/store/groupStore';
+import { useExpenseStore } from '@/src/store/expenseStore';
+import { usePaymentStore } from '@/src/store/paymentStore';
+import { useUserStore } from '@/src/store/userStore';
+import { useCommentStore } from '@/src/store/commentStore';
+import { useRecurringStore } from '@/src/store/recurringStore';
+import { useGroupKeyStore } from '@/src/store/groupKeyStore';
+import { flushScopedWrites, discardScopedWrites } from '@/src/store/userScope';
+import { saveContactInvite, savePendingContactClaim, savePendingJoin, removePendingJoin, ensureWrapKeypair, ensureIdentity } from '@/src/store/identityStore';
+import { readJournal, clearJournal } from '@/src/store/deleteJournal';
+import { drainNow, cancelPendingPublishes, cancelPendingDrains } from '@/src/sync/motor/relayEngine';
+import { publishToGroup } from '@/src/sync/motor/relaySync';
+import { limpiarPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
+import { sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
+import { deriveTopic, openEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
+import { verifyEnvelope } from '@/src/sync/nucleo/envelopeSign';
+import { toHex, utf8Bytes, fromHex } from '@/src/sync/nucleo/hexBytes';
+import { digestOfJson } from '@/src/sync/nucleo/manifest';
+import { deriveAvatarTopic } from '@/src/sync/adaptadores/hushsplit/avatarTopic';
+import { createContactInvite, deriveContactInviteTopic } from '@/src/sync/contactos/contactInvite';
+import { createInvite, deriveInviteTopic } from '@/src/sync/invitaciones/groupInvite';
+import { createSecureStorage } from '@/src/utils/secureStorage';
+import { createStorage } from '@/src/utils/createStorage';
+import { deleteAccount, resumePendingDeletion } from '../deleteAccount';
+
+type Fila = { seq: number; topic: string; payload: string; sender: string; ckey: string | null; compactable: boolean; proof: string | null };
+let mockBuzon: Fila[] = [];
+let mockSeq = 0;
+/** Fallas y latencia de red, por RPC. */
+let mockRed: (fn: string, args: any) => { message: string } | null = () => null;
+let mockLatencia = 0;
+const mockOrden: string[] = [];
+
+function mockRpc(fn: string, a: any) {
+  const run = async () => {
+    if (mockLatencia) await new Promise(r => setTimeout(r, mockLatencia));
+    const error = mockRed(fn, a);
+    if (error) return { data: null, error };
+    if (fn === 'publish_envelope') {
+      const fila: Fila = { seq: ++mockSeq, topic: a.p_topic, payload: a.p_payload, sender: a.p_sender, ckey: a.p_ckey, compactable: a.p_compactable, proof: a.p_owner_proof };
+      if (fila.compactable) mockBuzon = mockBuzon.filter(f => !(f.compactable && f.topic === fila.topic && f.proof === fila.proof && f.ckey === fila.ckey));
+      mockBuzon.push(fila);
+      mockOrden.push(`publica:${fila.topic}`);
+      return { data: [{ seq: fila.seq }], error: null };
+    }
+    if (fn === 'fetch_since') {
+      return { data: mockBuzon.filter(f => f.topic === a.p_topic && f.seq > a.p_since && f.sender !== a.p_exclude_sender).map(f => ({ ...f, more: false })), error: null };
+    }
+    if (fn === 'delete_my_envelopes') {
+      const proof = toHex(sha256(utf8Bytes(a.p_secret)));
+      const antes = mockBuzon.length;
+      mockBuzon = mockBuzon.filter(f => !(f.topic === a.p_topic && f.proof === proof));
+      mockOrden.push(`purga:${a.p_topic}`);
+      return { data: antes - mockBuzon.length, error: null };
+    }
+    return { data: null, error: null };
+  };
+  const builder = { abortSignal: () => builder, then: (ok: any, ko: any) => run().then(ok, ko) };
+  return builder;
+}
+const mockCliente = {
+  rpc: (fn: string, a: any) => mockRpc(fn, a),
+  channel: () => { const c = { on: () => c, subscribe: () => c }; return c; },
+  removeChannel: async () => {},
+  auth: { getSession: async () => ({ data: { session: null }, error: null }), signOut: async () => ({ error: null }) },
+};
+
+jest.mock('@/src/sync/adaptadores/supabase/relayClient', () => ({
+  ...jest.requireActual('@/src/sync/adaptadores/supabase/relayClient'),
+  getRelayClient: () => mockCliente,
+  isRelayConfigured: () => true,
+}));
+jest.mock('@/src/sync/sesion/directoryAuth', () => ({ signOutOfDirectory: jest.fn(async () => {}), signIntoDirectory: jest.fn(), currentDirectoryUser: jest.fn(async () => null) }));
+jest.mock('@/src/services/push/iniciarPush', () => ({ darDeBajaPush: jest.fn(async () => {}) }));
+
+const G = '11111111-1111-4111-8111-111111111111';
+const E1 = 'aaaaaaaa-1111-4111-8111-111111111111';
+const E2 = 'bbbbbbbb-1111-4111-8111-111111111111';
+const A = 'ana', B = 'beto';
+const FOTO = 'data:image/jpeg;base64,QUFBQUFBQUE=';
+const t0 = Date.now() - 100_000;
+
+const user = (id: string, extra: any = {}) => ({ id, name: id, email: '', authProvider: 'guest', createdAt: t0, updatedAt: t0, isDeleted: false, ...extra }) as any;
+const yoAna = user(A, { name: 'Ana Secreta', email: 'ana.secreta@x.com', avatar: FOTO });
+const perfilDe = (uid: string) => (uid === A ? yoAna : user(uid));
+const group = () => ({ id: G, name: 'g', currency: 'USD', memberIds: [A, B], miembros: { [A]: { at: t0, estado: 'in' }, [B]: { at: t0, estado: 'in' } }, createdById: A, createdAt: t0, updatedAt: t0, isDeleted: false }) as any;
+const gasto = (id: string, conDeuda: boolean) => ({ id, groupId: G, description: id.slice(0, 4), amount: 100, currency: 'USD', paidById: A, splitMode: 'equal', splits: conDeuda ? [{ userId: A, amount: 50 }, { userId: B, amount: 50 }] : [{ userId: A, amount: 100 }], category: 'other', date: t0, createdAt: t0, createdById: A, updatedAt: t0, isDeleted: false }) as any;
+
+// ── Dos teléfonos sobre un proceso: cambian device_id, prenda, firma y cursores ──
+const gk = () => createSecureStorage('groupkeys');
+const DEL_APARATO = ['device_id', 'identity_v1', 'owner_secret_v1', 'wrapkeys_v1'];
+let aparatos: Record<string, Record<string, string>> = {};
+let telActual = '';
+function hydrateAll() {
+  for (const s of [useGroupStore, useExpenseStore, usePaymentStore, useUserStore, useCommentStore, useRecurringStore, useGroupKeyStore]) (s.getState() as any).hydrate();
+}
+function login(uid: string | null) {
+  flushScopedWrites();
+  useAuthStore.setState({ currentUser: uid ? perfilDe(uid) : null });
+  hydrateAll();
+}
+function telefono(dev: 'dA' | 'dB') {
+  flushScopedWrites();
+  const s = gk();
+  const esDelAparato = (k: string) => DEL_APARATO.includes(k) || k.startsWith('cursor::');
+  if (telActual !== dev) {
+    const saco: Record<string, string> = {};
+    for (const k of s.getAllKeys()) if (esDelAparato(k)) { saco[k] = s.getString(k)!; s.delete(k); }
+    if (telActual) aparatos[telActual] = saco;
+    for (const [k, v] of Object.entries(aparatos[dev] ?? {})) s.set(k, v);
+    s.set('device_id', dev);
+    telActual = dev;
+  }
+  login(dev === 'dA' ? A : B);
+}
+
+let clave: any;
+function alta(dev: 'dA' | 'dB') {
+  telefono(dev);
+  const uid = dev === 'dA' ? A : B;
+  gk().set(`data_v1::u:${uid}`, JSON.stringify([clave]));
+  useGroupKeyStore.getState().hydrate();
+  useGroupStore.getState().mergeGroups([group()]);
+  useUserStore.getState().mergeUsers([yoAna, user(B)]);
+  limpiarPendienteDeDrenaje(G);
+  flushScopedWrites();
+}
+const publicar = async () => {
+  cancelPendingPublishes();
+  expect((await publishToGroup(G, A, 'dA')).ok).toBe(true);
+};
+const espera = (ms: number) => new Promise(r => setTimeout(r, ms));
+const topicDelGrupo = () => deriveTopic(fromHex(clave.key), clave.epoch);
+const planos = async (topic: string) => mockBuzon.filter(f => f.topic === topic).map(f => openEnvelope(fromHex(clave.key), verifyEnvelope(f.payload)!.sealed)!);
+const verDeBeto = () => {
+  const a = useUserStore.getState().users.find(u => u.id === A) as any;
+  const g = useGroupStore.getState().groups.find(x => x.id === G) as any;
+  return {
+    nombre: a?.name, borrada: !!a?.deletedAt, foto: a?.avatar ?? null, email: a?.email ?? '',
+    esMiembro: g.memberIds.includes(A),
+    gastos: useExpenseStore.getState().expenses.map(e => e.id).sort(),
+  };
+};
+
+/** Ana y Beto al día con E1; Ana carga E2, que Beto todavía no bajó. */
+async function escenario(conDeuda: boolean) {
+  alta('dB'); alta('dA');
+  useExpenseStore.getState().mergeExpenses([gasto(E1, conDeuda)]);
+  await publicar();
+  telefono('dB'); await drainNow(G); flushScopedWrites();
+  telefono('dA');
+  useExpenseStore.getState().mergeExpenses([gasto(E2, conDeuda)]);
+  await publicar();
+}
+const borrar = () => deleteAccount({ nombreAnonimo: 'Cuenta borrada', timeoutMs: 3000 });
+async function betoAbreLaApp() {
+  telefono('dB');
+  await drainNow(G);
+  return verDeBeto();
+}
+
+beforeEach(() => {
+  mockBuzon = []; mockSeq = 0; mockRed = () => null; mockLatencia = 0; mockOrden.length = 0;
+  aparatos = {}; telActual = '';
+  for (const b of ['groups', 'expenses', 'payments', 'users', 'comments', 'recurring', 'groupkeys', 'auth', 'personal', 'notices']) createSecureStorage(b as any).clearAll();
+  createStorage('sync-relay-core').clearAll();
+  clearJournal();
+  useAuthStore.setState({ currentUser: null });
+  hydrateAll();
+  login('setup');
+  useGroupKeyStore.getState().ensureKey(G);
+  clave = useGroupKeyStore.getState().getKey(G);
+  login(null);
+});
+afterEach(() => { cancelPendingPublishes(); cancelPendingDrains(); discardScopedWrites(); });
+
+describe.each([['con deuda viva', true], ['saldado', false]] as const)('grupo %s', (_nombre, conDeuda) => {
+  it('quien tenía la app cerrada ve «Cuenta borrada» sin nombre ni foto y recibe lo que le faltaba', async () => {
+    await escenario(conDeuda);
+    await borrar();
+    const visto = await betoAbreLaApp();
+    expect(visto).toMatchObject({ nombre: 'Cuenta borrada', borrada: true, foto: null, email: '', esMiembro: conDeuda });
+    expect(visto.gastos).toEqual([E1, E2]);
+  });
+
+  it('en el topic queda un solo estado, sin nombre, email ni foto, y nada lo vuelve a llenar', async () => {
+    await escenario(conDeuda);
+    mockLatencia = 30;
+    useGroupStore.getState().updateGroup(G, { name: 'g2' }); // publicación en debounce al borrar
+    await borrar();
+    await espera(2000);
+    const topic = await topicDelGrupo();
+    expect(mockBuzon.filter(f => f.topic === topic)).toHaveLength(1);
+    const [plano] = await planos(topic);
+    expect(plano).not.toContain('Ana Secreta');
+    expect(plano).not.toContain('ana.secreta');
+    expect(plano).not.toContain('data:image');
+    expect(mockOrden.lastIndexOf(`purga:${topic}`)).toBeLessThan(mockOrden.lastIndexOf(`publica:${topic}`));
+    expect(readJournal()).toBeNull();
+  });
+});
+
+it('un envío que ya estaba en vuelo no queda en el buzón', async () => {
+  await escenario(true);
+  mockLatencia = 60;
+  const enVuelo = publishToGroup(G, A, 'dA');
+  useExpenseStore.getState().mergeExpenses([gasto('cccccccc-1111-4111-8111-111111111111', true)]);
+  const otro = sendEnvelope(await topicDelGrupo(), 'sobre-en-vuelo', 'dA');
+  await borrar();
+  await Promise.allSettled([enVuelo, otro]);
+  await espera(500);
+  const delGrupo = await topicDelGrupo();
+  expect(mockBuzon.filter(f => f.topic === delGrupo)).toHaveLength(1);
+  expect(mockBuzon.map(f => f.payload)).not.toContain('sobre-en-vuelo');
+});
+
+it('un grupo grande sale partido en sobres que entran en el buzón, y llega entero', async () => {
+  alta('dB'); alta('dA');
+  const muchos = Array.from({ length: 900 }, (_, i) => ({ ...gasto(E1, true), id: `${String(i).padStart(8, '0')}-1111-4111-8111-111111111111`, description: 'x'.repeat(400) }));
+  useExpenseStore.getState().mergeExpenses(muchos);
+  await borrar();
+  const delGrupo = await topicDelGrupo();
+  const sobres = mockBuzon.filter(f => f.topic === delGrupo);
+  expect(sobres.length).toBeGreaterThan(1);
+  for (const f of sobres) expect(f.payload.length).toBeLessThan(1_048_576);
+  const visto = await betoAbreLaApp();
+  expect(visto.gastos).toHaveLength(900);
+  expect(visto.nombre).toBe('Cuenta borrada');
+}, 60_000);
+
+describe('cortes entre la purga y el estado final', () => {
+  it('si la publicación falla, el arranque siguiente purga y publica; repetirlo no duplica', async () => {
+    await escenario(true);
+    let sinRed = true;
+    mockRed = (fn) => (sinRed && fn === 'publish_envelope' ? { message: 'Network request failed' } : null);
+    const r = await borrar();
+    expect(r.topicsPendientes).toBeGreaterThan(0);
+    expect(r.prendaDestruida).toBe(false);
+
+    await resumePendingDeletion(); // sigue sin red
+    expect(readJournal()).not.toBeNull();
+
+    sinRed = false;
+    await resumePendingDeletion();
+    await resumePendingDeletion();
+    const delGrupo = await topicDelGrupo();
+    expect(mockBuzon.filter(f => f.topic === delGrupo)).toHaveLength(1);
+    expect(readJournal()).toBeNull();
+    expect((await betoAbreLaApp()).nombre).toBe('Cuenta borrada');
+  });
+
+  it('el diario no guarda nombre, email ni foto en claro', async () => {
+    await escenario(true);
+    mockRed = (fn) => (fn === 'publish_envelope' ? { message: 'Network request failed' } : null);
+    await borrar();
+    const crudo = JSON.stringify(readJournal());
+    for (const dato of ['Ana Secreta', 'ana.secreta', 'data:image']) expect(crudo).not.toContain(dato);
+  });
+
+  it('si la purga falla no se publica encima, y el estado viejo sigue ahí', async () => {
+    await escenario(true);
+    const antes = mockBuzon.length;
+    mockRed = (fn) => (fn === 'delete_my_envelopes' ? { message: 'Network request failed' } : null);
+    await borrar();
+    expect(mockBuzon).toHaveLength(antes);
+  });
+});
+
+it('se purgan invitaciones de contacto, ingresos ya completados o vencidos y la foto propia', async () => {
+  alta('dA');
+  await publicar(); // publica la foto en su topic
+  const fotoTopic = await deriveAvatarTopic(fromHex(clave.key), A, await digestOfJson(FOTO));
+  expect(mockBuzon.some(f => f.topic === fotoTopic)).toBe(true);
+
+  const enviada = createContactInvite('Ana', ensureIdentity().publicKey, ensureWrapKeypair().publicKey);
+  saveContactInvite(enviada);
+  const reclamada = createContactInvite('Otro', ensureIdentity().publicKey, ensureWrapKeypair().publicKey);
+  savePendingContactClaim(reclamada);
+  const completada = createInvite(G, 'g', ensureIdentity().publicKey);
+  savePendingJoin(completada);
+  const vencida = createInvite(G, 'g', ensureIdentity().publicKey);
+  savePendingJoin({ ...vencida, expiresAt: Date.now() - 1000 });
+
+  const topics = [
+    await deriveContactInviteTopic(enviada.token),
+    await deriveContactInviteTopic(reclamada.token),
+    await deriveInviteTopic(completada.token),
+    await deriveInviteTopic(vencida.token),
+  ];
+  for (const t of topics) expect((await sendEnvelope(t, 'x', 'dA')).ok).toBe(true);
+  removePendingJoin(completada.token); // ingreso completado: el token ya no está
+
+  await borrar();
+
+  for (const t of [...topics, fotoTopic]) expect(mockBuzon.filter(f => f.topic === t)).toHaveLength(0);
+});

@@ -141,7 +141,9 @@ Desde **Yo → Borrar cuenta** se borra, de tu teléfono:
 - el vínculo entre tus cuentas de Google y Apple, si lo habías hecho.
 
 Y del buzón se sacan **los paquetes que dejó este teléfono** y **tu cuenta del buzón** (mail,
-identificador, clave pública y contadores; `supabase/012_borrar_mi_cuenta.sql`), en el momento. Si
+identificador, clave pública y contadores; `supabase/012_borrar_mi_cuenta.sql`), en el momento. En
+el buzón de cada grupo queda **un último aviso cifrado**: lo que este teléfono tenía del grupo y tu
+perfil ya como «Cuenta borrada», sin nombre, mail ni foto. **Caduca solo a los 30 días.** Si
 no hay internet, se completa la próxima vez que abras la app con conexión. Si ya no tenés la app,
 se pide por mail desde la cuenta y se borra a mano en un máximo de 30 días.
 
@@ -150,7 +152,7 @@ se pide por mail desde la cuenta y se borra a mano en un máximo de 30 días.
 1. **Los gastos que ya están en el teléfono de tus grupos.** Son la contrapartida de deudas de
    otras personas: borrarlos les rompería las cuentas a ellos. Van a seguir viendo esos
    movimientos. Tu **nombre y tu foto sí desaparecen**: al borrar la cuenta se avisa a tus grupos,
-   y la próxima vez que sincronicen vas a figurar como «Cuenta borrada».
+   y la próxima vez que sincronicen (dentro de los 30 días) vas a figurar como «Cuenta borrada».
 2. **Los paquetes que dejó otra instalación de la app.** Si reinstalaste, o si tenías la app en
    otro teléfono, esos paquetes ya no se pueden sacar desde acá: la llave que prueba que son tuyos
    vive en el teléfono que los dejó. **Caducan solos a los 30 días**, como todos.

@@ -32,6 +32,14 @@ export type DeleteJournal = {
   ultimaCuenta: boolean;
   startedAt: number;
   /**
+   * T-314: por topic de grupo, el estado final anonimizado que se publica
+   * DESPUÉS de purgarlo. Ya sellado y firmado: el diario no guarda nada legible,
+   * y el reintento puede publicarlo sin las claves que el borrado destruyó.
+   */
+  finales?: Record<string, string[]>;
+  /** `sender` con el que salen los `finales`. */
+  emisor?: string;
+  /**
    * La cuenta en el servidor (auditoría pre-tiendas, B-1). `'pendiente'` = no
    * se pudo borrar (sin red): la sesión del buzón se conserva y se reintenta al
    * arrancar. Ausente en diarios anteriores: se trata como ya resuelta.

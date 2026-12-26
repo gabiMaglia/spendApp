@@ -1,5 +1,6 @@
 import { writeJournal, type DeleteJournal } from '@/src/store/deleteJournal';
-import { deleteMyAccount, deleteMyEnvelopes } from '@/src/sync/adaptadores/supabase/relay';
+import { deleteMyAccount, deleteMyEnvelopes, sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
+import { permitirEnvio } from '@/src/sync/adaptadores/supabase/compuerta';
 import { olvidarCursor } from '@/src/sync/motor/relayEngine';
 import { recordError } from './errorLog';
 
@@ -11,8 +12,13 @@ import { recordError } from './errorLog';
  */
 
 /**
- * Purga los topics del diario, **anotando después de cada uno**: si la app muere
- * en el medio, lo hecho no se repite.
+ * Purga los topics del diario y, en los de grupo, publica después el estado
+ * final anonimizado (T-314). **Anota después de cada uno**: si la app muere en
+ * el medio, lo hecho no se repite.
+ *
+ * El orden es purga y publicación, y un topic sale de la lista sólo con las dos
+ * hechas. Cortado en el medio, el buzón queda como lo dejaba la purga sola; el
+ * reintento vuelve a purgar (se lleva lo que hubiera salido a medias) y publica.
  */
 export async function purgar(diario: DeleteJournal): Promise<void> {
   for (const topic of [...diario.pendientes]) {
@@ -23,14 +29,16 @@ export async function purgar(diario: DeleteJournal): Promise<void> {
       continue;   // se reintenta después
     }
 
-    if (r.ok) {
+    if (r.ok || r.reason === 'no_pledge') {
+      // `no_pledge`: este aparato no tiene con qué probar que escribió eso
+      // (reinstalación, sobres anteriores a T-088). Reintentarlo no lo arregla:
+      // lo levanta el TTL de 30 días.
+      const envio = await publicarFinal(diario, topic);
+      // Con la cuota agotada no se sigue: purgar sin poder reponer deja al grupo sin nada.
+      if (envio === 'sin_cuota') break;
+      if (envio === 'pendiente') continue;
       quitar(diario, topic);
-      diario.purgados += 1;
-    } else if (r.reason === 'no_pledge') {
-      // Este aparato no tiene con qué probar que escribió eso — reinstalación,
-      // o sobres anteriores a T-088. Reintentarlo NO lo va a arreglar nunca:
-      // sale de la lista y lo levanta el TTL de 30 días.
-      quitar(diario, topic);
+      if (r.ok) diario.purgados += 1;
     } else if (r.reason === 'not_configured') {
       // Sin relay configurado no hay nada que purgar y reintentar cada topic es
       // ruido: se corta la fase entera y todo queda pendiente.
@@ -43,8 +51,23 @@ export async function purgar(diario: DeleteJournal): Promise<void> {
   guardar(diario);
 }
 
+async function publicarFinal(diario: DeleteJournal, topic: string): Promise<'hecho' | 'pendiente' | 'sin_cuota'> {
+  for (const sobre of diario.finales?.[topic] ?? []) {
+    try {
+      // Sin compactar (los pedazos no se reemplazan entre sí) y sin timbre push.
+      const r = await permitirEnvio(() => sendEnvelope(topic, sobre, diario.emisor ?? '', false, undefined, undefined, false));
+      if (r.ok || r.reason === 'too_large') continue;
+      return r.reason === 'rate_limited' ? 'sin_cuota' : 'pendiente';
+    } catch {
+      return 'pendiente';
+    }
+  }
+  return 'hecho';
+}
+
 function quitar(diario: DeleteJournal, topic: string): void {
   diario.pendientes = diario.pendientes.filter(t => t !== topic);
+  delete diario.finales?.[topic];
   // Es el único momento en que se tiene el topic derivado: el cursor de
   // relectura que quedaría apuntando a un grupo sin clave se va con él.
   try { olvidarCursor(topic); } catch { /* basura, no un defecto */ }
