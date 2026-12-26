@@ -19,7 +19,7 @@ import { useUserStore } from '@/src/store/userStore';
 import type { PersonalCategory } from '@/src/types/models';
 import { DejarDeRepetir } from '@/src/screens/recurrentes/components/DejarDeRepetir';
 import { miembrosDelReparto } from '@/src/screens/expense/repartoDeGasto';
-import { esYo } from '@/src/store/identityAlias';
+import { esYo, miIdEnElGrupo } from '@/src/store/identityAlias';
 import { useRepartoDeGasto } from '@/src/screens/expense/hooks/useRepartoDeGasto';
 import { useMonedaDelGasto } from '@/src/screens/expense/hooks/useMonedaDelGasto';
 import { useLimitesDeGasto } from '@/src/screens/expense/hooks/useLimitesDeGasto';
@@ -120,7 +120,7 @@ export default function NewExpenseScreen() {
   const reparto = useRepartoDeGasto(original, amount, miembrosReparto);
   const {
     payerId, setPayerId, multiPayer, payers, setPayers, elegibles, payersOk, diferencia, togglePayerMode,
-  } = usePagadores(original, currentUser?.id, members, amount);
+  } = usePagadores(original, miIdEnElGrupo(members), members, amount);
 
   useContadorDeRenders('Nuevo gasto', { amount, groupId, splitMode: reparto.splitMode, description });
 
@@ -141,7 +141,7 @@ export default function NewExpenseScreen() {
 
   // Lo que dice la frase de Aero («Pagado por vos y dividido en partes iguales»).
   const payerLabel = multiPayer ? t('expense.phrase_several')
-    : payerId === currentUser?.id ? t('expense.you') : getUserName(payerId);
+    : esYo(payerId) ? t('expense.you') : getUserName(payerId);
   const splitLabel = t(FRASE_DE_REPARTO[reparto.splitMode]);
   const participan = reparto.paraGuardar.length;
   const resumen = reparto.splitMode === 'equal' && amount > 0 && participan > 0
@@ -155,7 +155,7 @@ export default function NewExpenseScreen() {
     const newMembers = groups.find(g => g.id === id)?.memberIds ?? [];
     setGroupId(id);
     reparto.reiniciarParaMiembros(newMembers);
-    setPayerId(currentUser && newMembers.includes(currentUser.id) ? currentUser.id : (newMembers[0] ?? ''));
+    setPayerId(newMembers.some(esYo) ? miIdEnElGrupo(newMembers) : (newMembers[0] ?? ''));
     setHoja(null);
   }
 

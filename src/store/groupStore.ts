@@ -1,3 +1,4 @@
+import { esYo } from '@/src/store/identityAlias';
 import { create } from 'zustand';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScopedLazy } from './userScope';
@@ -124,9 +125,12 @@ export const useGroupStore = create<GroupStoreState>((set, get) => ({
    */
   leaveGroup: (id, userId) => {
     const ahora = syncedNow();
+    // T-337: si salgo yo, salen todas mis identidades del roster.
+    const bajas = (g: Group) => (esYo(userId) ? g.memberIds.filter(esYo) : [userId])
+      .reduce((acc, uid) => conBaja(acc, uid, ahora), g);
     const groups = get().groups.map(g =>
       g.id === id
-        ? { ...conBaja(g, userId, ahora), updatedAt: siguienteUpdatedAt(g.updatedAt, ahora) }
+        ? { ...bajas(g), updatedAt: siguienteUpdatedAt(g.updatedAt, ahora) }
         : g,
     );
     persist(groups);

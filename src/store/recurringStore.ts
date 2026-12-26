@@ -1,3 +1,4 @@
+import { conIdsDelGrupo } from '@/src/store/idsDelGrupo';
 import { create } from 'zustand';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScopedLazy } from './userScope';
@@ -40,7 +41,7 @@ export const useRecurringStore = create<RecurringStoreState>((set, get) => ({
   active: () => get().recurring.filter(r => !r.isDeleted && r.isActive),
 
   addRecurring: (r) => {
-    const recurring = [...get().recurring, signOnCreate('recurring', r)];
+    const recurring = [...get().recurring, signOnCreate('recurring', conIdsDelGrupo(r, r.groupId))];
     persist(recurring);
     set({ recurring });
   },
