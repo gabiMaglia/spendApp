@@ -1,0 +1,87 @@
+import type { Group, User } from '@/src/types/models';
+import { useAuthStore } from '@/src/store/authStore';
+import { useGroupKeyStore, groupKeyBytes } from '@/src/store/groupKeyStore';
+import { ensureIdentity } from '@/src/store/identityStore';
+import { deriveTopic, sealEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
+import { signEnvelope } from '@/src/sync/nucleo/envelopeSign';
+import { excesoDe } from '@/src/sync/nucleo/topes';
+import * as adaptador from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
+import { syncedNow } from '@/src/utils/syncedClock';
+import { misIdentidades } from '@/src/store/identityAlias';
+import { useUserStore } from '@/src/store/userStore';
+
+/**
+ * El último sobre de cada grupo (T-314): todo lo que este teléfono tiene del
+ * grupo más MIS perfiles ya anonimizados, sellado y listo para publicar después de
+ * la purga. Vence solo con el TTL de 30 días.
+ *
+ * Es el mismo `SyncDelta` de siempre, así que 1.0.7 y 1.0.9 lo entienden.
+ * De perfiles van sólo los míos: los de los demás los publican ellos, y el
+ * buzón no tiene por qué guardar sus nombres 30 días. Va también en los grupos
+ * de los que acabo de salir — `armar` sólo manda perfiles de miembros.
+ */
+
+/** Texto plano por sobre: en base64 entra holgado en el tope de 1 MB. */
+const MAX_BYTES_POR_SOBRE = 600_000;
+
+export async function estadosFinales(accountId: string, nombre: string): Promise<Record<string, string[]>> {
+  const finales: Record<string, string[]> = {};
+  for (const { groupId, epoch } of useGroupKeyStore.getState().keys) {
+    try {
+      const key = groupKeyBytes(groupId);
+      if (!key || key.length === 0) continue;
+
+      const doc = adaptador.armar(groupId, accountId);
+      if ((doc.groups ?? []).length === 0) continue;   // grupo del que no tengo copia
+      // También mis ids viejos que figuren en el grupo: los demás guardan un
+      // perfil con nombre por cada uno.
+      const enElGrupo = (doc.groups![0] as Group).miembros ?? {};
+      doc.users = [accountId, ...misIdentidades().filter(id => id !== accountId && id in enElGrupo)]
+        .map(id => perfilAnonimo(id, nombre));
+
+      const { privateKey } = ensureIdentity();
+      finales[await deriveTopic(key, epoch)] = enPedazos(doc, accountId)
+        .map(delta => signEnvelope(sealEnvelope(key, JSON.stringify(delta)), privateKey));
+    } catch { /* un grupo que no se arma no puede frenar el borrado */ }
+  }
+  return finales;
+}
+
+function perfilAnonimo(id: string, nombre: string): User {
+  const guardado = useUserStore.getState().getUserById(id) ?? useAuthStore.getState().currentUser!;
+  const ahora = syncedNow();
+  return {
+    id, name: nombre, email: '', avatar: null,
+    authProvider: guardado.authProvider, createdAt: guardado.createdAt,
+    deletedAt: ahora, updatedAt: ahora, isDeleted: false,
+  };
+}
+
+/**
+ * Corta en orden de dependencia (`adaptador.campos`): grupo y perfil viajan
+ * juntos en el primero, que es lo que hace que quien me da de baja al leerlo
+ * igual acepte el perfil.
+ */
+function enPedazos(doc: adaptador.Documento, fromUserId: string): unknown[] {
+  const pedazos: Record<string, unknown>[] = [];
+  let actual: Record<string, unknown[]> = {};
+  let bytes = 0;
+  const cerrar = () => {
+    pedazos.push({ ...adaptador.envolver('groups', [], fromUserId), ...actual });
+    actual = {};
+    bytes = 0;
+  };
+
+  for (const campo of adaptador.campos) {
+    for (const registro of doc[campo] ?? []) {
+      if (excesoDe(registro) !== null) continue;
+      // ×2 cubre lo que no es ASCII sin medir byte por byte.
+      const peso = JSON.stringify(registro).length * 2;
+      if (bytes > 0 && bytes + peso > MAX_BYTES_POR_SOBRE) cerrar();
+      (actual[campo] ??= []).push(registro);
+      bytes += peso;
+    }
+  }
+  cerrar();
+  return pedazos;
+}

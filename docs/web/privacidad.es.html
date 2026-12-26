@@ -47,7 +47,8 @@
 <p>
   Del lado del servidor guardamos sólo lo necesario para que el buzón reconozca tu cuenta: si entrás
   con Google o Apple, <strong>tu mail y tu identificador de cuenta</strong>. Si entrás como invitado,
-  ni eso. Y si tenés activadas las notificaciones, la dirección de tu teléfono para mandarte el aviso
+  ni mail ni nombre: sólo un identificador al azar que genera la app, el mismo con el que figurás en tus grupos, para poder suspender cuentas
+  denunciadas. Y si tenés activadas las notificaciones, la dirección de tu teléfono para mandarte el aviso
   «Hay novedades en tus grupos», que no dice qué pasó ni quién lo hizo.
 </p>
 
@@ -70,7 +71,8 @@ de afuera no, porque sin la clave la etiqueta no se adivina ni el contenido se d
 <ul>
   <li>Si entrás con <strong>Google o Apple</strong>: tu mail, tu identificador en ese proveedor y lo
       que el proveedor incluye al iniciar sesión (con Google, tu nombre y la dirección de tu foto).</li>
-  <li>Si entrás como <strong>invitado</strong>: una cuenta anónima, sin mail ni nombre.</li>
+  <li>Si entrás como <strong>invitado</strong>: una cuenta anónima, sin mail ni nombre, con un
+      identificador al azar que genera la app, el mismo con el que figurás en tus grupos, para poder suspender cuentas denunciadas.</li>
   <li>En los dos casos, la <strong>clave pública</strong> de tu dispositivo, para que tus grupos
       puedan verificar que lo que escribís es tuyo, y <strong>contadores de uso</strong> (cuántos
       paquetes y bytes mandás) para frenar abusos. Los contadores se borran solos en un día como
@@ -129,11 +131,14 @@ mails, no los usamos para publicidad y no los compartimos con nadie.</p>
 <h2>Borrar tu cuenta</h2>
 <p>
   Desde <strong>Yo → Borrar cuenta</strong> se borra de tu teléfono todo lo de esa cuenta; del
-  buzón, los paquetes que dejó ese teléfono; y <strong>tu cuenta del buzón</strong>: mail,
-  identificador, clave pública y contadores, y el registro de avisos de ese teléfono. Si no hay internet en ese momento, lo del servidor se
-  completa la próxima vez que abras la app con conexión. Si ya no tenés la app, escribinos desde el
+  buzón, los paquetes que dejó ese teléfono (queda
+  un último aviso cifrado para tus grupos, sin tu nombre ni tu foto, durante 30 días como máximo); y <strong>tu cuenta del buzón</strong>: mail,
+  identificador, clave pública y contadores, y el registro de avisos de ese teléfono. Si no hay internet en ese momento, la app reintenta lo del
+  servidor cuando la abras con conexión (si volvés a entrar antes de que termine, el borrado se
+  cancela; si se perdió la sesión, te avisa para que entres y la borres de nuevo). Si ya no tenés la app, escribinos desde el
   mail de tu cuenta y la borramos. Los detalles, y lo que no se puede borrar, están en la
   <a href="borrar-cuenta.es.html">página de borrado de cuenta</a>.
+  Si se pierde la sesión, tus grupos no reciben el aviso y pueden seguir viendo tu nombre y tu foto; los paquetes del buzón vencen a los 30 días.
 </p>
 
 <h2>Preguntas</h2>

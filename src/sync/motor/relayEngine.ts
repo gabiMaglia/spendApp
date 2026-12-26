@@ -226,6 +226,7 @@ export function reiniciarSyncPorCambioDeCuenta(): void {
   cancelPendingPublishes();
   vaciarCola();
   useNovedadesEnCamino.getState().reiniciar(); // T-309: no arrastrar la búsqueda de la cuenta anterior
-  if (readJournal()?.cuentaEnServidor === 'pendiente') return;
+  // T-314: se conserva sólo mientras no entre nadie; otra persona no la hereda.
+  if (readJournal()?.cuentaEnServidor === 'pendiente' && !useAuthStore.getState().currentUser) return;
   void reabrirSesionAnonima();
 }

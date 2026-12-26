@@ -2,6 +2,8 @@ import { recordServerTime } from '@/src/utils/syncedClock';
 import { prendaDelAparato } from './ownerPledge';
 import { getRelayClient, MAX_PAYLOAD_BYTES } from './relayClient';
 import { tocaReintentar, esFuncionAusente, esLimiteDeRitmo, byteLength } from './relayErrors';
+import { pasarPorCompuerta, esDelBorrado } from './compuerta';
+import { anotarTopicPublicado } from './topicsPublicados';
 
 /**
  * `sendEnvelope` y su fila (T-192 — salió de `relay.ts`, mismo código).
@@ -70,7 +72,18 @@ export type SendResult =
  * tarjeta y una entrega de clave— y compactarlos borraría el que el otro
  * todavía no leyó.
  */
-export async function sendEnvelope(
+export function sendEnvelope(
+  ...args: Parameters<typeof enviarSobre>
+): Promise<SendResult> {
+  return pasarPorCompuerta<SendResult>(() => {
+    // El último aviso no se anota: borrar después otra cuenta de este teléfono
+    // lo purgaría.
+    if (!esDelBorrado()) anotarTopicPublicado(args[0]);
+    return enviarSobre(...args);
+  }, { ok: false, reason: 'network', detail: 'borrando la cuenta' });
+}
+
+async function enviarSobre(
   topic: string,
   payload: string,
   sender: string,
@@ -159,7 +172,7 @@ export async function sendEnvelope(
     // grupo sin sincronizar.
     if (proof && esRechazoDeLaPrenda(error.message)) {
       servidorSinPrenda = true;
-      return sendEnvelope(topic, payload, sender, compactable, ckey, signal, notificar);
+      return enviarSobre(topic, payload, sender, compactable, ckey, signal, notificar);
     }
     // La cuota (`relay_enforce_quota`) corre también sobre el INSERT directo:
     // el trigger no distingue el camino de escritura.
