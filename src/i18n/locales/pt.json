@@ -820,5 +820,30 @@
     "PYG": "guarani paraguaio",
     "UYU": "peso uruguaio",
     "PEN": "sol peruano"
+  },
+  "csv": {
+    "section": "EXPORTAR PARA PLANILHA (CSV)",
+    "export_groups": "Despesas dos grupos",
+    "export_personal": "Movimentações pessoais",
+    "read_only_sub": "Para ler no Excel ou Google Planilhas. Não pode ser restaurado.",
+    "personal_sub": "Só os que você adicionou em Pessoal. Os dos grupos vão em «Despesas dos grupos». Não pode ser restaurado.",
+    "empty_personal": "Você ainda não adicionou nada em Pessoal. Os dos grupos são exportados em «Despesas dos grupos».",
+    "empty": "Ainda não há nada para exportar.",
+    "error": "Não foi possível exportar o CSV.",
+    "col_date": "Data",
+    "col_type": "Tipo",
+    "col_group": "Grupo",
+    "col_description": "Descrição",
+    "col_category": "Categoria",
+    "col_currency": "Moeda",
+    "col_amount": "Valor",
+    "col_paid_by": "Pagou",
+    "col_split_mode": "Divisão",
+    "col_shares": "Participantes",
+    "col_note": "Nota",
+    "type_expense": "Despesa",
+    "type_payment": "Pagamento",
+    "type_transfer": "Transferência de saldo",
+    "payment_description": "Pagamento de {{from}} para {{to}}"
   }
 }

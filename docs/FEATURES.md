@@ -38,7 +38,9 @@
 - **Sync por buzón cifrado en Supabase** (ADR-003/007): el servidor no puede leer nada; cada publicación aporta las rebanadas que cambiaron y el buzón conserva el estado completo del grupo (T-191). Automática al abrir, al recuperar red y por Realtime con poll de respaldo (regla #10 de `CLAUDE.md`).
 - Firma del núcleo de cada registro por su autor, disputa de autoría visible, merge por niveles con tope de reloj (ADR-004/005/008).
 - **Notificaciones locales** post-sync (`expo-notifications`): gasto nuevo, restauración, pago registrado que me involucra, invitación, traspaso, conflicto de clave. Sin push ni Firebase.
-- **Backup** `.hushsplit` v3 (JSON en claro, con claves de grupo, restauración por reemplazo) exportable/importable desde Cuenta → Respaldo; **exportación CSV** de gastos y de movimientos personales desde el mismo lugar.
+- **Backup** `.hushsplit` v3 (JSON en claro, con claves de grupo, restauración por reemplazo) exportable/importable desde Cuenta → Respaldo.
+- **Exportación CSV** (T-323) desde el mismo lugar, para mirar los números en Excel o Google Sheets; **no se puede restaurar**. Dos archivos: gastos y pagos de los grupos, y movimientos personales guardados (los derivados de gastos y pagos de grupo no se repiten: salen en el primero). Sin borrados, moneda por fila sin convertir, `;` y coma decimal en es/pt, `,` y punto en inglés. El texto que empezaría una fórmula va precedido de `'`.
+- **Builds** (T-099/T-324): todo perfil de EAS salvo `development` corta si le faltan las variables de la app. El workflow manual `build-produccion.yml` pasa por lint, `tsc`, jest y requisitos de tienda antes de compilar iOS, Android y el APK del sitio (`apk-directo`). Un `eas build` a mano no corre ese gate.
 - Almacenamiento local: MMKV cifrado por bucket y scopeado por cuenta (`src/utils/secureStorage.ts`).
 
 ### Cuenta

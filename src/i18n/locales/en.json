@@ -820,5 +820,30 @@
     "PYG": "Paraguayan guaraní",
     "UYU": "Uruguayan peso",
     "PEN": "Peruvian sol"
+  },
+  "csv": {
+    "section": "EXPORT TO SPREADSHEET (CSV)",
+    "export_groups": "Group expenses",
+    "export_personal": "Personal transactions",
+    "read_only_sub": "To read in Excel or Google Sheets. It cannot be restored.",
+    "personal_sub": "Only the ones you added in Personal. Your group activity goes in “Group expenses”. It cannot be restored.",
+    "empty_personal": "You haven't added anything in Personal yet. Your group activity is exported in “Group expenses”.",
+    "empty": "There is nothing to export yet.",
+    "error": "The CSV could not be exported.",
+    "col_date": "Date",
+    "col_type": "Type",
+    "col_group": "Group",
+    "col_description": "Description",
+    "col_category": "Category",
+    "col_currency": "Currency",
+    "col_amount": "Amount",
+    "col_paid_by": "Paid by",
+    "col_split_mode": "Split",
+    "col_shares": "Participants",
+    "col_note": "Note",
+    "type_expense": "Expense",
+    "type_payment": "Payment",
+    "type_transfer": "Balance transfer",
+    "payment_description": "{{from}} paid {{to}}"
   }
 }

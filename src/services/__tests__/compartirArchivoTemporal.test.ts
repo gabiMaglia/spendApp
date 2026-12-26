@@ -71,4 +71,17 @@ describe('compartirArchivoTemporal (T-124 · SEC L-F)', () => {
     expect(mockShareAsync).not.toHaveBeenCalled();
     expect(mockArchivos['file:///cache/respaldo.json'].existe).toBe(true);
   });
+
+  it('sin tipo comparte como JSON; con tipo, el que se le pide (T-323)', async () => {
+    await compartirArchivoTemporal('a.json', '{}', 't');
+    expect(mockShareAsync).toHaveBeenLastCalledWith(
+      'file:///cache/a.json', expect.objectContaining({ mimeType: 'application/json' }),
+    );
+    await compartirArchivoTemporal('a.csv', 'x', 't', { mimeType: 'text/csv', UTI: 'public.comma-separated-values-text' });
+    expect(mockShareAsync).toHaveBeenLastCalledWith(
+      'file:///cache/a.csv',
+      expect.objectContaining({ mimeType: 'text/csv', UTI: 'public.comma-separated-values-text' }),
+    );
+    expect(mockArchivos['file:///cache/a.csv'].existe).toBe(false);
+  });
 });
