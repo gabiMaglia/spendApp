@@ -168,7 +168,7 @@ export function useRepartoDeGasto(original: Expense | undefined, amount: number,
     setCustomPercents: (v: string[]) => {
       setTocado(true);
       setPercentSub(percentSub);
-      setPorMiembro(prev => ({ ...prev, ...porFila(filas, v) }));
+      setPorMiembro(porFila(filas, v));
       setConocidos(filas);
     },
     cambiarModo, cambiarSubModo, reiniciarParaMiembros,

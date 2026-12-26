@@ -43,6 +43,17 @@ describe('alta', () => {
   });
 });
 
+describe('quien vuelve al grupo', () => {
+  it('arranca en 0, como cualquiera que entra', () => {
+    const h = montar(undefined, ['ua', 'ub', 'uc']);
+    porPersona(h, '50', '10');
+    h.rerender({ m: ['ua', 'uc'] });
+    act(() => { h.result.current.setCustomPercents(['50']); });
+    h.rerender({ m: ['ua', 'ub', 'uc'] });
+    expect(partes(h)).toEqual({ ua: 5000, ub: 0, uc: 5000 });
+  });
+});
+
 describe('edición', () => {
   it('dos nuevos y sale el primero: el segundo no hereda su %', () => {
     const h = montar(gasto, ['ua', 'ub', 'uc', 'ud', 'ue']);
@@ -72,6 +83,9 @@ describe('edición', () => {
       splits: [{ userId: 'ua', amount: 1250, isPaid: false }, { userId: 'ub', amount: 8750, isPaid: false }],
     } as Expense;
     const h = montar(tercios, ['ua', 'ub']);
+    // Dos personas: se abre en «Todos igual».
+    expect(h.result.current.percentSub).toBe('same');
+    expect(h.result.current.samePercent).toBe('12,5');
     expect(h.result.current.customPercents.length ? h.result.current.customPercents : [h.result.current.samePercent])
       .toEqual(['12,5']);
     expect(h.result.current.splits.map(s => s.percent)).toEqual([12.5, 87.5]);
