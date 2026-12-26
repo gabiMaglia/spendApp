@@ -1,4 +1,5 @@
 import { applyDueRecurring } from '@/src/store/session';
+import { recordError } from '@/src/services/errorLog';
 import { mismaPersona } from '@/src/store/identityAlias';
 import { useAuthStore } from '@/src/store/authStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
@@ -32,7 +33,12 @@ function propia(id: string): RecurringExpense | undefined {
  * las plantillas sólo se materializan al abrir la app.
  */
 function crearLoVencido() {
-  applyDueRecurring();
+  // Si falla, frenar igual: es lo que pidió el usuario (T-336).
+  try {
+    applyDueRecurring();
+  } catch (e) {
+    recordError({ message: `applyDueRecurring al frenar: ${(e as Error)?.message ?? 'error'}`, fatal: false });
+  }
 }
 
 /** `false` = no se guardó (no es el creador, o no se pudo firmar). */

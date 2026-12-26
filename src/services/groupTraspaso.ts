@@ -127,7 +127,7 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
 
   useGroupStore.getState().updateGroup(grupoViejo.id, { supersededByGroupId: grupoNuevo.id });
   useArchiveStore.getState().setArchived(grupoViejo.id, true, 'limit');
-  anotarSucesorVisto(grupoViejo.id);
+  anotarSucesorVisto(grupoViejo.id, grupoNuevo.id);
   // `updateGroup` no publica: sin esto los demás no se enteran del traspaso y
   // cuentan la deuda en los dos grupos (T-311).
   schedulePublish(grupoViejo.id);

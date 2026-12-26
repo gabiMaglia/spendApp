@@ -41,10 +41,13 @@ function vistos(): string[] {
   try { return JSON.parse(readScoped(storage, VISTOS_KEY) ?? '[]') as string[]; } catch { return []; }
 }
 
-export const vioSucesor = (groupId: string): boolean => vistos().includes(groupId);
+// Por par: haber visto un sucesor no dice nada sobre otro que no llegó.
+const par = (viejo: string, sucesor: string) => `${viejo}:${sucesor}`;
 
-export function anotarSucesorVisto(groupId: string): void {
-  if (!vioSucesor(groupId)) writeScoped(storage, VISTOS_KEY, JSON.stringify([...vistos(), groupId]));
+export const vioSucesor = (viejo: string, sucesor: string): boolean => vistos().includes(par(viejo, sucesor));
+
+export function anotarSucesorVisto(viejo: string, sucesor: string): void {
+  if (!vioSucesor(viejo, sucesor)) writeScoped(storage, VISTOS_KEY, JSON.stringify([...vistos(), par(viejo, sucesor)]));
 }
 
 interface ArchiveState {

@@ -44,8 +44,8 @@ function tieneDatosPropios(): boolean {
     || usePaymentStore.getState().payments.some(p => !p.isDeleted)
     || entries.some(e => !e.isDeleted)
     || budget.monthlyAmount !== DEFAULT_BUDGET.monthlyAmount
+    // La moneda sola no cuenta: un presupuesto en 0 no tiene nada que perder.
     || budget.includeOwedToMe !== DEFAULT_BUDGET.includeOwedToMe
-    || budget.currency !== DEFAULT_BUDGET.currency
     || useRecurringStore.getState().recurring.some(r => !r.isDeleted)
     || Object.keys(listPeers()).length > 0;
 }
