@@ -57,14 +57,17 @@
 </ul>
 <p>
   Da caixa postal de sincronização são retirados, na hora, os pacotes criptografados que aquele
-  telefone deixou.
+  telefone deixou. Fica um último aviso criptografado para seus grupos, sem seu nome nem sua foto,
+  por no máximo 30 dias.
 </p>
 
 <p>
   E no servidor da caixa é apagada <strong>sua conta</strong>: seu e-mail e seu identificador (se você
   entrou com Google ou Apple), a chave pública do seu dispositivo e os contadores de uso. Se nesse
-  momento não houver internet, isso se completa sozinho na próxima vez que você abrir o app com
-  conexão.
+  momento não houver internet, o app tenta de novo quando você o abrir com
+  conexão: sua conta da caixa é apagada por último. Se você entrar de novo antes de terminar, a
+  exclusão é cancelada (o que já foi apagado do telefone não volta). Se a sessão foi perdida não
+  conseguimos apagá-la: o app avisa, e isso se resolve entrando de novo e apagando outra vez.
 </p>
 
 <h2>O que NÃO é apagado, e por quê</h2>
@@ -73,6 +76,7 @@
   dívidas de outras pessoas: apagá-las quebraria as contas delas. Elas vão continuar vendo. O que
   desaparece é <strong>seu nome e sua foto</strong>: ao excluir a conta, seus grupos são avisados e
   você passa a aparecer como «Conta excluída».
+  Se a sessão for perdida, seus grupos não recebem o aviso e podem continuar vendo seu nome e sua foto; os pacotes da caixa expiram em 30 dias.
 </p>
 <p>
   Se você tinha <strong>dívidas em aberto</strong>, excluir a conta não as cancela: o grupo
@@ -82,7 +86,8 @@
 <h2>Por quanto tempo algo é conservado</h2>
 <p>
   Os pacotes criptografados que ficaram na caixa postal de uma instalação anterior —por exemplo, se
-  você reinstalou o app— <strong>são apagados sozinhos em 30 dias</strong>. É o único período de
+  você reinstalou o app— <strong>são apagados sozinhos em 30 dias</strong>, assim como o último
+  aviso aos seus grupos. É o único período de
   retenção que existe, e não depende de ninguém fazer nada.
 </p>
 

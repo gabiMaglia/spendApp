@@ -47,7 +47,8 @@
 <p>
   Do lado do servidor guardamos só o necessário para a caixa reconhecer sua conta: se você entra com
   Google ou Apple, <strong>seu e-mail e seu identificador de conta</strong>. Se entra como convidado,
-  nem isso. E, se as notificações estiverem ativadas, o endereço do seu telefone para enviar o aviso
+  nem e-mail nem nome: só um identificador aleatório gerado pelo app, o mesmo com que você aparece nos seus grupos, para poder suspender contas
+  denunciadas. E, se as notificações estiverem ativadas, o endereço do seu telefone para enviar o aviso
   "Há novidades nos seus grupos", que não diz o que aconteceu nem quem fez.
 </p>
 
@@ -70,7 +71,8 @@ adivinha nem o conteúdo se decifra.</p>
 <ul>
   <li>Se você entra com <strong>Google ou Apple</strong>: seu e-mail, seu identificador nesse provedor
       e o que o provedor inclui ao fazer login (com Google, seu nome e o endereço da sua foto).</li>
-  <li>Se entra como <strong>convidado</strong>: uma conta anônima, sem e-mail nem nome.</li>
+  <li>Se entra como <strong>convidado</strong>: uma conta anônima, sem e-mail nem nome, com
+      um identificador aleatório gerado pelo app, o mesmo com que você aparece nos seus grupos, para poder suspender contas denunciadas.</li>
   <li>Nos dois casos, a <strong>chave pública</strong> do seu dispositivo, para que seus grupos
       possam verificar que o que você escreve é seu, e <strong>contadores de uso</strong> (quantos
       pacotes e bytes você envia) para frear abusos. Os contadores se apagam sozinhos em no máximo
@@ -130,11 +132,14 @@ não usamos para publicidade e não compartilhamos com ninguém.</p>
 <h2>Excluir sua conta</h2>
 <p>
   Em <strong>Eu → Excluir conta</strong> se apaga do seu telefone tudo dessa conta; da caixa, os
-  pacotes que esse telefone deixou; e <strong>sua conta da caixa</strong>: e-mail, identificador,
-  chave pública e contadores, além do registro de avisos desse telefone. Se não houver internet nesse momento, a parte do servidor se completa
-  na próxima vez que você abrir o app com conexão. Se você não tem mais o app, escreva para nós do
+  pacotes que esse telefone deixou (fica um
+  último aviso criptografado para seus grupos, sem seu nome nem sua foto, por no máximo 30 dias); e <strong>sua conta da caixa</strong>: e-mail, identificador,
+  chave pública e contadores, além do registro de avisos desse telefone. Se não houver internet nesse momento, o app tenta de novo a parte
+  do servidor quando você o abrir com conexão (se você entrar de novo antes de terminar, a exclusão é
+  cancelada; se a sessão foi perdida, ele avisa para você entrar e apagar de novo). Se você não tem mais o app, escreva para nós do
   e-mail da sua conta e nós a apagamos. Os detalhes, e o que não pode ser apagado, estão na
   <a href="borrar-cuenta.pt.html">página de exclusão de conta</a>.
+  Se a sessão for perdida, seus grupos não recebem o aviso e podem continuar vendo seu nome e sua foto; os pacotes da caixa expiram em 30 dias.
 </p>
 
 <h2>Perguntas</h2>

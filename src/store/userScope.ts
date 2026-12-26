@@ -57,6 +57,8 @@ function legacyFlagKey(base: string): string {
 // margen), nunca más que eso: cada escritura nueva reinicia su propio timer,
 // pero ninguna espera más que este valor desde la última.
 export const SCOPED_WRITE_DELAY_MS = 300;
+/** Espera antes de reintentar una escritura que falló (disco lleno). */
+const REINTENTO_MS = 5_000;
 
 type Pendiente = {
   uid: string;
@@ -82,8 +84,25 @@ function vaciar(storage: SimpleStorage, key: string): void {
   // T-343: se descarta DESPUÉS de escribir. Con el disco lleno `set` tira, y el
   // próximo vaciado tiene que volver a encontrarla: si no, el cursor de sync
   // avanza sin el dato en disco.
-  if (!scopeCongelado(p.uid)) p.storage.set(key, p.serialize());
+  try {
+    if (!scopeCongelado(p.uid)) p.storage.set(key, p.serialize());
+  } catch (e) {
+    p.timer = programar(storage, key, REINTENTO_MS);
+    throw e;
+  }
   mapa!.delete(key);
+}
+
+function programar(storage: SimpleStorage, key: string, ms: number): ReturnType<typeof setTimeout> {
+  const timer = setTimeout(() => {
+    // Un `throw` acá no lo atrapa nadie; `vaciar` ya dejó agendado el reintento.
+    try { vaciar(storage, key); } catch { /* disco lleno */ }
+  }, ms);
+  // `unref` no existe en el timer de React Native (número, no `Timeout`) —
+  // por eso opcional. En Jest/Node evita que un timer colgado (un test que no
+  // vació ni avanzó los fake timers) mantenga vivo el proceso.
+  (timer as unknown as { unref?: () => void }).unref?.();
+  return timer;
 }
 
 /**
@@ -99,19 +118,27 @@ export function writeScopedLazy(storage: SimpleStorage, base: string, serialize:
   const previo = mapa.get(key);
   if (previo) clearTimeout(previo.timer);
 
-  const timer = setTimeout(() => vaciar(storage, key), SCOPED_WRITE_DELAY_MS);
-  // `unref` no existe en el timer de React Native (número, no `Timeout`) —
-  // por eso opcional. En Jest/Node evita que un timer de 300ms colgado (un
-  // test que no vació ni avanzó los fake timers) mantenga vivo el proceso.
-  (timer as unknown as { unref?: () => void }).unref?.();
-  mapa.set(key, { uid, storage, key, serialize, timer });
+  mapa.set(key, { uid, storage, key, serialize, timer: programar(storage, key, SCOPED_WRITE_DELAY_MS) });
 }
 
-/** Vacía YA toda escritura pendiente (todos los stores). Para el paso a background. */
+/**
+ * Vacía YA toda escritura pendiente (todos los stores). Tira si alguna no se
+ * pudo guardar, después de intentar el resto: quien avanza un cursor de sync
+ * detrás de este volcado no puede creer que el dato está en disco.
+ */
 export function flushScopedWrites(): void {
+  let fallo: { error: unknown } | undefined;
   for (const [storage, mapa] of pendientesPorStorage) {
-    for (const key of [...mapa.keys()]) vaciar(storage, key);
+    for (const key of [...mapa.keys()]) {
+      try { vaciar(storage, key); } catch (error) { fallo ??= { error }; }
+    }
   }
+  if (fallo) throw fallo.error;
+}
+
+/** El mismo volcado para quien no tiene nada que hacer ante el fallo (background, cambio de cuenta). */
+export function intentarVaciado(): void {
+  try { flushScopedWrites(); } catch { /* queda pendiente y se reintenta */ }
 }
 
 /** Cancela toda escritura pendiente SIN escribirla. Para un borrado/wipe. */
@@ -137,7 +164,13 @@ export function readScoped(storage: SimpleStorage, base: string): string | undef
   // Fila U4: si hay una escritura diferida pendiente para ESTA clave, se
   // vacía antes de leer — quien lee tiene que ver el último valor, no el
   // que todavía está esperando el debounce.
-  vaciar(storage, key);
+  try {
+    vaciar(storage, key);
+  } catch {
+    // Disco lleno: lo pendiente ES el último valor, y una lectura no puede tirar.
+    const pendiente = pendientesPorStorage.get(storage)?.get(key);
+    if (pendiente) return pendiente.serialize();
+  }
 
   const scoped = storage.getString(key);
   if (scoped !== undefined) return scoped;

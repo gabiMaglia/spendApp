@@ -57,12 +57,16 @@
 </ul>
 <p>
   Del buzón de sincronización se sacan, en el momento, los paquetes cifrados que dejó ese teléfono.
+  Queda un último aviso cifrado para tus grupos, sin tu nombre ni tu foto, durante 30 días como máximo.
 </p>
 
 <p>
   Y en el servidor del buzón se borra <strong>tu cuenta</strong>: tu mail y tu identificador (si
   entraste con Google o Apple), la clave pública de tu dispositivo y los contadores de uso. Si en
-  ese momento no hay internet, esto se completa solo la próxima vez que abras la app con conexión.
+  ese momento no hay internet, la app lo reintenta cuando la abras con conexión:
+  tu cuenta del buzón se borra al final. Si volvés a entrar antes de que termine, el borrado se
+  cancela (lo ya borrado del teléfono no vuelve). Si se perdió la sesión no podemos borrarla: la app
+  te avisa, y se resuelve entrando de nuevo y borrándola otra vez.
 </p>
 
 <h2>Qué NO se borra, y por qué</h2>
@@ -71,6 +75,7 @@
   de otras personas: borrarlos les rompería las cuentas. Van a seguir viéndolos. Lo que sí
   desaparece es <strong>tu nombre y tu foto</strong>: al borrar la cuenta se avisa a tus grupos y
   pasás a figurar como «Cuenta borrada».
+  Si se pierde la sesión, tus grupos no reciben el aviso y pueden seguir viendo tu nombre y tu foto; los paquetes del buzón vencen a los 30 días.
 </p>
 <p>
   Si tenías <strong>deudas abiertas</strong>, borrar la cuenta no las cancela: el grupo sigue
@@ -80,7 +85,8 @@
 <h2>Cuánto se conserva</h2>
 <p>
   Los paquetes cifrados que quedaron en el buzón de una instalación anterior —por ejemplo, si
-  reinstalaste la app— <strong>se borran solos a los 30 días</strong>. Es el único período de
+  reinstalaste la app— <strong>se borran solos a los 30 días</strong>, igual que el último aviso a
+  tus grupos. Es el único período de
   retención que existe, y no depende de que nadie haga nada.
 </p>
 

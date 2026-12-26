@@ -1,0 +1,36 @@
+import { Alert, AppState } from 'react-native';
+import i18n from '@/src/i18n';
+import { useAuthStore } from '@/src/store/authStore';
+import { readJournal } from '@/src/store/deleteJournal';
+import { resumePendingDeletion } from './deleteAccount';
+
+/** Sin librería de conectividad: con la app abierta se insiste cada tanto. */
+export const CADA_MS = 60_000;
+
+/**
+ * T-314: lo que quedó pendiente de un borrado de cuenta se reintenta solo: al
+ * abrir, al volver al frente y mientras la app esté abierta (ahí se entera de
+ * que volvió la red). Sin diario no toca la red.
+ */
+export function iniciarReintentoDeBorrado(): () => void {
+  const intentar = () => {
+    void resumePendingDeletion().then(r => {
+      if (!r?.aviso) return;
+      // Claves literales: el guard de claves muertas las busca así.
+      const texto = r.aviso === 'cancelado' ? i18n.t('account_delete.cancelado') : i18n.t('account_delete.abandonado');
+      Alert.alert(i18n.t('account_delete.title'), texto);
+    }).catch(() => {});
+  };
+  // Quien vuelve a entrar se entera en el momento, no a los 60 s.
+  const bajaDeSesion = useAuthStore.subscribe((s, previo) => {
+    if (s.currentUser && s.currentUser.id !== previo.currentUser?.id && readJournal()) intentar();
+  });
+  intentar();
+  const appState = AppState.addEventListener('change', estado => {
+    if (estado === 'active') intentar();
+  });
+  const reloj = setInterval(() => {
+    if (AppState.currentState !== 'background' && readJournal()) intentar();
+  }, CADA_MS);
+  return () => { clearInterval(reloj); appState.remove(); bajaDeSesion(); };
+}

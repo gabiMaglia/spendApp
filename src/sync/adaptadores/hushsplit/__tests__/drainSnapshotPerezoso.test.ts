@@ -126,6 +126,8 @@ function gastoDeOtro(): Expense {
 async function publicarGastoDeOtro(): Promise<void> {
   const antes = useExpenseStore.getState().expenses;
   useExpenseStore.setState({ expenses: [...antes, gastoDeOtro()] } as never);
+  // T-347: el «otro teléfono» no carga con la lectura pendiente de éste.
+  limpiarPendienteDeDrenaje('G');
   const r = await publishToGroup('G', 'u2', 'device-remoto');
   expect(r.ok).toBe(true);
   useExpenseStore.setState({ expenses: antes } as never); // el receptor no lo tenía
