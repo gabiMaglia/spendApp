@@ -8,7 +8,7 @@ import { publishClaim, processAllInvites } from '../inviteEngine';
 import { reintentarReclamos } from '../reclamosPendientes';
 import { createInvite, openGrant, type GroupInvite } from '../groupInvite';
 import { publishContactClaim, processAllContactInvites } from '@/src/sync/contactos/contactInviteEngine';
-import { createContactInvite, type ContactInvite } from '@/src/sync/contactos/contactInvite';
+import { createContactInvite, openContactGrant, type ContactInvite } from '@/src/sync/contactos/contactInvite';
 import { listPeers } from '@/src/sync/contactos/contactPeers';
 import { drainGroup } from '@/src/sync/motor/relaySync';
 import { ofrecerFusionDeInvitado } from '@/src/screens/auth/cuentaDeLogin';
@@ -168,7 +168,9 @@ function esperarQueEntreUnaSolaVez(): void {
   expect(g.memberIds.some(esYo)).toBe(true);
   expect(rosterCanonico(g.memberIds).filter(id => id === GOOGLE.id)).toHaveLength(1);
   expect(listPendingJoins()).toHaveLength(0);
+  // Con el id que pidió entrar; su cuenta nueva es un alias sólo en su teléfono.
   expect(miembrosDeAna()).toHaveLength(2);
+  expect(miembrosDeAna().filter(id => id !== ANA.id && id !== INVITADO.id && id !== GOOGLE.id)).toEqual([]);
 }
 
 type Orden = 'antes de que el otro procese' | 'después de la entrega' | 'con el pedido sin enviar';
@@ -185,16 +187,6 @@ async function correr(orden: Orden, pedido: () => Promise<boolean>): Promise<voi
   tomar('ana'); await vuelta();
   tomar('inv'); await vuelta();
 }
-
-describe('control: sin enlazar', () => {
-  it('el invitado entra al grupo', async () => {
-    const inv = anaInvitaAlGrupo();
-    await pedir(() => publishClaim(inv, 'd-inv'));
-    tomar('ana'); await vuelta(); tomar('inv'); await vuelta();
-    expect(useGroupKeyStore.getState().getKey('grupo-1')?.key).toBe(CLAVE);
-    expect(useGroupStore.getState().getById('grupo-1')?.memberIds).toEqual([ANA.id, INVITADO.id]);
-  });
-});
 
 describe('control: sin enlazar', () => {
   it('el invitado entra al grupo', async () => {
@@ -296,6 +288,23 @@ describe('contacto: enlaza antes de recibir la tarjeta (T-329)', () => {
     await pedir(() => publishContactClaim(inv, 'd-inv'));
     tomar('ana'); await vuelta(); tomar('inv');
     enlazar(OTRO, false);
+    await vuelta();
+    expect(listPeers()[ANA.id]).toBeUndefined();
+  });
+
+  it('una tarjeta dirigida a otro no sirve, aunque la cuenta tenga alias', async () => {
+    const inv = anaInvitaContacto();
+    tomar('inv');
+    entrar(OTRO);
+    await publishContactClaim(inv, 'd-inv');
+    useAuthStore.getState().signOut();
+    await pedir(() => publishContactClaim(inv, 'd-inv'));
+    tomar('ana'); await vuelta(); tomar('inv');
+    const sobres = [...buzon.sobres.values()].flat();
+    const entregas = (await Promise.all(sobres.map(s => openContactGrant(inv.token, s.payload, inv.inviterFingerprint))))
+      .filter(Boolean);
+    expect(entregas.map(g => g!.forUserId)).toEqual([OTRO.id]);
+    enlazar(GOOGLE);
     await vuelta();
     expect(listPeers()[ANA.id]).toBeUndefined();
   });
