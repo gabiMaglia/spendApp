@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Radius } from '@/src/constants/spacing';
@@ -8,7 +8,9 @@ import { BottomSheet } from '@/src/components/Sheet';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { hapticConfirmar, hapticSeleccionar } from '@/src/utils/haptics';
 import { useTranslation } from 'react-i18next';
-import type { CurrencyCode } from '@/src/constants/currencies';
+import { formatMoney, getCurrency } from '@/src/constants/currencies';
+import { convertMinor } from '@/src/services/fx';
+import { useFx } from '@/src/store/useFx';
 import { useColors } from '@/src/skins/useSkin';
 
 /**
@@ -21,9 +23,11 @@ import { useColors } from '@/src/skins/useSkin';
  * configuración INICIAL (cuando todavía no hay presupuesto) sigue siendo el
  * estado vacío de Personal, que monta este mismo sheet.
  *
- * Estado propio, no global: lee `budget` de `usePersonalStore` recién al
- * abrirse (cada vez que `visible` pasa a `true`), así que dos aperturas
- * seguidas no arrastran un borrador viejo si el usuario cerró sin guardar.
+ * Cada apertura parte de lo guardado, no del borrador anterior.
+ *
+ * Se escribe en la moneda de pantalla (T-313). Si el guardado está en otra, se
+ * propone convertido, y mientras no se toque el monto se conserva tal cual:
+ * cambiar sólo el toggle no reescribe el presupuesto.
  */
 export function BudgetSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const c = useColors();
@@ -31,17 +35,44 @@ export function BudgetSheet({ visible, onClose }: { visible: boolean; onClose: (
   const budget = usePersonalStore(s => s.budget);
   const setBudget = usePersonalStore(s => s.setBudget);
 
+  const { fx, display } = useFx();
+
+  const guardado = budget.monthlyAmount;
+  const inicial = guardado > 0 ? convertMinor(guardado, budget.currency, display, fx) ?? 0 : 0;
+
   const [includeOwedToMe, setIncludeOwedToMe] = useState(budget.includeOwedToMe);
-  const [budgetCurrency] = useState<CurrencyCode>(budget.currency);
   const {
     text: budgetInput,
     minor: budgetAmount,
-    onChangeText: setBudgetInput,
+    onChangeText,
     onBlur: onBudgetInputBlur,
-  } = useAmountInput(budgetCurrency, budget.monthlyAmount);
+    setMinor,
+  } = useAmountInput(display, inicial);
+  const tocado = useRef(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    tocado.current = false;
+    setIncludeOwedToMe(budget.includeOwedToMe);
+  }, [visible, budget]);
+  // Aparte: la cotización puede llegar con la hoja abierta.
+  useEffect(() => {
+    if (visible && !tocado.current) setMinor(inicial);
+  }, [visible, inicial, setMinor]);
+
+  function setBudgetInput(raw: string) {
+    tocado.current = true;
+    onChangeText(raw);
+  }
 
   function handleSave() {
-    setBudget({ currency: budgetCurrency, monthlyAmount: budgetAmount, includeOwedToMe });
+    const conservar = !tocado.current && guardado > 0;
+    setBudget({
+      currency: conservar ? budget.currency : display,
+      monthlyAmount: conservar ? guardado : budgetAmount,
+      includeOwedToMe,
+      currencyChosen: true,
+    });
     hapticConfirmar();
     onClose();
   }
@@ -57,8 +88,11 @@ export function BudgetSheet({ visible, onClose }: { visible: boolean; onClose: (
         {t('personal.amount')}
       </Text>
       <View style={[styles.budgetInput, { backgroundColor: c.bgGrouped, borderColor: c.hair }]}>
-        <Text style={[Typography.bodyM, { color: c.textTertiary }]}>$</Text>
+        <Text testID="budget-symbol" style={[Typography.bodyM, { color: c.textTertiary }]}>
+          {getCurrency(display).symbol}
+        </Text>
         <TextInput
+          testID="budget-input"
           value={budgetInput}
           onChangeText={setBudgetInput}
           onBlur={onBudgetInputBlur}
@@ -69,6 +103,12 @@ export function BudgetSheet({ visible, onClose }: { visible: boolean; onClose: (
           returnKeyType="done"
         />
       </View>
+
+      {guardado > 0 && budget.currency !== display && (
+        <Text style={[Typography.bodyS, styles.stored, { color: c.textSecondary }]}>
+          {t('personal.budget_stored_in', { amount: formatMoney(guardado, budget.currency) })}
+        </Text>
+      )}
 
       <Pressable
         onPress={() => { hapticSeleccionar(); setIncludeOwedToMe(v => !v); }}
@@ -97,6 +137,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md, borderWidth: 1,
     paddingHorizontal: 16, paddingVertical: 14, marginBottom: 16,
   },
+  stored: { marginBottom: 16 },
   toggleRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     borderRadius: Radius.md, borderWidth: 1, padding: 14,

@@ -16,7 +16,7 @@ export type VarianteIconoCategoria = 'a' | 'b';
 function IconoCategoriaBase({ categoria, tinte, sobreColor, tamano = 28, variante = 'a' }: {
   categoria: string;
   tinte: string;
-  /** Blanco del skin (`sobreVelo`) sobre el color pleno; sólo lo usa la variante `b`. */
+  /** Tinta que se lee sobre el color pleno (`tintaSobre`); sólo la usa la variante `b`. */
   sobreColor: string;
   tamano?: number;
   variante?: VarianteIconoCategoria;

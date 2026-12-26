@@ -3,16 +3,10 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import { Colors } from '@/src/constants/colors';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { avatarValido } from '@/src/services/avatarSize';
+import { tintaSobre } from '@/src/skins/color';
 
-const AVATAR_HUES: [string, string][] = [
-  ['#E8965A', '#FFFFFF'],
-  ['#4D9FD6', '#FFFFFF'],
-  ['#8B7CC4', '#FFFFFF'],
-  ['#D4729C', '#FFFFFF'],
-  ['#4DAA9E', '#FFFFFF'],
-  ['#D4A848', '#1F1A14'],
-  ['#6FA075', '#FFFFFF'],
-  ['#C45447', '#FFFFFF'],
+const AVATAR_HUES = [
+  '#E8965A', '#4D9FD6', '#8B7CC4', '#D4729C', '#4DAA9E', '#D4A848', '#6FA075', '#C45447',
 ];
 
 interface AvatarProps {
@@ -34,7 +28,7 @@ interface AvatarProps {
 const ANCHO_ANILLO = 2;
 
 export function Avatar({ name, size = 36, hue = 0, ring, photo }: AvatarProps) {
-  const [bg, fg] = AVATAR_HUES[hue % AVATAR_HUES.length]!;
+  const bg = AVATAR_HUES[hue % AVATAR_HUES.length]!;
   // La foto va ADENTRO del anillo (PO 2026-09-29): con el tamaño completo se
   // dibujaba encima del borde y lo tapaba — con iniciales se veía, con foto no.
   const foto = ring ? size - ANCHO_ANILLO * 2 : size;
@@ -69,7 +63,7 @@ export function Avatar({ name, size = 36, hue = 0, ring, photo }: AvatarProps) {
           accessibilityIgnoresInvertColors
         />
       ) : (
-        <Text style={{ color: fg, fontSize: Math.round(size * 0.4), fontWeight: '600' }}>
+        <Text style={{ color: tintaSobre(bg, 4.5), fontSize: Math.round(size * 0.4), fontWeight: '600' }}>
           {initials}
         </Text>
       )}

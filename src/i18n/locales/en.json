@@ -560,6 +560,9 @@
     "locked_derived": "Generated automatically, not editable",
     "locked_title": "Can't be edited",
     "locked_closed_month": "It belongs to a closed month: only this month's entries can be changed",
+    "carryover_description": "Balance from {{month}}",
+    "budget_stored_in": "Saved as {{amount}}. If you change the amount, it switches to the currency you see.",
+    "budget_no_rate": "Budget of {{amount}}, no exchange rate to convert it",
     "movements_title": "MOVEMENTS",
     "see_all": "See all ({{count}})",
     "all_movements_title": "Movements"
@@ -772,6 +775,8 @@
     "close": "Got it",
     "partial_spent": "Spent",
     "partial_owed": "Owed to you",
+    "partial_budget": "Budget",
+    "partial_owing": "You owe",
     "calculating": "Calculating currency conversion"
   },
   "trust": {
