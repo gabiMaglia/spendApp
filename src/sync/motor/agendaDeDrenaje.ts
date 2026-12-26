@@ -4,6 +4,7 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useCommentStore } from '@/src/store/commentStore';
+import { flushScopedWrites } from '@/src/store/userScope';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { snapshot, noticesFor, type Snapshot } from '@/src/services/syncNotices';
 import { announce } from '@/src/services/notifications';
@@ -54,6 +55,8 @@ export async function drainNow(groupId: string): Promise<number> {
       },
     });
     if (!r.ok) return 0;
+    // T-315: con otra cuenta activa, cursor y marca se escribirían en la suya.
+    if (useAuthStore.getState().currentUser?.id !== userId) return 0;
     // T-136 · D-1: clave cambiada mientras esperaba => cursor del topic viejo.
     if (!sigueSiendoLaClave(groupId, record)) return 0;
     // M3: alguien marcó pendiente este grupo DE NUEVO mientras se esperaba
@@ -62,6 +65,7 @@ export async function drainNow(groupId: string): Promise<number> {
     // arriba.
     if (generacionDePendiente(groupId) !== generacionAlArrancar) return 0;
     // T-146: `drainGroup` no devuelve un cursor por encima de una rebanada fallida.
+    flushScopedWrites(); // T-315: datos en disco antes que el cursor
     writeCursor(topic, r.cursor);
     // T-089: sólo se limpia con el buzón leído hasta el final (`r.completo`).
     if (r.completo) {

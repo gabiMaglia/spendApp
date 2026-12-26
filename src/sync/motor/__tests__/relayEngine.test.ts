@@ -52,7 +52,11 @@ const group = (over: Partial<Group> = {}): Group => ({
 } as Group);
 
 describe('cursor', () => {
-  beforeEach(() => createSecureStorage('groupkeys').clearAll());
+  // T-315: el cursor es de la cuenta activa.
+  beforeEach(() => {
+    createSecureStorage('groupkeys').clearAll();
+    useAuthStore.setState({ currentUser: { id: ME } as never });
+  });
 
   // Si el cursor viviera en memoria, cada apertura re-bajaría toda la cola.
   it('se persiste y sobrevive al reinicio', () => {
@@ -65,7 +69,7 @@ describe('cursor', () => {
   });
 
   it('un cursor corrupto cae a 0 en vez de romper', () => {
-    createSecureStorage('groupkeys').set('cursor::t1', 'no-es-un-numero');
+    createSecureStorage('groupkeys').set(`cursor::v2::t1::u:${ME}`, 'no-es-un-numero');
     expect(readCursor('t1')).toBe(0);
   });
 

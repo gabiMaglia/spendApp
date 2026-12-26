@@ -10,7 +10,8 @@ import {
 import { avisarConflictosDelDrenaje } from '@/src/sync/invitaciones/keyConflictNotice';
 import { encolar } from '@/src/sync/motor/relayQueue';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
-import { readCursor, writeCursor, deviceId } from '@/src/sync/motor/cursor';
+import { readCursorDeContactos, writeCursor, deviceId } from '@/src/sync/motor/cursor';
+import { flushScopedWrites, activeUserId } from '@/src/store/userScope';
 import { syncableGroupIds, publishNow } from '@/src/sync/motor/agendaDePublicacion';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 
@@ -227,7 +228,10 @@ export async function drainContactsNow(startRelay: () => Promise<void>): Promise
 
   try {
     const topic = await deriveContactTopic(secret);
-    const r = await drainContacts(secret, deviceId(), readCursor(topic));
+    const cuenta = activeUserId();
+    const r = await drainContacts(secret, deviceId(), readCursorDeContactos(topic));
+    if (activeUserId() !== cuenta) return 0; // T-315: el cursor es de la cuenta que leyó
+    flushScopedWrites();
     writeCursor(topic, r.cursor);
 
     // T-136: va ANTES del drainNow/joined-groups — ese bloque puede tirar y

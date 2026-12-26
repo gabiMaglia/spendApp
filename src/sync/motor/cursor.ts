@@ -1,4 +1,5 @@
 import { createSecureStorage } from '@/src/utils/secureStorage';
+import { activeUserId, readScoped, writeScoped, deleteScoped } from '@/src/store/userScope';
 
 /**
  * Cursores por topic e id de dispositivo (T-189: extraído de `relayEngine.ts`).
@@ -12,14 +13,34 @@ import { createSecureStorage } from '@/src/utils/secureStorage';
 const storage = createSecureStorage('groupkeys');
 const CURSOR_PREFIX = 'cursor::';
 
-export function readCursor(topic: string): number {
-  const raw = storage.getString(CURSOR_PREFIX + topic);
+/**
+ * T-315 (SYN-2): el cursor es de la CUENTA, como los datos que resume. El
+ * `v2` hace que el cursor viejo (`cursor::<topic>`, del aparato) no se herede:
+ * quien actualiza relee cada grupo una vez desde cero. Es idempotente, y
+ * recupera lo que ese cursor ya se había saltado.
+ */
+const base = (topic: string) => `${CURSOR_PREFIX}v2::${topic}`;
+
+const aNumero = (raw: string | undefined): number => {
   const n = raw ? Number(raw) : 0;
   return Number.isFinite(n) ? n : 0;
+};
+
+export function readCursor(topic: string): number {
+  return aNumero(readScoped(storage, base(topic)));
+}
+
+/**
+ * El canal de contactos sí hereda el cursor viejo: su topic sale de un secreto
+ * de la cuenta, así que nunca fue compartido. Releerlo podría re-adoptar la
+ * clave de un grupo del que ya se salió.
+ */
+export function readCursorDeContactos(topic: string): number {
+  return aNumero(readScoped(storage, base(topic)) ?? storage.getString(CURSOR_PREFIX + topic));
 }
 
 export function writeCursor(topic: string, seq: number): void {
-  storage.set(CURSOR_PREFIX + topic, String(seq));
+  writeScoped(storage, base(topic), String(seq));
 }
 
 /**
@@ -28,7 +49,21 @@ export function writeCursor(topic: string, seq: number): void {
  * está. No es un defecto —una relectura desde 0 es idempotente— pero es basura.
  */
 export function olvidarCursor(topic: string): void {
+  deleteScoped(storage, base(topic));
   storage.delete(CURSOR_PREFIX + topic);
+}
+
+/**
+ * Remitente a excluir al leer un grupo: este aparato, para no bajar lo propio.
+ * Salvo que OTRA cuenta de este teléfono también lo haya leído (tiene cursor):
+ * lo que ella publicó salió con el mismo `device_id` y acá hay que recibirlo.
+ * El identificador con el que se publica no cambia (compactación y prendas).
+ */
+export function remitenteAExcluir(topic: string, propio: string): string | undefined {
+  const prefijo = `${base(topic)}::u:`;
+  const mio = prefijo + activeUserId();
+  const compartido = storage.getAllKeys().some(k => k.startsWith(prefijo) && k !== mio);
+  return compartido ? undefined : propio;
 }
 
 /** Id estable de este dispositivo, para no reprocesar lo propio. */
