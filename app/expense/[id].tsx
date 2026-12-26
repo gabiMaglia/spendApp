@@ -35,7 +35,7 @@ import { FilaBorrarGasto } from '@/src/screens/expenseDetail/components/FilaBorr
 
 export default function ExpenseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // ARRIBA del early return: un hook después de un return condicional rompe
   // el orden de hooks entre renders. Lo atrapó el lint.
   const groups = useGroupStore(st => st.groups);
@@ -53,10 +53,10 @@ export default function ExpenseDetailScreen() {
 
   const dateStr = useMemo(() => {
     if (!expense) return '';
-    return new Date(expense.date).toLocaleDateString('es-AR', {
+    return new Date(expense.date).toLocaleDateString(i18n.language, {
       day: 'numeric', month: 'long', year: 'numeric',
     });
-  }, [expense]);
+  }, [expense, i18n.language]);
 
   /**
    * **La marca de T-041** (S10). El hook va ACÁ ARRIBA, antes del early
