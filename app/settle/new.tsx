@@ -138,7 +138,9 @@ function SaldarEnGrupo() {
     group, allExpenses, allPayments, currency, groupId, fromId, toId,
     currentUserId: currentUser?.id ?? '', setAmountMinor,
   });
-  const [modoTodo, setModoTodo] = useState(false);
+  const [eligioTodo, setModoTodo] = useState(false);
+  // Sólo vale mientras el selector está a la vista (más de un acreedor mío).
+  const modoTodo = eligioTodo && acreedores.length > 1;
 
   const tope       = modoTodo ? deudaEnGrupo : topeDelSaldo(deudaTotal, maxAmount);
   const exceedsMax = excedeElTope(amount, tope);
@@ -154,6 +156,7 @@ function SaldarEnGrupo() {
     const g = groups.find(x => x.id === id);
     const mems = g?.memberIds ?? [];
     setGroupId(id);
+    setModoTodo(false);
     if (!isPrefilled) {
       const newFrom = mems.some(esYo) ? miIdEnElGrupo(mems) : (mems[0] ?? '');
       const newTo   = mems.filter(uid => uid !== newFrom)[0] ?? '';
@@ -169,6 +172,7 @@ function SaldarEnGrupo() {
   function handleFromChange(id: string) {
     hapticSeleccionar();
     setFromId(id);
+    setModoTodo(false);
     if (toId === id) setToId(members.filter(uid => uid !== id)[0] ?? '');
     setShowFrom(false);
   }
