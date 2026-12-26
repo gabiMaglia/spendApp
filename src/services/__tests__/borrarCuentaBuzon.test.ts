@@ -724,10 +724,7 @@ it('invitado anterior a T-238 (sesión sin app_id) que borra sin red: igual term
   expect(readJournal()).toBeNull();
 }, 30_000);
 
-// Depende de T-337 (`leaveGroup` saca todas mis identidades), que entra a dev
-// antes que este ticket. `failing` se pone rojo solo cuando T-337 esté mergeado:
-// ahí se cambia por `it`.
-it.failing('cuenta enlazada que figura sólo con su id viejo en un grupo saldado: sale del grupo', async () => {
+it('cuenta enlazada que figura sólo con su id viejo en un grupo saldado: sale del grupo', async () => {
   const VIEJA = 'ana-invitada';
   miembros = [VIEJA, B];
   alta('dB'); alta('dA');
@@ -738,5 +735,7 @@ it.failing('cuenta enlazada que figura sólo con su id viejo en un grupo saldado
   telefono('dA'); recargarAlias();
   await borrar();
   await betoAbreLaApp();
-  expect(useGroupStore.getState().groups.find(x => x.id === G)!.memberIds).not.toContain(VIEJA);
+  const g = useGroupStore.getState().groups.find(x => x.id === G) as any;
+  expect(g.memberIds).not.toContain(VIEJA);
+  expect(g.miembros[VIEJA].estado).toBe('out');
 });
