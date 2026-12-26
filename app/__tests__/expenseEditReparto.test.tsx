@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import NewExpenseScreen from '@/app/expense/new';
 import { useAuthStore } from '@/src/store/authStore';
@@ -208,6 +208,44 @@ describe.each(['aero', 'default'] as const)('editar un gasto (skin %s)', skin =>
       } else {
         expect(p.r.getByRole('tab', { name: `expense.split_mode_${modo}`, selected: true })).toBeTruthy();
       }
+    });
+  });
+
+  describe('llega por sync un cambio ajeno con el formulario abierto', () => {
+    const remoto: Partial<Expense> = {
+      amount: 300000, paidById: 'ub', splitMode: 'custom', splits: partes(['ua', 100000], ['ub', 200000]), updatedAt: 5,
+    };
+    const llega = (cambio: Partial<Expense>) => act(() => {
+      useExpenseStore.setState(st => ({ expenses: st.expenses.map(e => ({ ...e, ...cambio })) }));
+    });
+
+    it('cambiar sólo la descripción no pisa la plata del otro', () => {
+      const p = abrir(gasto(), ['ua', 'ub'], skin);
+      llega(remoto);
+      p.describir();
+      const s = p.guardar();
+      expect(s.description).toBe('Cena con postre');
+      expect(s.amount).toBe(300000);
+      expect(nucleo(s)).toStrictEqual({ paidById: 'ub', payers: undefined, splitMode: 'custom', splits: remoto.splits });
+    });
+
+    it('cambiar el monto no pisa la nota ni la descripción del otro', () => {
+      const p = abrir(gasto(), ['ua', 'ub'], skin);
+      llega({ description: 'Cena del viernes', note: 'con vino' });
+      p.monto('1200');
+      const s = p.guardar();
+      expect([s.description, s.note, s.amount]).toEqual(['Cena del viernes', 'con vino', 120000]);
+      expect(montos(s)).toEqual({ ua: 60000, ub: 60000 });
+    });
+
+    it('si toqué la plata, va entera la mía: las partes cierran con el total', () => {
+      const p = abrir(gasto(), ['ua', 'ub'], skin);
+      llega(remoto);
+      p.monto('1200');
+      const s = p.guardar();
+      expect(s.amount).toBe(120000);
+      expect(s.paidById).toBe('ua');
+      expect(s.splits.reduce((a, x) => a + x.amount, 0)).toBe(120000);
     });
   });
 

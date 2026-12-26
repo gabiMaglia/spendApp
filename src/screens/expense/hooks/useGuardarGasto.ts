@@ -78,10 +78,17 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
     );
   }
 
+  /** Edición en la que no se tocó monto, pagadores ni reparto. */
+  function plataIntacta(): boolean {
+    const o = f.original;
+    if (!o || !f.repartoIntacto || f.amount !== o.amount) return false;
+    const { paidById, payers } = payerFields();
+    return paidById === o.paidById && JSON.stringify(payers) === JSON.stringify(o.payers);
+  }
+
   /** Las partes a guardar; sin tocar plata ni pagador, las mismas de antes. */
   function partesAGuardar(): Expense['splits'] {
-    const o = f.original;
-    if (o && f.repartoIntacto && f.amount === o.amount && payerFields().paidById === o.paidById) return o.splits;
+    if (plataIntacta()) return f.original!.splits;
     return (f.paraGuardar ?? f.splits).map(s => ({
       userId: s.userId,
       amount: s.amount,
@@ -158,21 +165,27 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
 
   /** Devuelve false si no guardó (la pantalla queda abierta con el aviso). */
   function guardarEdicion(splitPayload: Expense['splits']): boolean {
-    const cambios = {
+    const textos: Partial<Expense> = {
       description:     f.description.trim(),
-      amount:          f.amount,
-      ...payerFields(),
-      splits:          splitPayload,
-      splitMode:       f.splitMode,
       category:        f.category as ExpenseCategory,
       date:            f.date.getTime(),
       note:            f.note || undefined,
       receiptImageUri: f.receiptUri,
     };
+    // Sólo viaja lo que se tocó: si por sync llegó un cambio de otro mientras
+    // el formulario estaba abierto, guardar no lo pisa con la foto vieja. La
+    // plata va entera o no va: sus cinco campos tienen que cerrar entre sí.
+    const o = f.original;
+    const cambios: Partial<Expense> = {
+      ...Object.fromEntries(Object.entries(textos).filter(([k, v]) => !o || o[k as keyof Expense] !== v)),
+      ...(plataIntacta() ? {} : {
+        amount: f.amount, ...payerFields(), splits: splitPayload, splitMode: f.splitMode,
+      }),
+    };
     // T-178 (6.4): el mismo predicado que hoy sólo corre al publicar/recibir
     // corre ACÁ antes de escribir — si no, el registro queda huérfano en
     // este teléfono, sin viajar nunca y sin que nadie se entere.
-    const motivo = motivoDeExceso({ ...f.existingExpense, ...cambios });
+    const motivo = motivoDeExceso({ ...f.existingExpense, ...cambios } as Expense);
     if (motivo) {
       Alert.alert(t('sync.record_too_big_title'), t(motivo));
       return false;
