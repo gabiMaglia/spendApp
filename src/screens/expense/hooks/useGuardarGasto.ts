@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { useTranslation } from 'react-i18next';
 
 import { hapticExito } from '@/src/utils/haptics';
+import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
 import { camposDePagador } from '@/src/screens/expense/pagadores';
 import type { RecurrenceValue } from '@/src/components/RecurrencePicker';
 import type { CurrencyCode } from '@/src/constants/currencies';
@@ -248,14 +249,15 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
     return true;
   }
 
-  return function guardar() {
-    if (!f.canSave || !f.currentUser) return;
-    if (!f.hasGroup) { guardarPersonal(); return; }
+  /** Devuelve true si guardó. */
+  function guardar(): boolean {
+    if (!f.canSave || !f.currentUser) return false;
+    if (!f.hasGroup) { guardarPersonal(); return true; }
 
     // Cuando exista el anuncio, acá va: mostrarlo y guardar recién al terminar.
     // Hasta entonces `needsAd` es siempre false — un `return` seco dejaba el
     // botón muerto y la app sin poder guardar gastos, en silencio.
-    if (f.needsAd) return;
+    if (f.needsAd) return false;
 
     const splitPayload = partesAGuardar();
 
@@ -263,5 +265,8 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
       ? guardarEdicion(splitPayload)
       : guardarAlta(splitPayload);
     if (guardo) router.back();
-  };
+    return guardo;
+  }
+
+  return useUnaSolaVez(guardar);
 }
