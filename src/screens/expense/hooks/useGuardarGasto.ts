@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { useTranslation } from 'react-i18next';
 
 import { hapticExito } from '@/src/utils/haptics';
-import { normalizePayers } from '@/src/algorithms/payers';
+import { camposDePagador } from '@/src/screens/expense/pagadores';
 import type { RecurrenceValue } from '@/src/components/RecurrencePicker';
 import type { CurrencyCode } from '@/src/constants/currencies';
 import { useRecurringStore } from '@/src/store/recurringStore';
@@ -17,9 +17,9 @@ import { syncedNow } from '@/src/utils/syncedClock';
 import { esYo } from '@/src/store/identityAlias';
 import { porcentajesDelReparto } from '@/src/algorithms/recurringSplits';
 import type {
-  Expense, ExpenseCategory, Group, Payer, PersonalCategory, User,
+  Expense, ExpenseCategory, Group, Payer, PersonalCategory, SplitMode, User,
 } from '@/src/types/models';
-import type { SplitCalculado, SplitMode } from '@/src/screens/expense/repartoDeGasto';
+import type { SplitCalculado } from '@/src/screens/expense/repartoDeGasto';
 
 export type FormularioDeGasto = {
   currentUser: User | null;
@@ -28,6 +28,8 @@ export type FormularioDeGasto = {
   /** Edición de una entrada personal (T-257): se actualiza esa, no se crea otra. */
   personalEntryId?: string;
   existingExpense?: Expense;
+  /** El gasto tal como se abrió: lo que no se tocó sale de acá (T-310). */
+  original?: Expense;
   hasGroup: boolean;
   groupId: string;
   group?: Group;
@@ -43,6 +45,9 @@ export type FormularioDeGasto = {
   multiPayer: boolean;
   payers: Payer[];
   splits: SplitCalculado[];
+  /** Edición: partes a guardar, y si salen de lo guardado sin tocar. */
+  paraGuardar?: { userId: string; amount: number }[];
+  repartoIntacto?: boolean;
   splitMode: SplitMode;
   recurrence: RecurrenceValue;
   needsAd: boolean;
@@ -66,10 +71,22 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
 
   /** Desglose de pagadores listo para guardar (o el pagador único). */
   function payerFields(): { paidById: string; payers: Payer[] | undefined } {
-    // `payers: undefined` explícito, no ausente: se aplica con spread al editar,
-    // y una clave ausente dejaría vivo el desglose anterior.
-    if (!f.multiPayer) return { paidById: f.payerId || f.currentUser!.id, payers: undefined };
-    return normalizePayers(f.payers);
+    return camposDePagador(
+      f.original,
+      { multiPayer: f.multiPayer, payerId: f.payerId || f.currentUser!.id, payers: f.payers },
+      f.amount,
+    );
+  }
+
+  /** Las partes a guardar; sin tocar plata ni pagador, las mismas de antes. */
+  function partesAGuardar(): Expense['splits'] {
+    const o = f.original;
+    if (o && f.repartoIntacto && f.amount === o.amount && payerFields().paidById === o.paidById) return o.splits;
+    return (f.paraGuardar ?? f.splits).map(s => ({
+      userId: s.userId,
+      amount: s.amount,
+      isPaid: f.payerId ? s.userId === f.payerId : esYo(s.userId),
+    }));
   }
 
   /**
@@ -223,11 +240,7 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
     // botón muerto y la app sin poder guardar gastos, en silencio.
     if (f.needsAd) return;
 
-    const splitPayload = f.splits.map(s => ({
-      userId: s.userId,
-      amount: s.amount,
-      isPaid: f.payerId ? s.userId === f.payerId : esYo(s.userId),
-    }));
+    const splitPayload = partesAGuardar();
 
     const guardo = f.isEditMode && f.expenseId
       ? guardarEdicion(splitPayload)

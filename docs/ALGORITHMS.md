@@ -24,9 +24,23 @@ Reglas transversales:
 
 La pantalla Nuevo gasto (`src/screens/expense/repartoDeGasto.ts`) expone sólo `equal` y `percentage` (con «mismo %» y «% a medida»; el último miembro recibe `100 − Σ`). `shares` y `custom` existen en el algoritmo y los usan las plantillas recurrentes y el traspaso.
 
+### Editar un gasto — `repartoEnEdicion.ts` (T-310)
+
+Lo que el usuario no tocó, no cambia. Participan los del `split` guardado, no los miembros actuales del grupo.
+
+| Qué se tocó | Qué se guarda |
+|---|---|
+| Nada de monto ni reparto | `splits`, `splitMode`, `paidById` y `payers` tal cual, en los cuatro modos |
+| El monto | `equal`: partes iguales entre los mismos · `percentage`: sus mismos % (dos decimales, el último guardado recibe el resto) · `custom` / `shares`: proporcional a las partes guardadas (`buildSplits` con `shares`), suma exacta, mismo modo |
+| El reparto | `equal`: entre los participantes · `percentage`: participantes y, en 0 %, los miembros nuevos (quien queda en 0 no se guarda) |
+
+`custom` y `shares` no se tipean en la pantalla: se muestran con su nombre y volver a elegirlos recupera lo guardado. No se puede cambiar de grupo al editar.
+
 ## 2 · Varios pagadores — `src/algorithms/payers.ts`
 
 Un gasto lleva `paidById` (pagador principal, siempre) y opcionalmente `payers: [{userId, amount}]` cuya suma es exactamente `amount`. **Nadie lee esos campos directo:** `expensePayers(expense)` normaliza las dos formas (sin `payers` ⇒ un pagador que puso el total). `primaryPayerId` es el que más puso, con desempate por userId menor. `normalizePayers` descarta los que pusieron 0 y devuelve `payers: undefined` cuando queda uno solo (la clave va SIEMPRE, porque al editar se aplica con spread).
+
+Al editar (`src/screens/expense/pagadores.ts`, T-310) el desglose se precarga; sin cambios se guarda tal cual, si cambia el total la suma tiene que volver a dar exacta, y pasar a un solo pagador es una acción explícita. Quien puso plata y ya no está en el grupo sigue en la lista.
 
 ## 3 · Deuda por par, sin compensar — `src/algorithms/deudasDelGrupo.ts`
 
