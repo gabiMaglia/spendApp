@@ -12,11 +12,13 @@ import { conAlfa } from '@/src/skins/color';
  * (feat/reskin, B4). Cada parte resaltada abre su hoja; debajo, el resumen.
  */
 export function FraseDeReparto({
-  payerLabel, splitLabel, resumen, onOpenPayer, onOpenSplit,
+  payerLabel, splitLabel, resumen, aviso, onOpenPayer, onOpenSplit,
 }: {
   payerLabel: string;
   splitLabel: string;
   resumen: string;
+  /** Los pagadores no suman el total: la hoja está cerrada y hay que verlo igual. */
+  aviso?: string;
   onOpenPayer: () => void;
   onOpenSplit: () => void;
 }) {
@@ -38,6 +40,7 @@ export function FraseDeReparto({
         </Pressable>
       </View>
       <Text style={[Typography.bodyS, { color: c.textTertiary }]}>{resumen}</Text>
+      {aviso && <Text style={[Typography.bodyS, { color: c.semantic.negative }]}>{aviso}</Text>}
     </View>
   );
 }

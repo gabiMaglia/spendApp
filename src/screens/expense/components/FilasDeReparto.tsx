@@ -10,8 +10,9 @@ import { UserAvatar } from '@/src/components/UserAvatar';
 import { useUserStore } from '@/src/store/userStore';
 import { useColors } from '@/src/skins/useSkin';
 import {
-  roundPct, type PercentSub, type SplitCalculado, type SplitMode,
+  roundPct, type PercentSub, type SplitCalculado,
 } from '@/src/screens/expense/repartoDeGasto';
+import type { SplitMode } from '@/src/types/models';
 
 /**
  * Filas de miembros del reparto — compartidas entre el `Band noTop` de Aero y

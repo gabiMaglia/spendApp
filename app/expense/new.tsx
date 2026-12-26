@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 
 import { hapticSeleccionar } from '@/src/utils/haptics';
 import type { RecurrenceValue } from '@/src/components/RecurrencePicker';
-import { validatePayers } from '@/src/algorithms/payers';
 import { Spacing } from '@/src/constants/spacing';
 import { useAmountInput } from '@/src/hooks/useAmountInput';
 import { useContadorDeRenders } from '@/src/hooks/useContadorDeRenders';
@@ -17,13 +16,14 @@ import { DetailHeader, useRellenoDetailHeader } from '@/src/components/Collapsib
 import { useColors, useSkinTokens } from '@/src/skins/useSkin';
 import { formatMoney } from '@/src/constants/currencies';
 import { useUserStore } from '@/src/store/userStore';
-import type { Payer, PersonalCategory } from '@/src/types/models';
+import type { PersonalCategory } from '@/src/types/models';
 import { miembrosDelReparto } from '@/src/screens/expense/repartoDeGasto';
 import { esYo } from '@/src/store/identityAlias';
 import { useRepartoDeGasto } from '@/src/screens/expense/hooks/useRepartoDeGasto';
 import { useMonedaDelGasto } from '@/src/screens/expense/hooks/useMonedaDelGasto';
 import { useLimitesDeGasto } from '@/src/screens/expense/hooks/useLimitesDeGasto';
 import { useGuardarGasto } from '@/src/screens/expense/hooks/useGuardarGasto';
+import { usePagadores } from '@/src/screens/expense/hooks/usePagadores';
 import { claveDeTitulo, useEntradaPersonalEnEdicion } from '@/src/screens/expense/hooks/useEntradaPersonalEnEdicion';
 import { HeroMonto } from '@/src/screens/expense/components/HeroMonto';
 import { CategoriaChips, DescripcionCard } from '@/src/screens/expense/components/DescripcionYCategorias';
@@ -40,6 +40,11 @@ import { ConQuien } from '@/src/screens/expense/components/ConQuien';
 import { TarjetaDescripcionMonto } from '@/src/screens/expense/components/TarjetaDescripcionMonto';
 import { FraseDeReparto } from '@/src/screens/expense/components/FraseDeReparto';
 import { BarraDeHerramientas } from '@/src/screens/expense/components/BarraDeHerramientas';
+
+const FRASE_DE_REPARTO = {
+  equal: 'expense.phrase_equally', percentage: 'expense.phrase_percentage',
+  custom: 'expense.phrase_custom', shares: 'expense.phrase_shares',
+} as const;
 
 /**
  * **Nuevo gasto / Editar gasto / Nuevo ingreso.**
@@ -74,6 +79,8 @@ export default function NewExpenseScreen() {
   // T-257: editar una entrada personal manual (`inicial` = lo que precarga).
   const { editing: editingPersonal, inicial: ent } = useEntradaPersonalEnEdicion(personalEntryId);
   const isEditMode = Boolean(expenseId) || editingPersonal;
+  // Como se abrió: una sync mientras se edita no mezcla reparto nuevo con monto viejo.
+  const [original] = useState(() => existingExpense);
 
   // ── Core inputs ────────────────────────────────────────────────────────────
   const [description, setDescription] = useState(existingExpense?.description ?? ent?.description ?? '');
@@ -89,7 +96,6 @@ export default function NewExpenseScreen() {
   const {
     text: amountStr, minor: amount, decimalesNoAdmitidos, onChangeText: setAmountStr, onBlur: onAmountBlur,
   } = useAmountInput(currency, existingExpense?.amount ?? ent?.amount ?? 0);
-  const [payerId, setPayerId] = useState(existingExpense?.paidById ?? currentUser?.id ?? '');
   const [date, setDate] = useState(existingExpense ? new Date(existingExpense.date) : ent?.date ?? new Date());
   const [note, setNote] = useState(existingExpense?.note ?? '');
   const [category, setCategory] = useState<PersonalCategory>(existingExpense?.category ?? ent?.category ?? 'other');
@@ -104,15 +110,16 @@ export default function NewExpenseScreen() {
   const anclaFecha = useRef<View>(null);
   const anclaRepetir = useRef<View>(null);
   const [recurrence, setRecurrence] = useState<RecurrenceValue>(null);
-  const [multiPayer, setMultiPayer] = useState(false);
-  const [payers, setPayers] = useState<Payer[]>([]);
 
   // ── Derived ────────────────────────────────────────────────────────────────
   const group   = groups.find(g => g.id === groupId);
   const members = group?.memberIds ?? [];
   // El % que tipeo es el mío: en el reparto, quien carga el gasto va primero.
   const miembrosReparto = useMemo(() => miembrosDelReparto(group?.memberIds ?? [], esYo), [group?.memberIds]);
-  const reparto = useRepartoDeGasto(existingExpense, amount, miembrosReparto);
+  const reparto = useRepartoDeGasto(original, amount, miembrosReparto);
+  const {
+    payerId, setPayerId, multiPayer, payers, setPayers, elegibles, payersOk, diferencia, togglePayerMode,
+  } = usePagadores(original, currentUser?.id, members, amount);
 
   useContadorDeRenders('Nuevo gasto', { amount, groupId, splitMode: reparto.splitMode, description });
 
@@ -120,14 +127,12 @@ export default function NewExpenseScreen() {
     useLimitesDeGasto({ currentUser, isPro, isEditMode, groupId });
   // hasGroup=false ⇒ gasto PERSONAL (sin repartos, sin pagador). (F-G)
   const hasGroup = groupId !== '';
-  // Con varios pagadores la suma tiene que dar EXACTA contra el total: son
-  // enteros en menor unidad (ADR-002), no hay redondeo que perdonar.
-  const payersOk = !multiPayer || validatePayers(payers.filter(p => p.amount > 0), amount).ok;
   const canSave = description.trim().length > 0 && amount > 0 && !decimalesNoAdmitidos && !reparto.percentError
     && (!hasGroup || members.length > 0) && payersOk && !grupoArchivado && !grupoBloqueadoPorLimite;
 
   const guardar = useGuardarGasto({
-    currentUser, isEditMode, expenseId, personalEntryId: editingPersonal ? personalEntryId : undefined, existingExpense, hasGroup, groupId, group,
+    currentUser, isEditMode, expenseId, personalEntryId: editingPersonal ? personalEntryId : undefined, existingExpense, original, hasGroup, groupId, group,
+    paraGuardar: reparto.paraGuardar, repartoIntacto: reparto.intacto,
     description, amount, currency, category, date, note, receiptUri, isIncome,
     payerId, multiPayer, payers, splits: reparto.splits, splitMode: reparto.splitMode,
     recurrence, needsAd, canSave,
@@ -136,10 +141,13 @@ export default function NewExpenseScreen() {
   // Lo que dice la frase de Aero («Pagado por vos y dividido en partes iguales»).
   const payerLabel = multiPayer ? t('expense.phrase_several')
     : payerId === currentUser?.id ? t('expense.you') : getUserName(payerId);
-  const splitLabel = reparto.splitMode === 'equal' ? t('expense.phrase_equally') : t('expense.phrase_percentage');
-  const resumen = reparto.splitMode === 'equal' && amount > 0 && members.length > 0
-    ? t('expense.phrase_each', { amount: formatMoney(reparto.splits[0]?.amount ?? 0, currency), count: members.length })
-    : t('expense.phrase_between', { count: members.length });
+  const splitLabel = t(FRASE_DE_REPARTO[reparto.splitMode]);
+  const participan = reparto.paraGuardar.length;
+  const resumen = reparto.splitMode === 'equal' && amount > 0 && participan > 0
+    ? t('expense.phrase_each', { amount: formatMoney(reparto.splits[0]?.amount ?? 0, currency), count: participan })
+    : t('expense.phrase_between', { count: participan });
+  const avisoPagadores = !original || diferencia === 0 ? undefined
+    : t(diferencia > 0 ? 'payers.missing' : 'payers.over', { amount: formatMoney(Math.abs(diferencia), currency) });
 
   // ── Handlers ───────────────────────────────────────────────────────────────
   function handleGroupChange(id: string) {
@@ -156,18 +164,6 @@ export default function NewExpenseScreen() {
     // Ingreso no tiene selector de categoría (PO 2026-09-13): siempre "otros".
     setCategory('other');
     if (k === 'income') setGroupId(''); // el ingreso no lleva grupo
-  }
-
-  // T-210: arranca con el pagador actual poniendo todo (el usuario resta desde
-  // ahí) o vuelve a pagador único.
-  function togglePayerMode() {
-    if (multiPayer) {
-      setMultiPayer(false);
-      setPayers([]);
-    } else {
-      setPayers(members.map(uid => ({ userId: uid, amount: uid === (payerId || currentUser?.id) ? amount : 0 })));
-      setMultiPayer(true);
-    }
   }
 
   // Guardar queda fijo sobre la barra, fuera del scroll, en ambos skins
@@ -237,6 +233,7 @@ export default function NewExpenseScreen() {
                   payerLabel={payerLabel}
                   splitLabel={splitLabel}
                   resumen={resumen}
+                  aviso={avisoPagadores}
                   onOpenPayer={() => setHoja('pagadores')}
                   onOpenSplit={() => setHoja('reparto')}
                 />
@@ -262,7 +259,7 @@ export default function NewExpenseScreen() {
               {hasGroup && (
                 <>
                   <BloquePagador
-                    members={members}
+                    members={elegibles}
                     payerId={payerId}
                     multiPayer={multiPayer}
                     payers={payers}
@@ -281,6 +278,7 @@ export default function NewExpenseScreen() {
                     lastPercent={reparto.lastPercent}
                     percentError={reparto.percentError}
                     currency={currency}
+                    modoGuardado={reparto.modoGuardado}
                     onSplitModeChange={reparto.cambiarModo}
                     onPercentSubChange={reparto.cambiarSubModo}
                     onSamePercentChange={reparto.setSamePercent}
@@ -337,7 +335,7 @@ export default function NewExpenseScreen() {
         groups={groups}
         groupId={groupId}
         onGroupChange={handleGroupChange}
-        members={members}
+        members={elegibles}
         payerId={payerId}
         onPayerChange={setPayerId}
         date={date}
@@ -351,7 +349,7 @@ export default function NewExpenseScreen() {
         <HojasSplitwise
           abierta={hoja}
           onClose={() => setHoja(null)}
-          members={members}
+          members={elegibles}
           payerId={payerId}
           onPayerChange={setPayerId}
           multiPayer={multiPayer}
