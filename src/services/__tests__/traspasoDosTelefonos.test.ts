@@ -3,8 +3,6 @@
  * recibe) contra un buzón en memoria: publica y drena el código real, y A sólo
  * publica lo que de verdad programó publicar.
  */
-import { renderHook } from '@testing-library/react-native';
-
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
 jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
   const buzones = new Map<string, { seq: number; payload: string; sender: string; ckey?: string }[]>();
@@ -44,11 +42,7 @@ import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
-import { useUserStore } from '@/src/store/userStore';
-import { useRecurringStore } from '@/src/store/recurringStore';
-import { useCommentStore } from '@/src/store/commentStore';
-import { usePersonalStore, toMonthKey } from '@/src/store/personalStore';
-import { useGroupsTotalBalance } from '@/src/store/selectoresDeDeuda';
+import { toMonthKey } from '@/src/store/personalStore';
 import { rehydrateForActiveUser } from '@/src/store/session';
 import { flushScopedWrites } from '@/src/store/userScope';
 import { createSecureStorage } from '@/src/utils/secureStorage';
@@ -60,70 +54,25 @@ import { applyBackup, buildBackup } from '@/src/services/backup';
 import { publishToGroup, drainGroup } from '@/src/sync/motor/relaySync';
 import { applyDelta } from '@/src/sync/adaptadores/hushsplit/applyDelta';
 import { armarComoDelta } from '@/src/test-utils/armarComoDelta';
-import type { Expense, Group, User } from '@/src/types/models';
+import {
+  MES_VIEJO, grupo, gasto, foto, usar, telefono, casilleros, type Telefono,
+} from '@/src/test-utils/dosTelefonos';
+import type { Group, User } from '@/src/types/models';
 
 const relay = jest.requireMock('@/src/sync/adaptadores/supabase/relay') as { __reset: () => void };
-const engine = jest.requireMock('@/src/sync/motor/relayEngine') as { schedulePublish: jest.Mock };
+const engine = jest.requireMock('@/src/sync/motor/relayEngine') as {
+  schedulePublish: jest.Mock; announceGroupToContacts: jest.Mock;
+};
+const announce = engine.announceGroupToContacts;
 
 const HOY = Date.now();
-const MES_VIEJO = new Date(2026, 4, 10).getTime();
 const mesViejo = toMonthKey(MES_VIEJO);
 const mesActual = toMonthKey(HOY);
 
-const grupo = (over: Partial<Group> = {}): Group => ({
-  id: 'g-viejo', name: 'Viaje', memberIds: ['a', 'b'], currency: 'ARS',
-  miembros: { a: { estado: 'in', at: 1 }, b: { estado: 'in', at: 1 } },
-  createdAt: 1, createdById: 'a', updatedAt: 1, isDeleted: false, ...over,
-});
-
-const gasto = (over: Partial<Expense> = {}): Expense => ({
-  id: 'e1', groupId: 'g-viejo', description: 'Cena', amount: 100000, currency: 'ARS', paidById: 'a',
-  splits: [{ userId: 'a', amount: 50000, isPaid: true }, { userId: 'b', amount: 50000, isPaid: false }],
-  splitMode: 'equal', category: 'food', date: MES_VIEJO, createdAt: MES_VIEJO, createdById: 'a',
-  updatedAt: MES_VIEJO, isDeleted: false, ...over,
-});
-
-// ── Dos teléfonos en un proceso ─────────────────────────────────────────────
-
-type Telefono = ReturnType<typeof foto>;
-
-function foto() {
-  return {
-    user: useAuthStore.getState().currentUser,
-    groups: useGroupStore.getState().groups,
-    expenses: useExpenseStore.getState().expenses,
-    payments: usePaymentStore.getState().payments,
-    users: useUserStore.getState().users,
-    recurring: useRecurringStore.getState().recurring,
-    comments: useCommentStore.getState().comments,
-    archivedIds: useArchiveStore.getState().archivedIds,
-    reasons: useArchiveStore.getState().reasons,
-    personal: usePersonalStore.getState().entries,
-  };
-}
-
-function usar(t: Telefono) {
-  useAuthStore.setState({ currentUser: t.user });
-  useGroupStore.setState({ groups: t.groups });
-  useExpenseStore.setState({ expenses: t.expenses });
-  usePaymentStore.setState({ payments: t.payments });
-  useUserStore.setState({ users: t.users });
-  useRecurringStore.setState({ recurring: t.recurring });
-  useCommentStore.setState({ comments: t.comments });
-  useArchiveStore.setState({ archivedIds: t.archivedIds, reasons: t.reasons });
-  usePersonalStore.setState({ entries: t.personal });
-}
-
-const telefono = (id: string): Telefono => ({
-  user: { id } as User, groups: [grupo()], expenses: [gasto()], payments: [], users: [],
-  recurring: [], comments: [], archivedIds: [], reasons: {}, personal: [],
-});
-
 // ── Lo que se ve en pantalla ───────────────────────────────────────────────
 
-const deuda = (me: string) => renderHook(() => useGroupsTotalBalance(me)).result.current;
-const debe = (me: string) => deuda(me).reduce((t, d) => t + d.youOwe, 0);
-const leDeben = (me: string) => deuda(me).reduce((t, d) => t + d.owedToYou, 0);
+const debe = () => casilleros(foto()).debe;
+const leDeben = () => casilleros(foto()).leDeben;
 const personal = (me: string) => movimientosDerivados({
   expenses: useExpenseStore.getState().expenses, payments: usePaymentStore.getState().payments,
   groups: useGroupStore.getState().groups, me,
@@ -166,12 +115,12 @@ describe.each([
   it('B sigue debiendo 500, no 1.000', async () => {
     const { nuevo } = await traspasarEnA(telefono('a'));
     usar(telefono('b'));
-    expect(debe('b')).toBe(50000);
+    expect(debe()).toBe(50000);
 
     for (const cual of orden) await bajar(cual === 'viejo' ? 'g-viejo' : nuevo.id);
 
     expect(archivado('g-viejo')).toBe('limit');
-    expect(debe('b')).toBe(50000);
+    expect(debe()).toBe(50000);
   });
 });
 
@@ -180,7 +129,7 @@ it('Personal de A: 1.000 antes y después del traspaso', async () => {
   expect(personal('a')).toBe(100000);
   await traspasarEnA(telefono('a'));
   expect(personal('a')).toBe(100000);
-  expect(leDeben('a')).toBe(50000);
+  expect(leDeben()).toBe(50000);
 });
 
 it('Métricas de A y B: iguales antes y después, cada consumo en su mes', async () => {
@@ -206,7 +155,7 @@ it('sin el grupo sucesor en el teléfono no archiva: la deuda no desaparece', as
   await bajar('g-viejo');
   expect(useGroupStore.getState().getById('g-viejo')?.supersededByGroupId).toBeDefined();
   expect(archivado('g-viejo')).toBeNull();
-  expect(debe('b')).toBe(50000);
+  expect(debe()).toBe(50000);
 });
 
 it('con el sucesor borrado, o sin ser yo miembro, no archiva', async () => {
@@ -221,10 +170,10 @@ it('con el sucesor borrado, o sin ser yo miembro, no archiva', async () => {
 });
 
 /**
- * La ventana: el sucesor llega por un cubo y su gasto de traspaso por otro. Con
- * el viejo todavía con saldo, archivarlo ahí dejaría la deuda en cero.
+ * La ventana: el sucesor llega por un cubo y su gasto de traspaso por otro. Se
+ * archiva igual, y la deuda la sostiene el saldo pendiente.
  */
-it('llegó el grupo sucesor pero todavía no su gasto de traspaso: el viejo sigue contando', async () => {
+it('llegó el grupo sucesor pero todavía no su gasto de traspaso: la deuda sigue en 500', async () => {
   const { a, nuevo } = await traspasarEnA(telefono('a'));
   usar(a);
   const delNuevo = armarComoDelta(nuevo.id, 'a');
@@ -233,12 +182,11 @@ it('llegó el grupo sucesor pero todavía no su gasto de traspaso: el viejo sigu
   usar(telefono('b'));
   applyDelta(delViejo, 'b');
   applyDelta({ ...delNuevo, expenses: [] }, 'b');
-  expect(archivado('g-viejo')).toBeNull();
-  expect(debe('b')).toBe(50000);
+  expect(archivado('g-viejo')).toBe('limit');
+  expect(debe()).toBe(50000);
 
   applyDelta(delNuevo, 'b');
-  expect(archivado('g-viejo')).toBe('limit');
-  expect(debe('b')).toBe(50000);
+  expect(debe()).toBe(50000);
 });
 
 it('un grupo saldado no genera gasto de traspaso y se archiva igual', async () => {
@@ -272,7 +220,7 @@ it('traspasos encadenados: sin doble cuenta en ningún nivel', async () => {
   const primero = await traspasarEnA(telefono('a'));
   const segundo = await traspasarEnA(primero.a, primero.nuevo.id);
   expect(personal('a')).toBe(100000);
-  expect(leDeben('a')).toBe(50000);
+  expect(leDeben()).toBe(50000);
 
   usar(telefono('b'));
   await bajar('g-viejo');
@@ -282,7 +230,7 @@ it('traspasos encadenados: sin doble cuenta en ningún nivel', async () => {
   expect(archivado('g-viejo')).toBe('limit');
   expect(archivado(primero.nuevo.id)).toBe('limit');
   expect(archivado(segundo.nuevo.id)).toBeNull();
-  expect(debe('b')).toBe(50000);
+  expect(debe()).toBe(50000);
   expect(metrica('b', mesViejo)).toBe(50000);
   expect(metrica('b', mesActual)).toBe(0);
 });
@@ -316,23 +264,39 @@ function sembrarTraspaso109(me: string) {
   useGroupKeyStore.getState().ensureKey('g-nuevo');
   flushScopedWrites();
   useArchiveStore.getState().restore([], {});
+  // La hidratación en vacío gastó la republicación única: se devuelve.
+  const disco = createSecureStorage('groups');
+  disco.getAllKeys().filter(k => k.includes('traspasos_republicados')).forEach(k => disco.delete(k));
 }
 
-it('al hidratar repara un traspaso viejo (id UUID) y vuelve a publicar la marca una sola vez', () => {
+it('al hidratar, el que traspasó en la 1.0.9 vuelve a publicar la marca una sola vez y sin timbre', () => {
   sembrarTraspaso109('a');
+  useArchiveStore.getState().setArchived('g-viejo', true, 'limit');
+  flushScopedWrites();
   engine.schedulePublish.mockClear();
   rehydrateForActiveUser();
 
   expect(archivado('g-viejo')).toBe('limit');
-  expect(leDeben('a')).toBe(50000);
+  expect(leDeben()).toBe(50000);
   expect(personal('a')).toBe(100000);
   expect(metrica('a', mesViejo)).toBe(50000);
   expect(metrica('a', toMonthKey(CREADO))).toBe(0);
-  const delViejo = () => engine.schedulePublish.mock.calls.filter(c => c[0] === 'g-viejo').length;
-  expect(delViejo()).toBe(1);
+  const delViejo = () => engine.schedulePublish.mock.calls.filter(c => c[0] === 'g-viejo');
+  expect(delViejo()).toEqual([['g-viejo', undefined, { silenciosa: true }]]);
 
   rehydrateForActiveUser();
-  expect(delViejo()).toBe(1);
+  expect(delViejo()).toHaveLength(1);
+});
+
+it('el que recibió un traspaso viejo archiva y no republica nada', () => {
+  sembrarTraspaso109('b');
+  engine.schedulePublish.mockClear();
+  rehydrateForActiveUser();
+  rehydrateForActiveUser();
+
+  expect(archivado('g-viejo')).toBe('limit');
+  expect(debe()).toBe(50000);
+  expect(engine.schedulePublish.mock.calls.filter(c => c[0] === 'g-viejo')).toEqual([]);
 });
 
 it('salir del sucesor no congela el traspaso como gasto', () => {
@@ -348,8 +312,9 @@ it('después de restaurar un respaldo anterior al arreglo, el viejo queda archiv
   const respaldo = buildBackup();
   applyBackup({ ...respaldo, archived: { ids: [], reasons: {} } });
   expect(archivado('g-viejo')).toBe('limit');
-  expect(debe('b')).toBe(50000);
-  expect(leDeben('a')).toBe(50000);
+  expect(casilleros({ ...foto(), user: { id: 'b' } as User }).debe).toBe(50000);
+  usar({ ...foto(), user: { id: 'a' } as User });
+  expect(leDeben()).toBe(50000);
 });
 
 it('el gasto de traspaso nuevo tiene id determinista y el mismo reparto que antes', async () => {
@@ -357,4 +322,16 @@ it('el gasto de traspaso nuevo tiene id determinista y el mismo reparto que ante
   const carry = a.expenses.find(e => e.groupId === nuevo.id)!;
   expect(carry.id).toBe(`tra_${nuevo.id}_ARS`);
   expect(carry.splitMode).toBe('custom');
+});
+
+it('un traspaso toca timbre una sola vez: en el grupo viejo', async () => {
+  usar(telefono('a'));
+  engine.schedulePublish.mockClear();
+  const nuevo = traspasarGrupo(useGroupStore.getState().getById('g-viejo')!, 'Saldo anterior', 'a');
+
+  const llamadas = engine.schedulePublish.mock.calls;
+  const conTimbre = llamadas.filter(c => !c[2]?.silenciosa).map(c => c[0]);
+  expect(conTimbre.filter(id => id === 'g-viejo')).toHaveLength(1);
+  expect(llamadas.some(c => c[0] === nuevo.id && c[2]?.silenciosa)).toBe(true);
+  expect(announce).toHaveBeenCalledWith(nuevo.id, { notificar: false });
 });

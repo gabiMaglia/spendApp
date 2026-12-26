@@ -31,6 +31,7 @@ import { MiembrosDeGrupo } from '@/src/screens/groupDetail/components/MiembrosDe
 import { TimelineDeGrupo } from '@/src/screens/groupDetail/components/TimelineDeGrupo';
 import { TraspasoManual } from '@/src/screens/groupDetail/components/TraspasoManual';
 import { BotonesDeGrupo } from '@/src/screens/groupDetail/components/BotonesDeGrupo';
+import { SaldoPendienteDeGrupo } from '@/src/screens/groupDetail/components/SaldoPendienteDeGrupo';
 import { MenuDeGrupo } from '@/src/screens/groupDetail/components/MenuDeGrupo';
 import { HojaDeTraspaso } from '@/src/screens/groupDetail/components/HojaDeTraspaso';
 
@@ -53,6 +54,7 @@ export default function GroupDetailScreen() {
   // acá dentro: no se puede cargar ni un gasto más (guard de `expense/new.tsx`).
   const grupoArchivado = group ? isArchivedFn(group.id) : false;
   const allExpenses  = useExpenseStore(s => s.expenses);
+  const allGroups    = useGroupStore(s => s.groups);
 
   const allPayments = usePaymentStore(s => s.payments);
   const getUserName = useUserStore(s => s.getUserName);
@@ -110,7 +112,7 @@ export default function GroupDetailScreen() {
   const contraparte = soyMiembro && otros.length === 1 ? getUserName(otros[0]).split(' ')[0] : undefined;
   // T-228: borrar el grupo avisa quién le debe a quién.
   const avisoDeDeudas = lineasDeDeudas(
-    deudasDeGrupo(allExpenses, allPayments, group), getUserName,
+    deudasDeGrupo(allExpenses, allPayments, group, allGroups), getUserName,
     t as unknown as (k: string, o: Record<string, string>) => string,
   );
 
@@ -143,6 +145,10 @@ export default function GroupDetailScreen() {
 
         <TotalesDeGrupo
           groupId={group.id} currency={group.currency} owedToYou={owedToYou} youOwe={youOwe} contraparte={contraparte}
+        />
+
+        <SaldoPendienteDeGrupo
+          group={group} groups={allGroups} expenses={allExpenses} payments={allPayments} getUserName={getUserName}
         />
 
         <MiembrosDeGrupo uids={group.memberIds} getUserName={getUserName} onPressMember={handleExpel} />

@@ -23,9 +23,12 @@ describe('esGastoDeTraspaso', () => {
     expect(esGastoDeTraspaso(gasto({ createdAt: CREADO + 5 }), groups)).toBe(true);
   });
 
+  it('editarle el reparto no lo convierte en un gasto común', () => {
+    expect(esGastoDeTraspaso(gasto({ splitMode: 'equal', updatedAt: CREADO + 60_000 }), groups)).toBe(true);
+  });
+
   it.each([
     ['cargado después, también a medida', { createdAt: CREADO + 60_000 }],
-    ['en partes iguales', { splitMode: 'equal' as const }],
     ['una cuota recurrente', { id: `rec_p_${CREADO}` }],
     ['en un grupo que no es sucesor', { groupId: 'g1' }],
   ])('no confunde un gasto común: %s', (_n, over) => {

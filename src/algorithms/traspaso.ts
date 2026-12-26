@@ -29,11 +29,13 @@ export function nacioConElGrupo(e: Expense, sucesor: Group): boolean {
 
 /**
  * Traslada deuda, no es consumo: Personal y Métricas lo ignoran. La segunda
- * forma reconoce los hechos hasta la 1.0.9, que tienen id UUID.
+ * forma reconoce los hechos hasta la 1.0.9, que tienen id UUID, por haber
+ * nacido con el grupo: la fecha de alta sobrevive a una edición, el modo de
+ * reparto no.
  */
 export function esGastoDeTraspaso(e: Expense, groups: readonly Group[]): boolean {
   if (e.id.startsWith(PREFIJO)) return true;
-  if (e.splitMode !== 'custom' || !groups.some(g => g.supersededByGroupId === e.groupId)) return false;
+  if (!groups.some(g => g.supersededByGroupId === e.groupId)) return false;
   const sucesor = groups.find(g => g.id === e.groupId);
   return !!sucesor && nacioConElGrupo(e, sucesor);
 }

@@ -4,7 +4,7 @@ import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { deudasDelGrupo } from '@/src/algorithms/deudasDelGrupo';
 import { tieneDeudaViva } from '@/src/algorithms/deudaViva';
-import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
+import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { conBaja } from '@/src/algorithms/roster';
 import { syncedNow } from '@/src/utils/syncedClock';
 
@@ -26,11 +26,12 @@ export function expulsar(
   if (!esYo(group.createdById)) return 'no_creador';
   if (!group.memberIds.includes(userId)) return 'no_miembro';
 
-  const deudas = deudasDelGrupo(
-    useExpenseStore.getState().expenses.filter(e => e.groupId === groupId),
-    pagosQueCuentan(usePaymentStore.getState().payments, group),
-    group.memberIds,
-  );
+  const libro = libroDeDeudas(group, {
+    groups: groupStore.groups,
+    expenses: useExpenseStore.getState().expenses,
+    payments: usePaymentStore.getState().payments,
+  });
+  const deudas = deudasDelGrupo(libro.expenses, libro.payments, group.memberIds);
   if (tieneDeudaViva(deudas, userId)) return 'con_deuda';
 
   groupStore.updateGroup(groupId, { miembros: conBaja(group, userId, now).miembros });

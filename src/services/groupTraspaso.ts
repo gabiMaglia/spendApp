@@ -10,7 +10,7 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { announceGroupToContacts } from '@/src/sync/motor/relayEngine';
 import { syncedNow } from '@/src/utils/syncedClock';
-import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
+import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { truncar, MAX_TEXTO_CORTO } from '@/src/sync/nucleo/topes';
 import { announceRecurringTraspasoBlocked } from './notifications';
 import { schedulePublish } from '@/src/store/publicarGrupo';
@@ -77,10 +77,9 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   const descripcionAcotada = truncar(description, MAX_TEXTO_CORTO);
   const { expenses } = useExpenseStore.getState();
   const { payments } = usePaymentStore.getState();
-  const gastosDelGrupo = expenses.filter(e => e.groupId === grupoViejo.id);
-  const pagosDelGrupo = pagosQueCuentan(payments, grupoViejo);
-
-  const balances = calculateBalancesByCurrency(gastosDelGrupo, pagosDelGrupo, grupoViejo.memberIds);
+  // Con el saldo pendiente de un traspaso anterior, si lo hubiera.
+  const libro = libroDeDeudas(grupoViejo, { groups: useGroupStore.getState().groups, expenses, payments });
+  const balances = calculateBalancesByCurrency(libro.expenses, libro.payments, grupoViejo.memberIds);
 
   const ahora = syncedNow();
   const nombresExistentes = useGroupStore.getState().groups
@@ -113,7 +112,9 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
 
   const carryOvers = buildCarryOverExpenses(balances, grupoNuevo.id, descripcionAcotada, createdById);
 
-  useGroupStore.getState().addGroup(grupoNuevo);
+  // Sin timbre: al grupo nuevo todavía no está suscripto nadie más. Suena una
+  // sola vez, con la publicación del viejo.
+  useGroupStore.getState().addGroup(grupoNuevo, { silenciosa: true });
   for (const gasto of carryOvers) {
     useExpenseStore.getState().addExpense(gasto);
   }
@@ -122,7 +123,7 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   // clave no entra en `syncableGroupIds()` (no sincroniza) y sin anuncio nadie
   // más recibe esa clave ni se entera de que el grupo existe.
   useGroupKeyStore.getState().ensureKey(grupoNuevo.id);
-  void announceGroupToContacts(grupoNuevo.id);
+  void announceGroupToContacts(grupoNuevo.id, { notificar: false });
 
   useGroupStore.getState().updateGroup(grupoViejo.id, { supersededByGroupId: grupoNuevo.id });
   useArchiveStore.getState().setArchived(grupoViejo.id, true, 'limit');

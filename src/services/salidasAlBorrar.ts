@@ -2,7 +2,7 @@ import type { Group, Expense, Payment } from '@/src/types/models';
 import { rosterDe } from '@/src/algorithms/roster';
 import { deudasDelGrupo } from '@/src/algorithms/deudasDelGrupo';
 import { tieneDeudaViva } from '@/src/algorithms/deudaViva';
-import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
+import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 
 /**
  * T-187 + T-228: al borrar la cuenta, de qué grupos sale sola — sólo de los
@@ -19,11 +19,8 @@ export function gruposParaSalir(
   return groups
     .filter(g => !g.isDeleted && rosterDe(g.miembros).includes(accountId))
     .filter(g => {
-      const deudas = deudasDelGrupo(
-        expenses.filter(e => e.groupId === g.id),
-        pagosQueCuentan(payments, g),
-        rosterDe(g.miembros),
-      );
+      const libro = libroDeDeudas(g, { groups, expenses, payments });
+      const deudas = deudasDelGrupo(libro.expenses, libro.payments, rosterDe(g.miembros));
       return !tieneDeudaViva(deudas, accountId);
     })
     .map(g => g.id);

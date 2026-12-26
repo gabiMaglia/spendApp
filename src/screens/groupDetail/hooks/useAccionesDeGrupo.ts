@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { hapticConfirmar, hapticExito } from '@/src/utils/haptics';
 import { formatMoney } from '@/src/constants/currencies';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
+import { useGroupStore } from '@/src/store/groupStore';
+import { estaTraspasado } from '@/src/algorithms/libroDeDeudas';
 import { createInvite, inviteToLink } from '@/src/sync/invitaciones/groupInvite';
 import { ensureIdentity, saveInvite } from '@/src/store/identityStore';
 import { startRelay } from '@/src/sync/motor/relayEngine';
@@ -69,8 +71,21 @@ export function useAccionesDeGrupo({
   function handleLeave() {
     if (!group || !currentUser) return;
 
+    // T-311: su copia de este grupo es la que explica el saldo pendiente del
+    // nuevo; salir la borraría. Se sale desde el grupo nuevo.
+    const { groups } = useGroupStore.getState();
+    if (estaTraspasado(group, groups)) {
+      const nuevo = groups.find(g => g.id === group.supersededByGroupId)!;
+      Alert.alert(
+        t('group_detail.leave_superseded_title'),
+        t('group_detail.leave_superseded_body', { group: nuevo.name }),
+        [{ text: t('common.cancel'), style: 'cancel' }],
+      );
+      return;
+    }
+
     // T-228 (PO 2026-09-29): nadie sale con deuda viva, en ninguna dirección.
-    const deudas = deudasDeGrupo(allExpenses, allPayments, group);
+    const deudas = deudasDeGrupo(allExpenses, allPayments, group, useGroupStore.getState().groups);
     if (tieneDeudaViva(deudas, currentUser.id)) {
       const yo = idCanonico(currentUser.id);
       const debo = deudasDe(deudas, currentUser.id).some(d => d.deudor === yo);
@@ -118,7 +133,7 @@ export function useAccionesDeGrupo({
     if (!group || !currentUser || !esYo(group.createdById) || uid === group.createdById) return;
 
     const nombre = getUserName(uid);
-    const deudas = deudasDeGrupo(allExpenses, allPayments, group);
+    const deudas = deudasDeGrupo(allExpenses, allPayments, group, useGroupStore.getState().groups);
     // T-228: con deuda viva no se expulsa; se muestra cuánto y con quién.
     if (tieneDeudaViva(deudas, uid)) {
       const conmigo = cuentasPorPersona(deudas, currentUser.id).filter(c => c.userId === idCanonico(uid));

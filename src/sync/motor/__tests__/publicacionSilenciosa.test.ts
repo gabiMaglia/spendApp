@@ -58,3 +58,20 @@ describe('publicación silenciosa', () => {
     expect(optsDeLaUltimaLlamada()).toEqual({ notificar: true });
   });
 });
+
+// T-311: la marca es persistente, no de la ventana de debounce.
+describe('una publicación silenciosa que falla', () => {
+  it('sigue silenciosa en el reintento', async () => {
+    mock.mockResolvedValueOnce({ ok: false, reason: 'network' });
+    schedulePublish('g-sil', 0, { silenciosa: true });
+    await jest.advanceTimersByTimeAsync(1);
+    await publishNow('g-sil');
+    expect(optsDeLaUltimaLlamada()).toEqual({ notificar: false });
+  });
+
+  it('publicada con éxito, la siguiente vuelve a avisar', async () => {
+    await publishNow('g-sil2', { notificar: false });
+    await publishNow('g-sil2');
+    expect(optsDeLaUltimaLlamada()).toEqual({ notificar: true });
+  });
+});

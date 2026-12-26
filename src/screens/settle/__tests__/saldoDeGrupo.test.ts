@@ -37,17 +37,17 @@ const saldo = (bs: { userId: string; amount: number }[], uid: string) =>
 
 describe('balancesEnMoneda', () => {
   it('sin grupo no hay balances', () => {
-    expect(balancesEnMoneda(undefined, [gasto(10_000, 'CLP')], [], 'CLP')).toEqual([]);
+    expect(balancesEnMoneda(undefined, [gasto(10_000, 'CLP')], [], 'CLP', [])).toEqual([]);
   });
 
   it('CLP (0 decimales): gastos menos lo ya pagado, en menor unidad', () => {
-    const bs = balancesEnMoneda(grupo(), [gasto(10_000, 'CLP')], [pago(2_000, 'CLP')], 'CLP');
+    const bs = balancesEnMoneda(grupo(), [gasto(10_000, 'CLP')], [pago(2_000, 'CLP')], 'CLP', []);
     expect(saldo(bs, 'ana')).toBe(-3_000);
     expect(saldo(bs, 'beto')).toBe(3_000);
   });
 
   it('PYG (0 decimales): montos grandes sin redondeos', () => {
-    const bs = balancesEnMoneda(grupo({ currency: 'PYG' }), [gasto(150_000, 'PYG')], [], 'PYG');
+    const bs = balancesEnMoneda(grupo({ currency: 'PYG' }), [gasto(150_000, 'PYG')], [], 'PYG', []);
     expect(saldo(bs, 'ana')).toBe(-75_000);
     expect(saldo(bs, 'beto')).toBe(75_000);
   });
@@ -58,13 +58,14 @@ describe('balancesEnMoneda', () => {
       [gasto(1_050, 'USD'), gasto(10_000, 'CLP')],
       [pago(25, 'USD')],
       'USD',
+      [],
     );
     expect(saldo(bs, 'ana')).toBe(-500);
     expect(saldo(bs, 'beto')).toBe(500);
   });
 
   it('un miembro sin movimientos en esa moneda queda en 0', () => {
-    const bs = balancesEnMoneda(grupo(), [gasto(10_000, 'CLP')], [], 'ARS');
+    const bs = balancesEnMoneda(grupo(), [gasto(10_000, 'CLP')], [], 'ARS', []);
     expect(bs.map(b => b.amount)).toEqual([0, 0]);
   });
 
@@ -74,6 +75,7 @@ describe('balancesEnMoneda', () => {
       [gasto(10_000, 'CLP'), gasto(4_000, 'CLP', { isDeleted: true }), gasto(8_000, 'CLP', { groupId: 'g2' })],
       [pago(1_000, 'CLP', { isDeleted: true }), pago(2_000, 'CLP', { groupId: 'g2' })],
       'CLP',
+      [],
     );
     expect(saldo(bs, 'ana')).toBe(-5_000);
   });

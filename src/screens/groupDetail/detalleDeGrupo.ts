@@ -1,4 +1,4 @@
-import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
+import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { deudasDelGrupo, type DeudaPar } from '@/src/algorithms/deudasDelGrupo';
 import { idCanonico } from '@/src/store/identityAlias';
 import { formatMoney, type CurrencyCode } from '@/src/constants/currencies';
@@ -26,11 +26,10 @@ export function armarTimeline(
 
 /** Deuda por par del grupo (T-225), con los mismos pagos que cuentan que el resto del detalle. */
 export function deudasDeGrupo(
-  expenses: readonly Expense[], payments: readonly Payment[], group: Group,
+  expenses: readonly Expense[], payments: readonly Payment[], group: Group, groups: readonly Group[],
 ): DeudaPar[] {
-  return deudasDelGrupo(
-    expenses.filter(e => e.groupId === group.id), pagosQueCuentan(payments, group), group.memberIds,
-  );
+  const libro = libroDeDeudas(group, { groups, expenses, payments });
+  return deudasDelGrupo(libro.expenses, libro.payments, group.memberIds);
 }
 
 type Monto = { currency: CurrencyCode; amount: number };

@@ -115,8 +115,8 @@ function hidratarDatosDeCuentaActiva(): void {
   const yo = useAuthStore.getState().currentUser?.id;
   if (yo) {
     try {
-      archivarTraspasados(yo);
       republicarMarcasDeTraspaso(yo);
+      archivarTraspasados(yo);
     } catch (e) {
       recordError({ message: `reparar traspasos: ${(e as Error)?.message ?? 'error'}`, stack: (e as Error)?.stack, fatal: false, screen: 'session' });
     }

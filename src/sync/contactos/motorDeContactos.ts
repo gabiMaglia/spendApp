@@ -176,7 +176,9 @@ export async function reenviarClavesDeGrupo(adoptados: string[] = []): Promise<v
  * `relayQueue` con prioridad `alta`; devuelve cuántos se ENCOLARON (el envío
  * es diferido).
  */
-export async function announceGroupToContacts(groupId: string): Promise<number> {
+export async function announceGroupToContacts(
+  groupId: string, opts: { notificar?: boolean } = {},
+): Promise<number> {
   const me = useAuthStore.getState().currentUser;
   const group = useGroupStore.getState().getById(groupId);
   if (!me || !group) return 0;
@@ -186,7 +188,7 @@ export async function announceGroupToContacts(groupId: string): Promise<number> 
   // bloquea, ni la publicación ni el reparto de claves salen.
   await drainNow(groupId);
   if (estaPendienteDeDrenaje(groupId)) return 0;
-  await publishNow(groupId);
+  await publishNow(groupId, opts);
 
   marcarAdopciones([groupId]); // conserva prioridad alta si esto se regenera en un próximo arranque
   const owner = me.id; // T-147 (punto 4): mismo criterio que `reenviarClavesDeGrupo`.

@@ -130,7 +130,7 @@ describe('traspasarGrupo', () => {
     const nuevo = traspasarGrupo(viejo, 'Saldo trasladado de Viaje', 'ana');
 
     expect(useGroupKeyStore.getState().getKey(nuevo.id)).toBeDefined();
-    expect(announceGroupToContacts).toHaveBeenCalledWith(nuevo.id);
+    expect(announceGroupToContacts).toHaveBeenCalledWith(nuevo.id, { notificar: false });
   });
 
   it('re-apunta los recurrentes del grupo viejo al grupo nuevo, para que sigan generando gastos ahí', () => {

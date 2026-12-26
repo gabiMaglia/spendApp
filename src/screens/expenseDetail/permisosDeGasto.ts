@@ -13,8 +13,10 @@ import type { ExpenseComment } from '@/src/types/models';
  * T-223: salió de `app/expense/[id].tsx`.
  */
 export function permisosDeGasto({
-  hayUsuario, isCreator, isDeleted, grupoResuelto, esMiembroDelGrupo,
+  hayUsuario, isCreator, isDeleted, grupoResuelto, esMiembroDelGrupo, esTraslado = false,
 }: {
+  /** El gasto de un traspaso no se edita (T-311). */
+  esTraslado?: boolean;
   hayUsuario: boolean;
   isCreator: boolean;
   isDeleted: boolean;
@@ -24,7 +26,7 @@ export function permisosDeGasto({
   const borradoDirecto = !hayUsuario ? false
     : grupoResuelto ? esMiembroDelGrupo
     : isCreator;
-  const puedeEditar = !isDeleted && (isCreator || (grupoResuelto && esMiembroDelGrupo));
+  const puedeEditar = !isDeleted && !esTraslado && (isCreator || (grupoResuelto && esMiembroDelGrupo));
   return { borradoDirecto, puedeEditar };
 }
 

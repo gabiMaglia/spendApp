@@ -20,6 +20,7 @@ import { useColors } from '@/src/skins/useSkin';
 import { enDisputa, autoresVerificados } from '@/src/sync/confianza/autoriaTrust';
 import { InlineWarningBanner } from '@/src/components/InlineWarningBanner';
 import { useContadorDeRenders } from '@/src/hooks/useContadorDeRenders';
+import { esGastoDeTraspaso } from '@/src/algorithms/traspaso';
 import { netoParaMi, permisosDeGasto } from '@/src/screens/expenseDetail/permisosDeGasto';
 import { useComentariosDelGasto } from '@/src/screens/expenseDetail/hooks/useComentariosDelGasto';
 import { useAccionesDeGasto } from '@/src/screens/expenseDetail/hooks/useAccionesDeGasto';
@@ -92,7 +93,11 @@ export default function ExpenseDetailScreen() {
 
   const esMiembroDelGrupo = grupoDelGasto !== undefined
     && grupoDelGasto.memberIds.some(m => mismaPersona(m, currentUser?.id ?? ''));
+  // T-311: lo trasladado se compara contra el grupo anterior; editarlo no
+  // cambiaría ninguna deuda.
+  const esTraslado = esGastoDeTraspaso(expense, groups);
   const { borradoDirecto, puedeEditar } = permisosDeGasto({
+    esTraslado,
     hayUsuario: !!currentUser,
     isCreator,
     isDeleted: !!expense.isDeleted,
@@ -145,6 +150,15 @@ export default function ExpenseDetailScreen() {
             netForMe={netForMe}
             currency={expense.currency}
           />
+
+          {esTraslado && (
+            <InlineWarningBanner
+              icon="swap-horizontal-outline"
+              tone="neutral"
+              title={t('expense.carry_over_title')}
+              body={t('expense.carry_over_body')}
+            />
+          )}
 
           <DetalleDelReparto expense={expense} splits={splits} getUserName={getUserName} />
 
