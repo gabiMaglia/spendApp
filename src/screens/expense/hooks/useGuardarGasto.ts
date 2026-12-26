@@ -16,6 +16,7 @@ import { motivoDeExceso } from '@/src/services/topeDeRegistro';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { esYo } from '@/src/store/identityAlias';
 import { porcentajesDelReparto } from '@/src/algorithms/recurringSplits';
+import { idDeGastoNuevo } from '@/src/algorithms/marcaDeReparto';
 import type {
   Expense, ExpenseCategory, Group, Payer, PersonalCategory, SplitMode, User,
 } from '@/src/types/models';
@@ -211,7 +212,8 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
 
   /** Devuelve false si no guardó (la pantalla queda abierta con el aviso). */
   function guardarAlta(splitPayload: Expense['splits']): boolean {
-    const newId = uuidv4();
+    // La marca fija la regla de deuda del gasto de por vida (T-322).
+    const newId = idDeGastoNuevo(uuidv4());
     const nuevo = {
       id:              newId,
       groupId:         f.groupId,

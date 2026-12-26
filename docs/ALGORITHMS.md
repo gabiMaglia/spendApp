@@ -51,12 +51,23 @@ deudasDelGrupo(expenses, payments, memberIds) → DeudaPar[]  // {deudor, acreed
 ```
 
 1. Por cada gasto vivo: cada participante del `split` le debe su parte a quien pagó. Con varios pagadores, la parte de cada participante se reparte entre los pagadores **en proporción a lo que puso cada uno**, en enteros y con los dos márgenes exactos (`repartirEntrePagadores`: filas = partes, columnas = lo pagado; primero el piso `floor(parte·pago/total)`, después los centavos sobrantes en orden de matriz). Un participante que también pagó no se debe a sí mismo.
+
+   **Neteo dentro del gasto (T-322, sólo gastos marcados).** Si el id lleva la marca, antes de repartir se calcula por persona `puso − parte`: sólo quien queda debiendo le debe a quien puso de más (100 pagados 50 y 50, a medias → nadie debe). Con un solo pagador da lo mismo. Si las partes no suman lo pagado, no se netea. Entre gastos distintos sigue sin compensarse.
+   - La marca (`marcaDeReparto.ts`) va en el id: `n1_<uuid>` en todo gasto cargado a mano; las cuotas la heredan (`rec_de_n1_<uuid>_<vencimiento>`). No es un campo nuevo porque rompería la firma en 1.0.7 y 1.0.9. El id no cambia al editar, restaurar ni traspasar, así que un gasto conserva su regla de por vida.
+   - Lo anterior a la marca se calcula como siempre: netearlo reabriría pares ya saldados.
+   - Se netea con los ids del registro y se canonicaliza después: los alias son de cada teléfono y no pueden cambiar los pares entre terceros.
+   - **1.0.7 / 1.0.9** (no conocen la marca) ven las deudas cruzadas del mismo gasto (A debe 25 a B y B debe 25 a A). Si el viejo paga sus 25, los dos ven «B debe 25 a A»; cuando B los devuelve, todo en cero.
+   - ⚠️ Mientras convivan versiones, **los pares pueden no coincidir entre teléfonos, aunque nadie salga del grupo**; el neto de cada persona coincide siempre. Ej.: 90 en tercios, A puso 60 y B 30. El nuevo muestra C→A 30; el viejo, A→B 10, B→A 20, C→A 20 y C→B 10.
+     - C salda desde el viejo (20 a A, 10 a B): el viejo lo da por saldado; el nuevo muestra C→A 10 y B→C 10, con C en neto 0. Desde un teléfono nuevo, C no puede salir sin dos pagos que se anulan.
+     - C salda desde el nuevo (30 a A): el viejo muestra A→C 10 y C→B 10.
+     - Si además alguien sale: quien en el nuevo no debe nada puede salir aunque el viejo lo muestre con deudas cruzadas, y el viejo deja de contarlas (punto 3). B sale: el nuevo muestra C→A 30, el viejo C→A 20 (el neto de C sigue en −30 en los dos: en el viejo, los pares dejan de sumarlo).
+   - Se resuelve actualizando todos los teléfonos: pasan a ver los mismos pares. Los que hayan quedado de pagos hechos entretanto se cierran con pagos.
 2. Por cada pago vivo A→B: **baja sólo lo que A le debe a B**. Si el pago excede esa deuda, el excedente queda como deuda de B con A (como en Splitwise: pagar de más invierte la deuda).
 3. Una deuda con alguien que **no está en el roster** no se cuenta. ⚠️ Es el hallazgo H-1 de la auditoría: si alguien saliera con deuda viva, las deudas que los demás tenían «a través» de esa persona desaparecerían del par mientras el neto (§4) las conserva. Por eso nadie sale con deuda viva (§7).
 
 Helpers: `deudaEntre(deudas, deudor, acreedor, currency)`, `totalesDeUsuario(deudas, userId)` → `[{currency, owedToYou, youOwe}]`.
 
-**Invariante con test de propiedad** (`deudasDelGrupo.property.test.ts`, 40 escenarios): para cada persona, `owedToYou − youOwe` = su neto de §4.
+**Invariante con test de propiedad** (`deudasDelGrupo.test.ts`, 40 escenarios; `repartoNeteado.test.ts`, 200 con gastos marcados y sin marcar): para cada persona, `owedToYou − youOwe` = su neto de §4.
 
 ## 4 · Neto por persona — `src/algorithms/calculateBalances.ts`
 

@@ -11,6 +11,7 @@ import { BandRow } from '@/src/components/Band';
 import { TrustMark } from '@/src/components/TrustMark';
 import { isMarked, type TrustState } from '@/src/algorithms/recordTrust';
 import { mismaPersona } from '@/src/store/identityAlias';
+import { puestoPor } from '@/src/algorithms/payers';
 import i18n from '@/src/i18n';
 import { useColors } from '@/src/skins/useSkin';
 import type { Expense, Payment } from '@/src/types/models';
@@ -30,10 +31,11 @@ export function ExpenseRow({
   const c = useColors();
 
   const myShare   = expense.splits.find(s => mismaPersona(s.userId, currentUserId));
-  const isPayer   = mismaPersona(expense.paidById, currentUserId);
+  // T-322: con varios pagadores, mi neto sale de lo que puse yo, no del total.
+  const puse      = puestoPor(expense, id => mismaPersona(id, currentUserId));
   const dateLabel = new Date(expense.date).toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' });
-  const netForMe  = isPayer
-    ? expense.amount - (myShare?.amount ?? 0)
+  const netForMe  = puse > 0
+    ? puse - (myShare?.amount ?? 0)
     : -(myShare?.amount ?? 0);
 
   return (

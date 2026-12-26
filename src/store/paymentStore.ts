@@ -1,3 +1,4 @@
+import { conIdsDelGrupo } from '@/src/store/idsDelGrupo';
 import { create } from 'zustand';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScopedLazy } from './userScope';
@@ -37,7 +38,7 @@ export const usePaymentStore = create<PaymentStoreState>((set, get) => ({
   // Saldar una deuda tiene que verse del otro lado igual que un gasto: si no,
   // el que pagó ve su saldo en cero y el otro le sigue reclamando.
   addPayment: (payment) => {
-    const nuevo = signOnCreate('payment', payment);
+    const nuevo = signOnCreate('payment', conIdsDelGrupo(payment, payment.groupId));
     const payments = [...get().payments, nuevo];
     persist(payments);
     set({ payments });

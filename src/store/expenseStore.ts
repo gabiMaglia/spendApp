@@ -1,3 +1,4 @@
+import { conIdsDelGrupo } from '@/src/store/idsDelGrupo';
 import { create } from 'zustand';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScopedLazy, activeUserId } from './userScope';
@@ -48,7 +49,7 @@ export const useExpenseStore = create<ExpenseStoreState>((set, get) => ({
   addExpense: (expense) => {
     // Se firma acá y no en la pantalla: un gasto entra por `new.tsx`, por el
     // escaneo de recibo y por las recurrentes, y los tres pasan por este punto.
-    const expenses = [...get().expenses, signOnCreate('expense', expense)];
+    const expenses = [...get().expenses, signOnCreate('expense', conIdsDelGrupo(expense, expense.groupId))];
     persist(expenses);
     set({ expenses });
     // Se avisa al motor de sync. Va con debounce: cargar un gasto dispara
@@ -61,7 +62,7 @@ export const useExpenseStore = create<ExpenseStoreState>((set, get) => ({
     if (!actual) return true;
 
     const ahora = syncedNow();
-    const conPatch = { ...actual, ...patch, updatedAt: siguienteUpdatedAt(actual.updatedAt, ahora) };
+    const conPatch = { ...actual, ...conIdsDelGrupo(patch, actual.groupId, { edicion: true }), updatedAt: siguienteUpdatedAt(actual.updatedAt, ahora) };
 
     const yo = activeUserId();
     const soyAutor = yo !== null && mismaPersona(actual.createdById, yo);
