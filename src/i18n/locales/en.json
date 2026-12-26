@@ -508,7 +508,7 @@
     "export_warning_confirm": "Export",
     "export_error": "Couldn’t export your data.",
     "import_confirm_title": "Import data",
-    "import_confirm_body": "This replaces your current data: personal data will be as in the file, and groups that aren’t in it will be removed. The ones that are will catch up with the latest synced changes. Continue?",
+    "import_confirm_body": "This replaces your current data: personal data will be as in the file, and groups that aren’t in it will be removed from this phone. The ones that are will catch up with the latest synced changes. Continue?",
     "import_success": "Data imported successfully.",
     "import_error_title": "Import failed",
     "error_invalid_json": "The file is not a valid backup.",
