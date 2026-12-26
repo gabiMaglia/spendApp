@@ -607,7 +607,8 @@
       "pending_title": "Seu pedido foi enviado",
       "pending_body": "Falta {{name}} abrir o app para confirmar. Quando isso acontecer, o contato vai aparecer sozinho.",
       "unsent_title": "Seu pedido ainda não foi enviado",
-      "unsent_body": "Ele será enviado quando você tiver conexão. Fica salvo mesmo que você feche o app e, se o link vencer antes (48 horas), avisamos você."
+      "unsent_body": "Ele será enviado quando você tiver conexão. Fica salvo mesmo que você feche o app e, se o link vencer antes (48 horas), avisamos você.",
+      "unsent_no_session_body": "Este celular ainda não pôde ser verificado, então não consegue enviar seu pedido. Confira sua conexão ou verifique-o nos ajustes da sua conta (a engrenagem), em «Este celular não conseguiu se conectar». Ele fica salvo e, se o link vencer antes (48 horas), avisamos você."
     }
   },
   "friends": {
@@ -683,6 +684,7 @@
     "pending_body": "Falta quem te convidou abrir o app para liberar seu acesso. Quando isso acontecer, o grupo aparece sozinho — você não precisa fazer mais nada.",
     "unsent_title": "Seu pedido ainda não foi enviado",
     "unsent_body": "Ele será enviado quando você tiver conexão. Fica salvo mesmo que você feche o app e, se o link vencer antes (48 horas), avisamos você.",
+    "unsent_no_session_body": "Este celular ainda não pôde ser verificado, então não consegue enviar seu pedido. Confira sua conexão ou verifique-o nos ajustes da sua conta (a engrenagem), em «Este celular não conseguiu se conectar». Ele fica salvo e, se o link vencer antes (48 horas), avisamos você.",
     "inviter_fingerprint": "Convite de alguém com impressão {{fingerprint}}"
   },
   "notifications": {

@@ -19,7 +19,7 @@ import {
 } from './groupKeyOffers';
 import { avisarConflictoDeClave } from './keyConflictNotice';
 import { admit } from './inviteAdmit';
-import { enviarUnaVez } from './enviarUnaVez';
+import { enviarUnaVez, anotarFrenoPorRitmo } from './enviarUnaVez';
 
 /** T-138-bis: ver `processAllInvites`. */
 const INVITE_TIMEOUT_MS = 8_000;
@@ -118,6 +118,7 @@ async function enviarReclamo(invite: GroupInvite, me: User, deviceId: string): P
     if (!sigoSiendoYo()) return r.ok;
     if (r.ok) marcarJoinEnviado(invite.token, me.id);
     else if (r.reason === 'too_large') removePendingJoin(invite.token);
+    else if (r.reason === 'rate_limited') anotarFrenoPorRitmo();
     return r.ok;
   } catch {
     return false;

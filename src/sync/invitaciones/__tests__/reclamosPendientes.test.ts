@@ -2,7 +2,11 @@ import { publishClaim } from '../inviteEngine';
 import { publishContactClaim } from '@/src/sync/contactos/contactInviteEngine';
 import { reintentarReclamos } from '../reclamosPendientes';
 import { createInvite, generateIdentity, generateWrapKeypair } from '../groupInvite';
+import * as grupoLink from '../groupInvite';
 import { createContactInvite } from '@/src/sync/contactos/contactInvite';
+import * as contactoLink from '@/src/sync/contactos/contactInvite';
+import { savePeer } from '@/src/sync/contactos/contactChannel';
+import { olvidarPausaPorRitmo } from '../enviarUnaVez';
 import {
   listPendingJoins, listPendingContactClaims, savePendingJoin,
 } from '@/src/store/identityStore';
@@ -23,8 +27,9 @@ jest.mock('expo-notifications', () => ({
 
 jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
   const estado = {
-    modo: 'ok' as 'ok' | 'network' | 'too_large',
+    modo: 'ok' as 'ok' | 'network' | 'too_large' | 'rate_limited' | 'colgado',
     enviados: [] as string[],
+    intentos: 0,
     antesDeResponder: null as null | (() => void),
   };
   return {
@@ -33,7 +38,9 @@ jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
     isRelayConfigured: () => true,
     subscribeTopic: () => () => {},
     sendEnvelope: async (topic: string) => {
+      estado.intentos++;
       estado.antesDeResponder?.();
+      if (estado.modo === 'colgado') return new Promise(() => {});
       if (estado.modo !== 'ok') return { ok: false, reason: estado.modo };
       estado.enviados.push(topic);
       return { ok: true, seq: estado.enviados.length };
@@ -43,7 +50,7 @@ jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
 });
 
 const relay = (jest.requireMock('@/src/sync/adaptadores/supabase/relay') as {
-  __estado: { modo: string; enviados: string[]; antesDeResponder: null | (() => void) };
+  __estado: { modo: string; enviados: string[]; intentos: number; antesDeResponder: null | (() => void) };
 }).__estado;
 
 const usuario = (id: string): User => ({
@@ -66,6 +73,10 @@ beforeEach(() => {
   useGroupKeyStore.setState({ keys: [] });
   relay.modo = 'ok';
   relay.enviados = [];
+  relay.intentos = 0;
+  olvidarPausaPorRitmo();
+  jest.restoreAllMocks();
+  jest.useRealTimers();
   relay.antesDeResponder = null;
   entrar(ANA);
 });
@@ -140,10 +151,83 @@ describe('pedido de ingreso sin red (T-316)', () => {
     expect(await reintentarReclamos('d1')).toBe(1);
   });
 
-  it('si la cuenta cambia con el envío en vuelo, no anota nada en la nueva', async () => {
+  it('si la cuenta cambia antes de mandar, no sale nada', async () => {
+    const original = grupoLink.deriveInviteTopic;
+    jest.spyOn(grupoLink, 'deriveInviteTopic').mockImplementation(t => { entrar(BETO); return original(t); });
+    expect(await publishClaim(invitacion(), 'd1')).toBe(false);
+    expect(relay.intentos).toBe(0);
+  });
+
+  it.each(['ok', 'too_large'])('si la cuenta cambia con el envío en vuelo (%s), no toca el pendiente de la otra', async modo => {
+    const inv = invitacion();
+    entrar(BETO);
+    relay.modo = 'network';
+    await publishClaim(inv, 'd1');
+    entrar(ANA);
+    relay.modo = modo;
     relay.antesDeResponder = () => entrar(BETO);
+    await publishClaim(inv, 'd1');
+    expect(listPendingJoins()).toEqual([expect.objectContaining({ token: inv.token, claimUnsent: true })]);
+    expect(listPendingJoins()[0]!.claimSentBy).toBeUndefined();
+  });
+
+  it('si la cuenta cambia en medio del reintento, no sigue con los pedidos de la anterior', async () => {
+    relay.modo = 'network';
     await publishClaim(invitacion(), 'd1');
-    expect(listPendingJoins()).toHaveLength(0);
+    await publishClaim({ ...invitacion(), groupId: 'g2' }, 'd1');
+    relay.modo = 'ok';
+    relay.antesDeResponder = () => entrar(BETO);
+    await reintentarReclamos('d1');
+    expect(relay.enviados).toHaveLength(1);
+  });
+
+  it('si ya tengo la clave del grupo no reintenta ni avisa', async () => {
+    relay.modo = 'network';
+    const inv = invitacion();
+    await publishClaim(inv, 'd1');
+    useGroupKeyStore.setState({ keys: [{ groupId: 'g1', key: 'ab'.repeat(32), epoch: 1 }] });
+    relay.modo = 'ok';
+    expect(await reintentarReclamos('d1')).toBe(0);
+    jest.spyOn(Date, 'now').mockReturnValue(inv.expiresAt + 1);
+    await reintentarReclamos('d1');
+    expect(avisos()).toEqual([]);
+  });
+
+  it('guardar de nuevo un pedido ya enviado no lo hace salir otra vez', async () => {
+    const inv = invitacion();
+    await publishClaim(inv, 'd1');
+    savePendingJoin(inv);
+    expect(await reintentarReclamos('d1')).toBe(0);
+    expect(relay.intentos).toBe(1);
+  });
+
+  it('un envío colgado se da por no salido a los 8 s', async () => {
+    jest.useFakeTimers();
+    relay.modo = 'colgado';
+    const p = publishClaim(invitacion(), 'd1');
+    await jest.advanceTimersByTimeAsync(8_000);
+    expect(await p).toBe(false);
+  });
+
+  it('un pendiente de una versión anterior que vuelve a fallar avisa al vencer', async () => {
+    const inv = invitacion();
+    createSecureStorage('groupkeys').set(`pending_joins_v1::u:${ANA.id}`, JSON.stringify([inv]));
+    relay.modo = 'network';
+    await reintentarReclamos('d1');
+    jest.spyOn(Date, 'now').mockReturnValue(inv.expiresAt + 1);
+    await reintentarReclamos('d1');
+    expect(avisos()).toEqual([expect.objectContaining({ sinEnviar: 'grupo' })]);
+  });
+
+  it('tras el freno por ritmo el reintento saltea vueltas, y vuelve después', async () => {
+    relay.modo = 'rate_limited';
+    await publishClaim(invitacion(), 'd1');
+    relay.modo = 'ok';
+    expect(await reintentarReclamos('d1')).toBe(0);
+    expect(relay.intentos).toBe(1);
+    const luego = Date.now() + 3 * 60_000;
+    jest.spyOn(Date, 'now').mockReturnValue(luego);
+    expect(await reintentarReclamos('d1')).toBe(1);
   });
 });
 
@@ -170,5 +254,26 @@ describe('reclamo de contacto sin red (T-316)', () => {
       body: i18n.t('notifications.claim_unsent_contact_body', { name: 'Caro' }),
     });
     expect(listPendingContactClaims()).toHaveLength(0);
+  });
+
+  it('si la cuenta cambia antes de mandar, no sale nada', async () => {
+    const original = contactoLink.deriveContactInviteTopic;
+    jest.spyOn(contactoLink, 'deriveContactInviteTopic').mockImplementation(t => { entrar(BETO); return original(t); });
+    expect(await publishContactClaim(contacto(), 'd1')).toBe(false);
+    expect(relay.intentos).toBe(0);
+  });
+
+  it.each(['wrapPublicKey', 'identityPublicKey'])('si ya es mi contacto (%s) no reintenta ni avisa', async campo => {
+    const identidad = generateIdentity().publicKey;
+    const wrap = generateWrapKeypair().publicKey;
+    const inv = createContactInvite('Caro', identidad, wrap);
+    relay.modo = 'network';
+    await publishContactClaim(inv, 'd1');
+    savePeer('u-caro', { secret: 'ab'.repeat(32), [campo]: campo === 'wrapPublicKey' ? wrap : identidad });
+    relay.modo = 'ok';
+    expect(await reintentarReclamos('d1')).toBe(0);
+    jest.spyOn(Date, 'now').mockReturnValue(inv.expiresAt + 1);
+    await reintentarReclamos('d1');
+    expect(avisos()).toEqual([]);
   });
 });

@@ -4,7 +4,7 @@ import {
   savePendingContactClaim, listContactInvites, listPendingContactClaims,
   removePendingContactClaim, marcarContactoEnviado,
 } from '@/src/store/identityStore';
-import { enviarUnaVez } from '@/src/sync/invitaciones/enviarUnaVez';
+import { enviarUnaVez, anotarFrenoPorRitmo } from '@/src/sync/invitaciones/enviarUnaVez';
 import type { User } from '@/src/types/models';
 import { sendEnvelope, fetchSince } from '@/src/sync/adaptadores/supabase/relay';
 import {
@@ -66,6 +66,7 @@ async function enviarReclamo(invite: ContactInvite, me: User, deviceId: string):
     if (!sigoSiendoYo()) return r.ok;
     if (r.ok) marcarContactoEnviado(invite.token, me.id);
     else if (r.reason === 'too_large') removePendingContactClaim(invite.token);
+    else if (r.reason === 'rate_limited') anotarFrenoPorRitmo();
     return r.ok;
   } catch {
     return false;

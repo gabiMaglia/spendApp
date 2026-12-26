@@ -84,6 +84,12 @@ describe('lectura sin red (SYN-6)', () => {
     expect(ultimaLectura()?.ok).toBe(true);
   });
 
+  it.each(['key_changed', 'no_key'])('%s no cuenta como lectura fallida', async reason => {
+    drain.mockResolvedValue({ ok: false, reason });
+    await startRelay();
+    expect(ultimaLectura()?.ok).toBe(true);
+  });
+
   it('sin grupos la lectura es buena', async () => {
     useGroupStore.setState({ groups: [] });
     await startRelay();
@@ -99,6 +105,13 @@ describe('reintento de pedidos pendientes (T-316)', () => {
     await new Promise(r => setTimeout(r, 0));
     expect(reintentar).toHaveBeenCalledTimes(2);
   });
+
+  it('un reintento colgado no retiene el arranque', async () => {
+    reintentar.mockReturnValueOnce(new Promise(() => {}));
+    await startRelay();
+    expect(drain).toHaveBeenCalled();
+    expect(ultimaLectura()?.ok).toBe(true);
+  }, 2_000);
 
   it('si en el poll salió un pedido, reinicia el motor para escuchar la respuesta', async () => {
     await startRelay();

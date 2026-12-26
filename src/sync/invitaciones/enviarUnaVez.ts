@@ -16,3 +16,20 @@ export function enviarUnaVez(clave: string, enviar: () => Promise<boolean>): Pro
   enVuelo.set(clave, promesa);
   return promesa;
 }
+
+/** Tras el freno de cuota, el reintento automático saltea vueltas (la cuota es por minuto). */
+const PAUSA_POR_RITMO_MS = 2 * 60_000;
+let pausadoHasta = 0;
+
+export function anotarFrenoPorRitmo(): void {
+  pausadoHasta = Date.now() + PAUSA_POR_RITMO_MS;
+}
+
+export function enPausaPorRitmo(): boolean {
+  return Date.now() < pausadoHasta;
+}
+
+/** Sólo tests. */
+export function olvidarPausaPorRitmo(): void {
+  pausadoHasta = 0;
+}

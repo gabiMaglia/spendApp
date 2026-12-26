@@ -96,8 +96,9 @@ async function arrancarCadenaDeSync(permitirCaptcha: boolean, aviso: { hecho: bo
     kindAlArrancar = 'none';
   }
 
-  // T-316: lo que quedó sin mandar sale antes de leer y suscribir.
-  await reintentarReclamos(deviceId()).catch(() => 0);
+  // T-316: lo que quedó sin mandar sale en paralelo, sin retener el arranque
+  // (el buzón de cada pendiente se suscribe igual, ya esté mandado o no).
+  void reintentarReclamos(deviceId()).catch(() => 0);
 
   // Invitaciones PRIMERO: una que se complete acá adopta la clave del grupo
   // y recién entonces entra en `syncableGroupIds`.

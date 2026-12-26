@@ -15,6 +15,8 @@ import { publishContactClaim, processContactInvite } from '@/src/sync/contactos/
 import { deviceId, startRelay } from '@/src/sync/motor/relayEngine';
 import { shortFingerprint } from '@/src/utils/keyFingerprint';
 import { useColors } from '@/src/skins/useSkin';
+import { useLiveValue } from '@/src/hooks/useLiveValue';
+import { sinSesionDeSync } from '@/src/sync/sesion/sessionStatus';
 
 /**
  * Pantalla que recibe el link de contacto por invitación (T-096 · ADR-015):
@@ -40,6 +42,10 @@ export default function ContactClaimScreen() {
   const vivo = useRef(true);
 
   useEffect(() => () => { vivo.current = false; }, []);
+
+  // T-316: si el motor lo manda con la pantalla abierta, pasa a «enviado».
+  const salioDespues = useLiveValue(() =>
+    listPendingContactClaims().some(i => i.token === invite?.token && Boolean(i.claimSentBy)));
 
   async function handleAdd() {
     if (!invite || estado !== 'listo') return;
@@ -93,12 +99,17 @@ export default function ContactClaimScreen() {
     }
 
     if (estado === 'esperando' || estado === 'sin_enviar') {
-      const [titulo, cuerpo] = estado === 'esperando'
+      const enviadoYa = estado === 'esperando' || salioDespues;
+      // Sin sesión del buzón la causa no es (sólo) la conexión.
+      const sinEnviarCuerpo = sinSesionDeSync()
+        ? 'contact.claim.unsent_no_session_body'
+        : 'contact.claim.unsent_body';
+      const [titulo, cuerpo] = enviadoYa
         ? ['contact.claim.pending_title', 'contact.claim.pending_body']
-        : ['contact.claim.unsent_title', 'contact.claim.unsent_body'];
+        : ['contact.claim.unsent_title', sinEnviarCuerpo];
       return (
         <>
-          {mensaje(estado === 'esperando' ? 'hourglass-outline' : 'cloud-offline-outline', c.textSecondary, t(titulo), t(cuerpo, { name: invite.fromName }))}
+          {mensaje(enviadoYa ? 'hourglass-outline' : 'cloud-offline-outline', c.textSecondary, t(titulo), t(cuerpo, { name: invite.fromName }))}
           <Pressable accessibilityRole="button" onPress={cerrar} style={[styles.cta, { backgroundColor: c.brand.primary }]}>
             <Text style={[Typography.bodyM, styles.ctaText]}>{t('common.close')}</Text>
           </Pressable>

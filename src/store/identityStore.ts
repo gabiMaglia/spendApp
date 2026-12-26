@@ -191,18 +191,16 @@ function escribirPendientes(key: string, all: Pendiente[]): void {
 }
 
 /**
- * T-316: una entrada nueva nace «sin enviar». Una previa conserva lo que ya
- * sabía (las de versiones anteriores no traen marca: no se sabe si salieron,
- * así que se reintentan pero no avisan al vencer). Las vencidas sin enviar se
- * conservan hasta que se avise (`sacarVencidosSinEnviar`).
+ * T-316: se guarda justo antes de mandar, así que queda «sin enviar» salvo que
+ * ya haya salido alguna vez (incluye las de versiones anteriores, sin marca, en
+ * cuanto se reintentan). Las vencidas sin enviar se conservan hasta que se
+ * avise (`sacarVencidosSinEnviar`).
  */
 function guardarPendiente<T extends Pendiente>(key: string, invite: T, extra?: (previa?: T) => Partial<T>): void {
   const all = readScopedJson<T[]>(key, []);
   const previa = all.find(i => i.token === invite.token);
   const vivas = all.filter(i => (i.expiresAt > Date.now() || i.claimUnsent) && i.token !== invite.token);
-  const marca = previa
-    ? { claimUnsent: previa.claimUnsent, claimSentBy: previa.claimSentBy }
-    : { claimUnsent: true };
+  const marca = { claimUnsent: !previa?.claimSentBy, claimSentBy: previa?.claimSentBy };
   escribirPendientes(key, [...vivas, { ...invite, ...marca, ...extra?.(previa) }]);
 }
 

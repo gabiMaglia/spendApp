@@ -17,6 +17,8 @@ import { listPendingJoins } from '@/src/store/identityStore';
 import { esYo } from '@/src/store/identityAlias';
 import { shortFingerprint } from '@/src/utils/keyFingerprint';
 import { useColors } from '@/src/skins/useSkin';
+import { useLiveValue } from '@/src/hooks/useLiveValue';
+import { sinSesionDeSync } from '@/src/sync/sesion/sessionStatus';
 
 /**
  * Pantalla que recibe el link de invitación (`hushsplit://groups/join?...`).
@@ -52,6 +54,10 @@ export default function JoinGroupScreen() {
   const vivo = useRef(true);
 
   useEffect(() => () => { vivo.current = false; }, []);
+
+  // T-316: si el motor lo manda con la pantalla abierta, pasa a «enviado».
+  const salioDespues = useLiveValue(() =>
+    listPendingJoins().some(i => i.token === invite?.token && Boolean(i.claimSentBy)));
 
   const yaSoyMiembro = Boolean(
     invite && currentUser &&
@@ -118,12 +124,17 @@ export default function JoinGroupScreen() {
     }
 
     if (estado === 'esperando' || estado === 'sin_enviar') {
-      const [titulo, cuerpo] = estado === 'esperando'
+      const enviadoYa = estado === 'esperando' || salioDespues;
+      // Sin sesión del buzón la causa no es (sólo) la conexión.
+      const sinEnviarCuerpo = sinSesionDeSync()
+        ? 'join.unsent_no_session_body'
+        : 'join.unsent_body';
+      const [titulo, cuerpo] = enviadoYa
         ? ['join.pending_title', 'join.pending_body']
-        : ['join.unsent_title', 'join.unsent_body'];
+        : ['join.unsent_title', sinEnviarCuerpo];
       return (
         <>
-          {mensaje(estado === 'esperando' ? 'hourglass-outline' : 'cloud-offline-outline', c.textSecondary, t(titulo), t(cuerpo))}
+          {mensaje(enviadoYa ? 'hourglass-outline' : 'cloud-offline-outline', c.textSecondary, t(titulo), t(cuerpo))}
           <Pressable
             accessibilityRole="button"
             onPress={cerrar}
