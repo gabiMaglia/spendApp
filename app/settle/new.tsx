@@ -154,10 +154,7 @@ function SaldarEnGrupo() {
     const g = groups.find(x => x.id === id);
     const mems = g?.memberIds ?? [];
     setGroupId(id);
-    // Mi id puede ser otro en el grupo nuevo, también con el par precargado.
-    if (isPrefilled) {
-      if (esYo(fromId) && mems.some(esYo)) setFromId(miIdEnElGrupo(mems));
-    } else {
+    if (!isPrefilled) {
       const newFrom = mems.some(esYo) ? miIdEnElGrupo(mems) : (mems[0] ?? '');
       const newTo   = mems.filter(uid => uid !== newFrom)[0] ?? '';
       setFromId(newFrom);

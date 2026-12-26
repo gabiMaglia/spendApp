@@ -25,6 +25,8 @@ import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { deudasDelGrupo } from '@/src/algorithms/deudasDelGrupo';
 import { expensePayers } from '@/src/algorithms/payers';
 import { armarComoDelta } from '@/src/test-utils/armarComoDelta';
+import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
+import { conAlta, conBaja } from '@/src/algorithms/roster';
 import { aMedias, foto, grupo, usar, type Telefono } from '@/src/test-utils/dosTelefonos';
 import type { Group, User } from '@/src/types/models';
 
@@ -144,6 +146,65 @@ describe('cargar un gasto', () => {
   });
 });
 
+describe('editar la plata', () => {
+  const neto = (id: string) => calculateBalancesByCurrency(
+    useExpenseStore.getState().expenses, usePaymentStore.getState().payments,
+    useGroupStore.getState().groups[0]!.memberIds,
+  ).find(u => u.userId === id)?.balances[0]?.amount ?? 0;
+
+  it('con un id propio que nunca figuró, se guarda con el del roster', () => {
+    telefonoA({ expenses: [aMedias('e9', 'g-viejo', 1000, 'b', { paidById: 'a2', createdById: 'a2' })] });
+    useExpenseStore.getState().updateExpense('e9', {
+      amount: 1200, paidById: 'a2', payers: undefined,
+      splits: [{ userId: 'a2', amount: 600, isPaid: true }, { userId: 'b', amount: 600, isPaid: false }],
+    });
+    expect(elGasto().paidById).toBe('a');
+    expect(elGasto().splits.map(x => x.userId)).toEqual(['a', 'b']);
+  });
+
+  it('salir, volver con la cuenta nueva y corregir el monto no mueve lo viejo', () => {
+    // 1000 pagados por `a` a medias, B ya le pagó los 500.
+    const gastos = [aMedias('e1', 'g-viejo', 100000, 'a')];
+    const pagos = [{
+      id: 'p1', groupId: 'g-viejo', fromUserId: 'b', toUserId: 'a', amount: 50000, currency: 'ARS' as const,
+      date: 1, createdAt: 1, createdById: 'b', updatedAt: 1, isDeleted: false,
+    }];
+    telefonoA({ expenses: gastos, payments: pagos });
+    const g = () => useGroupStore.getState().groups[0]!;
+    useGroupStore.getState().updateGroup('g-viejo', { miembros: conBaja(g(), 'a', 1000).miembros });
+    useGroupStore.getState().updateGroup('g-viejo', { miembros: conAlta(g(), 'a2', 2000).miembros });
+    expect([...g().memberIds].sort()).toEqual(['a2', 'b']);
+
+    mockParams = { expenseId: 'e1' };
+    const r = render(<NewExpenseScreen />);
+    fireEvent.changeText(r.getByDisplayValue(/1\.000/), '1200');
+    guardar(r);
+
+    expect(elGasto().amount).toBe(120000);
+    expect(elGasto().paidById).toBe('a');
+    expect(elGasto().splits.map(x => x.userId).sort()).toEqual(['a', 'b']);
+    expect(deudas()).toEqual([['b', 'a2', 10000]]);
+
+    aB({ ...B(), expenses: gastos, payments: pagos });
+    expect(elGasto().paidById).toBe('a');
+    // Sin alias, B no tiene contra quién mostrar la deuda (`a` ya no es miembro):
+    // ve su neto correcto, y nunca los 60000 que daba reasignar el gasto.
+    expect(neto('b')).toBe(-10000);
+    expect(deudas()).toEqual([]);
+  });
+
+  it('al CREAR, una identidad dada de baja igual se escribe con la del roster', () => {
+    telefonoA();
+    const g = useGroupStore.getState().groups[0]!;
+    useGroupStore.getState().updateGroup('g-viejo', { miembros: conBaja(g, 'a2', 5).miembros });
+    usePaymentStore.getState().addPayment({
+      id: 'p1', groupId: 'g-viejo', fromUserId: 'a2', toUserId: 'b', amount: 500, currency: 'ARS',
+      date: 1, createdAt: 1, createdById: 'a2', updatedAt: 1, isDeleted: false,
+    });
+    expect(usePaymentStore.getState().payments[0]!.fromUserId).toBe('a');
+  });
+});
+
 describe('lo que no se toca', () => {
   it('lo que llega por sync no se traduce', () => {
     telefonoA();
@@ -194,6 +255,20 @@ describe('saldar', () => {
     expect([elPago().fromUserId, elPago().toUserId]).toEqual(['a', 'b']);
     aB(B());
     expect(deudas()).toEqual([]);
+  });
+
+  it('con el par precargado, cambiar de grupo cambia mi id', () => {
+    mockParams = { groupId: 'g-viejo', toId: 'b' };
+    const casa = grupo({ id: 'g2', name: 'Casa', memberIds: ['a2', 'b'] });
+    telefonoA(
+      { expenses: [aMedias('e1', 'g-viejo', 1000, 'b'), aMedias('e2', 'g2', 600, 'b')] },
+      [grupo(), casa],
+    );
+    const r = render(<SettleNewScreen />);
+    act(() => { fireEvent.press(r.getByText('expense.group_label')); });
+    act(() => { fireEvent.press(r.getByText('Casa')); });
+    act(() => { fireEvent.press(r.getByTestId('settle-save')); });
+    expect(elPago()).toMatchObject({ groupId: 'g2', fromUserId: 'a2', toUserId: 'b' });
   });
 
   it('B salda con A: ya andaba', () => {

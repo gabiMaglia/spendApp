@@ -11,9 +11,9 @@ const RAIZ = resolve(__dirname, '..', '..', '..');
 const CARPETAS = ['app/expense', 'app/settle', 'src/screens/expense', 'src/screens/settle'];
 
 const A_MANO = [
-  /includes\(\s*currentUser\??\.id/,
-  /\?\s*currentUser\??\.id\b/,
-  /===\s*currentUser\??\.id\b/,
+  /includes\(\s*currentUser[?!]?\.id/,
+  /\?\s*currentUser[?!]?\.id\b/,
+  /===\s*currentUser[?!]?\.id\b/,
   /usePagadores\([^)]*currentUser/,
 ];
 
@@ -33,6 +33,7 @@ it('ninguna pantalla de plata elige mi id con currentUser.id', () => {
 
 it('el guard detecta las formas que tenía el bug', () => {
   expect(ofende('mems.includes(currentUser.id) ? x : y')).toBe(true);
+  expect(ofende('mems.includes(currentUser!.id)')).toBe(true);
   expect(ofende('usePagadores(original, currentUser?.id, members, amount)')).toBe(true);
 });
 

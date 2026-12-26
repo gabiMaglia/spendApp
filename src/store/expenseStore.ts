@@ -62,7 +62,7 @@ export const useExpenseStore = create<ExpenseStoreState>((set, get) => ({
     if (!actual) return true;
 
     const ahora = syncedNow();
-    const conPatch = { ...actual, ...conIdsDelGrupo(patch, actual.groupId), updatedAt: siguienteUpdatedAt(actual.updatedAt, ahora) };
+    const conPatch = { ...actual, ...conIdsDelGrupo(patch, actual.groupId, { edicion: true }), updatedAt: siguienteUpdatedAt(actual.updatedAt, ahora) };
 
     const yo = activeUserId();
     const soyAutor = yo !== null && mismaPersona(actual.createdById, yo);

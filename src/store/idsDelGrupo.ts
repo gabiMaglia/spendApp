@@ -21,10 +21,16 @@ type ConPlata = {
   toUserId?: string;
 };
 
-export function conIdsDelGrupo<T extends ConPlata>(registro: T, groupId: string): T {
-  const roster = useGroupStore.getState().groups.find(g => g.id === groupId)?.memberIds ?? [];
+export function conIdsDelGrupo<T extends ConPlata>(
+  registro: T, groupId: string, { edicion = false } = {},
+): T {
+  const grupo = useGroupStore.getState().groups.find(g => g.id === groupId);
+  const roster = grupo?.memberIds ?? [];
   const mio = miIdEnElGrupo(roster);
-  const ajeno = (id: string) => esYo(id) && !roster.includes(id);
+  // Al EDITAR, una identidad que fue miembro (aunque después haya salido) es la
+  // que el registro ya tenía: cambiarla movería la deuda sin que nadie lo pida.
+  // `miembros` conserva las bajas. Lo NUEVO se escribe siempre con la vigente.
+  const ajeno = (id: string) => esYo(id) && !roster.includes(id) && !(edicion && grupo?.miembros?.[id]);
   const usados = [
     registro.paidById, registro.fromUserId, registro.toUserId,
     ...(registro.payers ?? []).map(p => p.userId),
