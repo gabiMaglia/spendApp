@@ -4,6 +4,7 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { ensureIdentity, ensureWrapKeypair, findInviteToken, markInviteClaimed } from '@/src/store/identityStore';
 import { publishNow } from '@/src/sync/motor/agendaDePublicacion';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
+import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { getPeer } from '@/src/sync/contactos/contactChannel';
 import { sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
 import { sealGrant, wrapGroupKey, type GroupInvite, type InviteClaim } from './groupInvite';
@@ -13,23 +14,9 @@ import { announceInviteFull } from '@/src/services/notifications';
 import { admiteUnMiembroMas } from '@/src/sync/nucleo/topes';
 import { conAlta } from '@/src/algorithms/roster';
 
-/** Reclamos admitidos cuya clave quedó sin entregar (T-347). En memoria: el arranque reprocesa todo. */
+/** Reclamos cuya clave quedó sin entregar (T-347). En memoria: el arranque reprocesa todo. */
 const diferidas = new Map<string, GroupInvite>();
 export const entregasDiferidas = (): GroupInvite[] => [...diferidas.values()];
-
-/**
- * Publica el estado del grupo antes de dar la clave. Con la lectura del buzón
- * pendiente publicar pisaría lo que falta leer: se lee primero. `false` sólo si
- * sigue pendiente; otro fallo (red, cuota) lo reintenta la cola de publicación.
- */
-async function publicarAntesDeEntregar(groupId: string): Promise<boolean> {
-  let r = await publishNow(groupId);
-  if (!r.ok && r.reason === 'pending_drain') {
-    await drainNow(groupId);
-    r = await publishNow(groupId);
-  }
-  return r.ok || r.reason !== 'pending_drain';
-}
 
 /**
  * Lado del que invita: suma al que reclama y le entrega la clave (T-192:
@@ -59,8 +46,24 @@ export async function admit(
   // Solo quien EMITIÓ la invitación puede admitir reclamos. Quien solo reclama
   // (no tiene record de haber emitido) rechaza automáticamente. Esto previene
   // que un segundo device (claimant en un grupo, nunca inviter) admita claims.
+  if (!findInviteToken(invite.groupId, invite.token)) return false; // Este dispositivo no emitió esta invitación — no puede admitir (T-096)
+
+  // T-354: con el buzón sin leer, el grupo local puede ser uno viejo (respaldo
+  // restaurado). Escribirle el alta le ganaría por LWW a un renombrado o a un
+  // borrado posteriores: se lee ANTES de mirarlo, y si no se puede, no se toca
+  // nada y se reintenta.
+  if (useGroupKeyStore.getState().getKey(claim.groupId) && estaPendienteDeDrenaje(claim.groupId)) {
+    await drainNow(claim.groupId);
+    if (estaPendienteDeDrenaje(claim.groupId)) {
+      diferidas.set(invite.token, invite);
+      return false;
+    }
+  }
+  diferidas.delete(invite.token);
+
+  // Se relee DESPUÉS de esa espera: otro reclamo pudo consumirla.
   const actual = findInviteToken(invite.groupId, invite.token);
-  if (!actual) return false; // Este dispositivo no emitió esta invitación — no puede admitir (T-096)
+  if (!actual) return false;
   if (actual.claimedBy && actual.claimedBy !== claim.userId) {
     // D3 (T-151): rechazo por seguridad con rastro corto, sin claves completas.
     recordError({ message: 'admit_rechazado: ya_reclamado_por_otro_usuario', fatal: false, screen: 'sync.invite' });
@@ -165,11 +168,13 @@ export async function admit(
 
   // Primero el estado del grupo, después la llave para leerlo. Al revés, el
   // invitado abriría un buzón vacío y se quedaría sin grupo.
-  if (!await publicarAntesDeEntregar(group.id)) {
+  // Sólo `pending_drain` retiene la clave (un respaldo restaurado recién); otro
+  // fallo, de red o de cuota, lo reintenta la cola de publicación.
+  const publicado = await publishNow(group.id);
+  if (!publicado.ok && publicado.reason === 'pending_drain') {
     diferidas.set(invite.token, invite);
     return false;
   }
-  diferidas.delete(invite.token);
 
   const wrap = ensureWrapKeypair();
   const identity = ensureIdentity();
