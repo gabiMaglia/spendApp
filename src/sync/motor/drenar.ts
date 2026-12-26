@@ -11,6 +11,7 @@ import { cederHilo } from '@/src/sync/nucleo/cederHilo';
 import * as adaptador from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
 import * as appliedSlices from '@/src/sync/nucleo/appliedSlices';
 import { aplicarDeltaAcotado } from '@/src/sync/adaptadores/hushsplit/aplicarAcotado';
+import { crearPreparador } from '@/src/sync/adaptadores/hushsplit/prepararAplicacion';
 import { DRAIN_FETCH_LIMIT, DRAIN_MAX_PAGES } from './relectura';
 import { sigueSiendoLaClave } from './claveVigente';
 import { abrirSobre } from '@/src/sync/nucleo/abrirSobre';
@@ -61,6 +62,13 @@ export async function drainGroup(
 
   const record = useGroupKeyStore.getState().getKey(groupId)!;
   const topic = await deriveTopic(key, record.epoch);
+
+  // SYN-5: cuenta Y clave tienen que seguir siendo las del arranque antes de
+  // cada aplicación; con otra cuenta activa, los stores ya son los suyos.
+  const vigente = () => (useAuthStore.getState().currentUser?.id ?? null) === sesionAlArrancar
+    && sigueSiendoLaClave(groupId, record);
+  const cambio = { ok: false, reason: 'key_changed' } as const;
+  const preparar = crearPreparador(vigente);
 
   let cursor = sinceSeq;
   let applied = 0;
@@ -151,6 +159,11 @@ export async function drainGroup(
           skipped++;
           continue;
         }
+
+        // T-320: cede el hilo mientras verifica; por eso la vigencia se vuelve
+        // a preguntar justo antes de aplicar.
+        await preparar(adaptador.acotar(delta, groupId).delta);
+        if (!vigente()) return cambio;
 
         // S3-A1: firma y cifrado sólo prueban quién mandó y que tiene la
         // clave del TOPIC — nunca acotan qué viene adentro.

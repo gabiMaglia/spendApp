@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { esYo } from '@/src/store/identityAlias';
 import { useColors } from '@/src/skins/useSkin';
 import { useContadorDeRenders } from '@/src/hooks/useContadorDeRenders';
+import { useVentanaPorScroll } from '@/src/hooks/useVentanaPorScroll';
 import { armarTimeline, deudasDeGrupo, lineasDeDeudas } from '@/src/screens/groupDetail/detalleDeGrupo';
 import { useAltaDeMiembro } from '@/src/screens/groupDetail/hooks/useAltaDeMiembro';
 import { useAccionesDeGrupo } from '@/src/screens/groupDetail/hooks/useAccionesDeGrupo';
@@ -64,8 +65,11 @@ export default function GroupDetailScreen() {
 
   const timeline = useMemo(() => armarTimeline(allExpenses, allPayments, id), [allExpenses, allPayments, id]);
 
-  const gastosDelTimeline = timeline.flatMap(i => (i.type === 'expense' ? [i.data] : []));
-  const pagosDelTimeline  = timeline.flatMap(i => (i.type === 'payment' ? [i.data] : []));
+  // T-320: se montan y verifican sólo las filas de la ventana. Totales y deudas
+  // salen de los stores, nunca de acá.
+  const { visibles, onScroll } = useVentanaPorScroll(timeline, id ?? '');
+  const gastosDelTimeline = visibles.flatMap(i => (i.type === 'expense' ? [i.data] : []));
+  const pagosDelTimeline  = visibles.flatMap(i => (i.type === 'payment' ? [i.data] : []));
   const marcaDeGasto = useRecordTrust('expense', gastosDelTimeline);
   const marcaDePago  = useRecordTrust('payment', pagosDelTimeline);
 
@@ -94,6 +98,13 @@ export default function GroupDetailScreen() {
     group, currentUser, allExpenses, allPayments, getUserName,
   });
 
+  // T-320: la deuda por par recorre todo el historial y cada veredicto
+  // re-renderiza; se recalcula sólo cuando cambian los datos.
+  const deudas = useMemo(
+    () => (group ? deudasDeGrupo(allExpenses, allPayments, group, allGroups) : []),
+    [group, allExpenses, allPayments, allGroups],
+  );
+
   if (!group) {
     return (
       <SafeAreaView edges={['bottom']} style={[styles.safe, { backgroundColor: c.bg }]}>
@@ -112,8 +123,7 @@ export default function GroupDetailScreen() {
   const contraparte = soyMiembro && otros.length === 1 ? getUserName(otros[0]).split(' ')[0] : undefined;
   // T-228: borrar el grupo avisa quién le debe a quién.
   const avisoDeDeudas = lineasDeDeudas(
-    deudasDeGrupo(allExpenses, allPayments, group, allGroups), getUserName,
-    t as unknown as (k: string, o: Record<string, string>) => string,
+    deudas, getUserName, t as unknown as (k: string, o: Record<string, string>) => string,
   );
 
   return (
@@ -134,7 +144,7 @@ export default function GroupDetailScreen() {
         }
       />
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: relleno, paddingBottom: 150 }}>
+      <ScrollView onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: relleno, paddingBottom: 150 }}>
         <AvisosDeGrupo
           falloDeSync={falloDeSync}
           manifiestoIncompleto={manifiestoIncompleto}
@@ -154,7 +164,8 @@ export default function GroupDetailScreen() {
         <MiembrosDeGrupo uids={group.memberIds} getUserName={getUserName} onPressMember={handleExpel} />
 
         <TimelineDeGrupo
-          timeline={timeline}
+          timeline={visibles}
+          total={timeline.length}
           currentUserId={currentUser?.id ?? ''}
           getUserName={getUserName}
           marcaDeGasto={marcaDeGasto}
