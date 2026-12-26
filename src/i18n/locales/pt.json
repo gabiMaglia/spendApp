@@ -236,6 +236,8 @@
     "split_mode_percentage": "Porcentagem",
     "split_mode_custom": "Valores",
     "split_mode_shares": "Cotas",
+    "split_add_member": "Incluir {{name}} na despesa",
+    "split_remove_member": "Remover {{name}}",
     "percent_same": "Todos iguais",
     "percent_custom": "Por pessoa",
     "percent_same_hint": "para você e cada pessoa · o último da lista recebe o resto",

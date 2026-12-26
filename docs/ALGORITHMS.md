@@ -32,7 +32,7 @@ Lo que el usuario no tocó, no cambia. Participan los del `split` guardado, no l
 |---|---|
 | Nada de monto ni reparto | `splits`, `splitMode`, `paidById` y `payers` tal cual, en los cuatro modos |
 | El monto | `equal`: partes iguales entre los mismos · `percentage`: sus mismos % (dos decimales, el último guardado recibe el resto) · `custom` / `shares`: proporcional a las partes guardadas (`buildSplits` con `shares`), suma exacta, mismo modo |
-| El reparto | `equal`: entre los participantes · `percentage`: participantes y, en 0 %, los miembros nuevos (quien queda en 0 no se guarda) |
+| El reparto | `equal`: entre los participantes, más los miembros nuevos que se sumen con su botón (T-328; sacarlos a todos recupera lo guardado) · `percentage`: participantes y, en 0 %, los miembros nuevos (quien queda en 0 no se guarda) |
 
 `custom` y `shares` no se tipean en la pantalla: se muestran con su nombre y volver a elegirlos recupera lo guardado. No se puede cambiar de grupo al editar.
 

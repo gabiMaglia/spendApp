@@ -117,6 +117,7 @@ export function HojasSplitwise({
           percentError={reparto.percentError}
           currency={currency}
           modoGuardado={reparto.modoGuardado}
+          nuevos={reparto.nuevos}
           onSplitModeChange={reparto.cambiarModo}
           onPercentSubChange={reparto.cambiarSubModo}
           onSamePercentChange={reparto.setSamePercent}

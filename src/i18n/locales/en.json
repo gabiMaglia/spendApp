@@ -236,6 +236,8 @@
     "split_mode_percentage": "Percentage",
     "split_mode_custom": "Amounts",
     "split_mode_shares": "Shares",
+    "split_add_member": "Add {{name}} to this expense",
+    "split_remove_member": "Remove {{name}}",
     "percent_same": "All equal",
     "percent_custom": "Per person",
     "percent_same_hint": "for you and each person · the last one on the list gets the remainder",
