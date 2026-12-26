@@ -333,7 +333,7 @@ export function DetailHeader({
       >
         <Ionicons name={icon} size={22} color={c.text} />
       </Pressable>
-      <Text numberOfLines={1} style={[detail.title, { color: c.text }]}>{title}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[detail.title, { color: c.text }]}>{title}</Text>
       <View style={detail.accion}>{right}</View>
     </View>
   );

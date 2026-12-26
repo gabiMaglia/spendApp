@@ -82,8 +82,9 @@ export const EntryRow = React.memo(function EntryRow({
           : (
             <Pressable
               onPress={() => onRemove(entry)}
-              // Ícono de 14: 44 de alto y ancho.
-              hitSlop={{ top: 17, bottom: 13, left: 24, right: 6 }}
+              // Ícono de 14: 44 de alto y ancho. Hacia abajo de más, para no
+              // tapar el monto, que abre la edición.
+              hitSlop={{ top: 12, bottom: 18, left: 24, right: 6 }}
               accessibilityRole="button"
               accessibilityLabel={t('personal.remove_a11y', { name: entry.description })}
             >

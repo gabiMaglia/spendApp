@@ -49,6 +49,8 @@ export function AccionesDelHeader({ expenseId, puedeEditar, puedeBorrar, onBorra
 }
 
 const styles = StyleSheet.create({
-  headerRight:{ flexDirection: 'row', alignItems: 'center' },
+  // El margen negativo se come el aire de 12 que cada botón de 44 deja a los
+  // lados del ícono de 20: alinea el tacho al borde y le devuelve ancho al título.
+  headerRight:{ flexDirection: 'row', alignItems: 'center', marginRight: -12 },
   iconBtn:    { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });
