@@ -13,7 +13,9 @@ import { useUserStore } from '@/src/store/userStore';
 import { useCommentStore } from '@/src/store/commentStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
-import { flushScopedWrites, discardScopedWrites } from '@/src/store/userScope';
+import { flushScopedWrites, discardScopedWrites, writeScoped } from '@/src/store/userScope';
+import { recargarAlias } from '@/src/store/identityAlias';
+import { ALIAS_BASE } from '@/src/store/accountLink';
 import { saveContactInvite, savePendingContactClaim, savePendingJoin, removePendingJoin, ensureWrapKeypair, ensureIdentity } from '@/src/store/identityStore';
 import { readJournal, writeJournal, clearJournal } from '@/src/store/deleteJournal';
 import { drainNow, cancelPendingPublishes, cancelPendingDrains } from '@/src/sync/motor/relayEngine';
@@ -104,7 +106,8 @@ const t0 = Date.now() - 100_000;
 const user = (id: string, extra: any = {}) => ({ id, name: id, email: '', authProvider: 'guest', createdAt: t0, updatedAt: t0, isDeleted: false, ...extra }) as any;
 const yoAna = user(A, { name: 'Ana Secreta', email: 'ana.secreta@x.com', avatar: FOTO });
 const perfilDe = (uid: string) => (uid === A ? yoAna : user(uid));
-const group = () => ({ id: G, name: 'g', currency: 'USD', memberIds: [A, B], miembros: { [A]: { at: t0, estado: 'in' }, [B]: { at: t0, estado: 'in' } }, createdById: A, createdAt: t0, updatedAt: t0, isDeleted: false }) as any;
+let miembros = [A, B];
+const group = () => ({ id: G, name: 'g', currency: 'USD', memberIds: [...miembros], miembros: Object.fromEntries(miembros.map(m => [m, { at: t0, estado: 'in' }])), createdById: A, createdAt: t0, updatedAt: t0, isDeleted: false }) as any;
 const gasto = (id: string, conDeuda: boolean) => ({ id, groupId: G, description: id.slice(0, 4), amount: 100, currency: 'USD', paidById: A, splitMode: 'equal', splits: conDeuda ? [{ userId: A, amount: 50 }, { userId: B, amount: 50 }] : [{ userId: A, amount: 100 }], category: 'other', date: t0, createdAt: t0, createdById: A, updatedAt: t0, isDeleted: false }) as any;
 
 // ── Dos teléfonos sobre un proceso: cambian device_id, prenda, firma y cursores ──
@@ -186,6 +189,7 @@ async function betoAbreLaApp() {
 beforeEach(() => {
   mockBuzon = []; mockSeq = 0; mockRed = () => null; mockLatencia = 0; mockOrden.length = 0;
   aparatos = {}; telActual = '';
+  miembros = [A, B];
   mockSesion = null; mockSesionError = null; mockCuentasBorradas.length = 0;
   for (const b of ['groups', 'expenses', 'payments', 'users', 'comments', 'recurring', 'groupkeys', 'auth', 'personal', 'notices', 'sbauth']) createSecureStorage(b as any).clearAll();
   createStorage('sync-relay-core').clearAll();
@@ -451,4 +455,29 @@ it('si entra alguien mientras la purga sigue de fondo, se corta antes del topic 
   await espera(1500);
   expect(mockOrden).not.toContain(`purga:${await topicDelGrupo()}`);
   expect(readJournal()?.pendientes).toContain(await topicDelGrupo());
+});
+
+it('con cuentas enlazadas, el nombre de la identidad vieja tampoco queda', async () => {
+  const VIEJA = 'ana-invitada';
+  miembros = [VIEJA, B];
+  const viejo = user(VIEJA, { name: 'Ana Invitada', email: 'vieja@x.com', avatar: FOTO });
+  alta('dB'); useUserStore.getState().mergeUsers([viejo]); flushScopedWrites();
+  alta('dA'); useUserStore.getState().mergeUsers([viejo]);
+  writeScoped(createSecureStorage('auth'), ALIAS_BASE, JSON.stringify([VIEJA]));
+  recargarAlias();
+  useExpenseStore.getState().mergeExpenses([{ ...gasto(E1, true), paidById: VIEJA, createdById: VIEJA, splits: [{ userId: VIEJA, amount: 50 }, { userId: B, amount: 50 }] }]);
+  await publicar();
+  telefono('dB'); await drainNow(G); flushScopedWrites();
+  expect(useUserStore.getState().users.find(u => u.id === VIEJA)?.name).toBe('Ana Invitada');
+
+  telefono('dA'); recargarAlias();
+  await borrar();
+  await betoAbreLaApp();
+
+  const visto = useUserStore.getState().users.find(u => u.id === VIEJA) as any;
+  expect(visto).toMatchObject({ name: 'Cuenta borrada', avatar: null, email: '' });
+  expect(visto.deletedAt).toBeTruthy();
+  for (const plano of await planos(await topicDelGrupo())) {
+    for (const dato of ['Ana Invitada', 'vieja@x.com', 'data:image']) expect(plano).not.toContain(dato);
+  }
 });

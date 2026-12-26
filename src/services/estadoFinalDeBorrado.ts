@@ -1,4 +1,4 @@
-import type { User } from '@/src/types/models';
+import type { Group, User } from '@/src/types/models';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupKeyStore, groupKeyBytes } from '@/src/store/groupKeyStore';
 import { ensureIdentity } from '@/src/store/identityStore';
@@ -7,14 +7,16 @@ import { signEnvelope } from '@/src/sync/nucleo/envelopeSign';
 import { excesoDe } from '@/src/sync/nucleo/topes';
 import * as adaptador from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
 import { syncedNow } from '@/src/utils/syncedClock';
+import { misIdentidades } from '@/src/store/identityAlias';
+import { useUserStore } from '@/src/store/userStore';
 
 /**
  * El último sobre de cada grupo (T-314): todo lo que este teléfono tiene del
- * grupo más MI perfil ya anonimizado, sellado y listo para publicar después de
+ * grupo más MIS perfiles ya anonimizados, sellado y listo para publicar después de
  * la purga. Vence solo con el TTL de 30 días.
  *
  * Es el mismo `SyncDelta` de siempre, así que 1.0.7 y 1.0.9 lo entienden.
- * Perfiles va uno solo, el mío: los de los demás los publican ellos, y el
+ * De perfiles van sólo los míos: los de los demás los publican ellos, y el
  * buzón no tiene por qué guardar sus nombres 30 días. Va también en los grupos
  * de los que acabo de salir — `armar` sólo manda perfiles de miembros.
  */
@@ -31,7 +33,11 @@ export async function estadosFinales(accountId: string, nombre: string): Promise
 
       const doc = adaptador.armar(groupId, accountId);
       if ((doc.groups ?? []).length === 0) continue;   // grupo del que no tengo copia
-      doc.users = [perfilAnonimo(accountId, nombre)];
+      // También mis ids viejos que figuren en el grupo: los demás guardan un
+      // perfil con nombre por cada uno.
+      const enElGrupo = (doc.groups![0] as Group).miembros ?? {};
+      doc.users = [accountId, ...misIdentidades().filter(id => id !== accountId && id in enElGrupo)]
+        .map(id => perfilAnonimo(id, nombre));
 
       const { privateKey } = ensureIdentity();
       finales[await deriveTopic(key, epoch)] = enPedazos(doc, accountId)
@@ -41,12 +47,12 @@ export async function estadosFinales(accountId: string, nombre: string): Promise
   return finales;
 }
 
-function perfilAnonimo(accountId: string, nombre: string): User {
-  const yo = useAuthStore.getState().currentUser!;
+function perfilAnonimo(id: string, nombre: string): User {
+  const guardado = useUserStore.getState().getUserById(id) ?? useAuthStore.getState().currentUser!;
   const ahora = syncedNow();
   return {
-    id: accountId, name: nombre, email: '', avatar: null,
-    authProvider: yo.authProvider, createdAt: yo.createdAt,
+    id, name: nombre, email: '', avatar: null,
+    authProvider: guardado.authProvider, createdAt: guardado.createdAt,
     deletedAt: ahora, updatedAt: ahora, isDeleted: false,
   };
 }

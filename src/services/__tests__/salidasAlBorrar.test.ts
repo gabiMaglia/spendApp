@@ -1,5 +1,10 @@
 import { gruposParaSalir } from '../salidasAlBorrar';
 import type { Group, Expense, Payment } from '@/src/types/models';
+import { useAuthStore } from '@/src/store/authStore';
+import { writeScoped } from '@/src/store/userScope';
+import { recargarAlias } from '@/src/store/identityAlias';
+import { ALIAS_BASE } from '@/src/store/accountLink';
+import { createSecureStorage } from '@/src/utils/secureStorage';
 
 /**
  * T-187 · Qué grupos abandona quien borra la cuenta: sólo aquellos donde no
@@ -95,5 +100,32 @@ describe('gruposParaSalir', () => {
     const groups = [group('g1')];
     const expenses = [expense('e1', 'g1', { paidById: 'u2' })];
     expect(gruposParaSalir('u1', groups, expenses, [])).toEqual([]);
+  });
+});
+
+describe('gruposParaSalir con cuentas enlazadas (T-314)', () => {
+  const conVieja = () => group('g1', { memberIds: ['vieja', 'u2'], miembros: miembros('vieja', 'u2') });
+  const gastoViejo = () => expense('e1', 'g1', {
+    paidById: 'vieja', createdById: 'vieja',
+    splits: [{ userId: 'vieja', amount: 500, isPaid: false }, { userId: 'u2', amount: 500, isPaid: false }],
+  });
+
+  beforeEach(() => {
+    useAuthStore.setState({ currentUser: { id: 'u1' } as any });
+    writeScoped(createSecureStorage('auth'), ALIAS_BASE, JSON.stringify(['vieja']));
+    recargarAlias();
+  });
+  afterEach(() => {
+    createSecureStorage('auth').clearAll();
+    useAuthStore.setState({ currentUser: null });
+    recargarAlias();
+  });
+
+  it('sale de un grupo saldado donde figura con su id viejo', () => {
+    expect(gruposParaSalir('u1', [conVieja()], [], [])).toEqual(['g1']);
+  });
+
+  it('no sale si la deuda está a nombre del id viejo', () => {
+    expect(gruposParaSalir('u1', [conVieja()], [gastoViejo()], [])).toEqual([]);
   });
 });

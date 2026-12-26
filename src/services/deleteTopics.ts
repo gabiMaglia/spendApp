@@ -8,7 +8,7 @@ import { digestOfJson } from '@/src/sync/nucleo/manifest';
 import { avatarValido } from '@/src/services/avatarSize';
 import { topicsPublicadosPor } from '@/src/sync/adaptadores/supabase/topicsPublicados';
 import { tokensDeInvitacionGuardados, tokensDeContactoGuardados } from '@/src/store/identityStore';
-import { esYo } from '@/src/store/identityAlias';
+import { esYo, misIdentidades } from '@/src/store/identityAlias';
 import { useAuthStore } from '@/src/store/authStore';
 import { useUserStore } from '@/src/store/userStore';
 
@@ -38,13 +38,18 @@ export async function topicsDeLaCuenta(): Promise<string[]> {
   };
   const yo = useAuthStore.getState().currentUser;
 
+  // Una foto por identidad: la activa y las viejas que se enlazaron (T-048).
   // El `avatarDigest` propio normalmente NO se guarda (sólo viaja en el sobre
   // armado): se calcula de la foto, igual que al publicarla.
-  const propio = yo ? useUserStore.getState().getUserById(yo.id) : undefined;
-  const digests = new Set<string>(propio?.avatarDigest ? [propio.avatarDigest] : []);
-  for (const foto of [yo?.avatar, propio?.avatar]) {
-    if (!avatarValido(foto)) continue;
-    try { digests.add(await digestOfJson(foto)); } catch { /* idem */ }
+  const fotos: { id: string; digest: string }[] = [];
+  for (const id of yo ? new Set([yo.id, ...misIdentidades()]) : []) {
+    const guardado = useUserStore.getState().getUserById(id);
+    const digests = new Set<string>(guardado?.avatarDigest ? [guardado.avatarDigest] : []);
+    for (const foto of [id === yo!.id ? yo!.avatar : undefined, guardado?.avatar]) {
+      if (!avatarValido(foto)) continue;
+      try { digests.add(await digestOfJson(foto)); } catch { /* idem */ }
+    }
+    for (const digest of digests) fotos.push({ id, digest });
   }
 
   for (const record of useGroupKeyStore.getState().keys) {
@@ -54,7 +59,7 @@ export async function topicsDeLaCuenta(): Promise<string[]> {
     // a partir de nada, al que nadie publicó nunca.
     if (!key || key.length === 0) continue;
     await agregar(() => deriveTopic(key, record.epoch));
-    for (const digest of digests) await agregar(() => deriveAvatarTopic(key, yo!.id, digest));
+    for (const { id, digest } of fotos) await agregar(() => deriveAvatarTopic(key, id, digest));
   }
 
   for (const peer of Object.values(listPeers())) {
