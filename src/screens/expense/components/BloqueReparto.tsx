@@ -12,6 +12,7 @@ import { useColors, useSkinTokens } from '@/src/skins/useSkin';
 import type { PercentSub, SplitCalculado } from '@/src/screens/expense/repartoDeGasto';
 import type { SplitMode } from '@/src/types/models';
 import { FilasDeReparto } from '@/src/screens/expense/components/FilasDeReparto';
+import { SumarMiembros, type NuevosDelReparto } from '@/src/screens/expense/components/SumarMiembros';
 
 /**
  * «Cómo se divide» — SOLO con grupo (F-G). Aero: selectores de borde a borde
@@ -20,7 +21,7 @@ import { FilasDeReparto } from '@/src/screens/expense/components/FilasDeReparto'
  * lo pone la tarjeta). T-223: salió de `app/expense/new.tsx`.
  */
 export function BloqueReparto({
-  splitMode, percentSub, samePercent, customPercents, splits, lastPercent, percentError, currency, modoGuardado,
+  splitMode, percentSub, samePercent, customPercents, splits, lastPercent, percentError, currency, modoGuardado, nuevos,
   onSplitModeChange, onPercentSubChange, onSamePercentChange, onCustomPercentsChange, sinEtiqueta,
 }: {
   splitMode: SplitMode;
@@ -33,6 +34,8 @@ export function BloqueReparto({
   currency: CurrencyCode;
   /** Al editar: un gasto por montos o por partes suma su opción (T-310). */
   modoGuardado?: SplitMode;
+  /** Al editar en partes iguales: miembros que se pueden sumar (T-328). */
+  nuevos?: NuevosDelReparto;
   onSplitModeChange: (m: SplitMode) => void;
   onPercentSubChange: (s: PercentSub) => void;
   onSamePercentChange: (v: string) => void;
@@ -55,7 +58,7 @@ export function BloqueReparto({
     { key: 'custom', label: t('expense.percent_custom') },
   ];
 
-  const filas = (
+  const filas = (<>
     <FilasDeReparto
       splits={splits}
       splitMode={splitMode}
@@ -67,7 +70,8 @@ export function BloqueReparto({
       percentError={percentError}
       currency={currency}
     />
-  );
+    {nuevos && <SumarMiembros {...nuevos} />}
+  </>);
 
   // T-127 (PO): en «mismo %» el campo del porcentaje va DEBAJO de los nombres.
   const samePercentInput = splitMode === 'percentage' && percentSub === 'same' && (

@@ -181,6 +181,41 @@ describe.each(['aero', 'default'] as const)('editar un gasto (skin %s)', skin =>
       expect(montos(s)).toEqual({ ua: 50000, ub: 50000 });
     });
 
+    it('en partes iguales, un botón suma al miembro nuevo y otro lo saca (T-328)', () => {
+      const e = gasto({ amount: 100001, splits: partes(['ua', 50000], ['ub', 50001]) });
+      const p = abrir(e, ['ua', 'ub', 'uc'], skin);
+      p.abrirReparto();
+      fireEvent.press(p.r.getByTestId('sumar-uc'));
+      fireEvent.press(p.r.getByTestId('quitar-uc'));
+      fireEvent.press(p.r.getByTestId('sumar-uc'));
+      const s = p.guardar();
+      expect(s.splitMode).toBe('equal');
+      expect(s.splits.map(x => x.userId).sort()).toEqual(['ua', 'ub', 'uc']);
+      expect(s.splits.reduce((a, x) => a + x.amount, 0)).toBe(100001);
+      expect(Math.max(...s.splits.map(x => x.amount)) - Math.min(...s.splits.map(x => x.amount))).toBeLessThanOrEqual(1);
+    });
+
+    it('sumarlo y sacarlo deja el gasto idéntico', () => {
+      const e = gasto({ amount: 100001, splits: partes(['ua', 50000], ['ub', 50001]) });
+      const p = abrir(e, ['ua', 'ub', 'uc'], skin);
+      p.abrirReparto();
+      fireEvent.press(p.r.getByTestId('sumar-uc'));
+      fireEvent.press(p.r.getByTestId('quitar-uc'));
+      expect(nucleo(p.guardar())).toStrictEqual(nucleo(e));
+    });
+
+    it('sin miembros nuevos, o en porcentaje, no hay botón', () => {
+      const p = abrir(gasto(), ['ua', 'ub'], skin);
+      p.abrirReparto();
+      expect(p.r.queryByTestId(/^sumar-/)).toBeNull();
+      p.r.unmount();
+      const q = abrir(gasto(), ['ua', 'ub', 'uc'], skin);
+      q.abrirReparto();
+      expect(q.r.getByTestId('sumar-uc')).toBeTruthy();
+      fireEvent.press(q.r.getByText('expense.split_mode_percentage'));
+      expect(q.r.queryByTestId('sumar-uc')).toBeNull();
+    });
+
     it('volver al modo guardado recupera el reparto tal cual', () => {
       const e = gasto({ splitMode: 'custom', splits: partes(['ua', 70000], ['ub', 30000]) });
       const p = abrir(e, ['ua', 'ub'], skin);

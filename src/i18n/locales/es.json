@@ -236,6 +236,8 @@
     "split_mode_percentage": "Porcentaje",
     "split_mode_custom": "Montos",
     "split_mode_shares": "Partes",
+    "split_add_member": "Sumar a {{name}} al gasto",
+    "split_remove_member": "Quitar a {{name}}",
     "percent_same": "Todos igual",
     "percent_custom": "Por persona",
     "percent_same_hint": "para vos y cada persona · el último de la lista recibe el resto",
