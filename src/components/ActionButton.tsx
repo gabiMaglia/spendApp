@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { PresionableEscala } from '@/src/components/PresionableEscala';
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { conAlfa } from '@/src/skins/color';
+import { BRILLO_PRIMARIO, conAlfa } from '@/src/skins/color';
 import { useSkin } from '@/src/skins/useSkin';
 
 export type ActionButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'plain';
@@ -61,7 +61,7 @@ export function ActionButton({
     ActionButtonVariant,
     { bg: string; fg: string; border: string; fgOpacity?: number }
   > = {
-    primary:   { bg: c.brand.primary,  fg: '#FFFFFF',          border: c.brand.primary },
+    primary:   { bg: c.brand.primary,  fg: c.textOnBrand,      border: c.brand.primary },
     secondary: { bg: 'transparent',    fg: c.brand.primary,    border: c.brand.primary },
     ghost:     { bg: c.surfaceSunken,  fg: c.text,             border: 'transparent' },
     danger:    { bg: 'transparent',    fg: c.semantic.negative, border: c.semantic.negative },
@@ -84,7 +84,7 @@ export function ActionButton({
   // o con el skin/dispositivo en modo plano, no lleva nada: cero costo extra.
   const conVolumen = variant === 'primary' && skin.flags.soft && !degradado && !inactivo;
   const volumen: ViewStyle | null = conVolumen ? {
-    experimental_backgroundImage: 'linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0))',
+    experimental_backgroundImage: `linear-gradient(180deg, rgba(255,255,255,${BRILLO_PRIMARIO}), rgba(255,255,255,0))`,
     boxShadow: `inset 0 1px 0 rgba(255,255,255,0.28), 0 4px 12px ${conAlfa(c.brand.primary, 0.32)}`,
   } : null;
 
@@ -129,7 +129,7 @@ export function ActionButton({
           {label}
         </Text>
         {sub && (
-          <Text style={[Typography.caption, { color: p.fg, opacity: 0.75 }]} numberOfLines={1}>
+          <Text style={[Typography.caption, { color: p.fg, opacity: variant === 'primary' ? 1 : 0.75 }]} numberOfLines={1}>
             {sub}
           </Text>
         )}

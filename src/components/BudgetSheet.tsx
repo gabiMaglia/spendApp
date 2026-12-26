@@ -79,12 +79,12 @@ export function BudgetSheet({ visible, onClose }: { visible: boolean; onClose: (
           <Text style={[Typography.bodyS, { color: c.textSecondary }]}>{t('personal.include_owed_sub')}</Text>
         </View>
         <View style={[styles.toggle, { backgroundColor: includeOwedToMe ? c.brand.primary : c.hair }]}>
-          <View style={[styles.toggleKnob, includeOwedToMe && styles.toggleKnobOn]} />
+          <View style={[styles.toggleKnob, includeOwedToMe && [styles.toggleKnobOn, { backgroundColor: c.textOnBrand }]]} />
         </View>
       </Pressable>
 
       <Pressable testID="budget-save" onPress={handleSave} style={[styles.saveBtn, { backgroundColor: c.brand.primary }]}>
-        <Text style={{ fontSize: 15, fontWeight: '700', color: '#fff' }}>{t('personal.save_budget')}</Text>
+        <Text style={{ fontSize: 15, fontWeight: '700', color: c.textOnBrand }}>{t('personal.save_budget')}</Text>
       </Pressable>
     </BottomSheet>
   );

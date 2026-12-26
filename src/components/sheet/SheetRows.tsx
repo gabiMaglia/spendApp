@@ -51,7 +51,7 @@ export function SheetOption({
           {label}
         </Text>
         {sublabel ? (
-          <Text style={[Typography.caption, { color: c.textTertiary }]} numberOfLines={1}>{sublabel}</Text>
+          <Text style={[Typography.caption, { color: selected ? c.textSecondary : c.textTertiary }]} numberOfLines={1}>{sublabel}</Text>
         ) : null}
       </View>
       {selected ? <Ionicons name="checkmark" size={18} color={c.brand.primary} /> : null}
@@ -94,7 +94,7 @@ export function SheetOptionAvatar({
           {name}
         </Text>
         {hint ? (
-          <Text style={[Typography.caption, { color: c.textTertiary }]} numberOfLines={1}>{hint}</Text>
+          <Text style={[Typography.caption, { color: selected ? c.textSecondary : c.textTertiary }]} numberOfLines={1}>{hint}</Text>
         ) : null}
       </View>
       {selected ? <Ionicons name="checkmark" size={18} color={c.brand.primary} /> : null}
@@ -137,7 +137,7 @@ export function SheetToggle({
         ) : null}
       </View>
       <View style={[styles.track, { backgroundColor: value ? c.brand.primary : c.hair }]}>
-        <View style={[styles.knob, value && styles.knobOn]} />
+        <View style={[styles.knob, value && [styles.knobOn, { backgroundColor: c.textOnBrand }]]} />
       </View>
     </Pressable>
   );

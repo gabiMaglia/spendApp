@@ -6,6 +6,7 @@ import { useRecurringStore } from '@/src/store/recurringStore';
 import { useCommentStore } from '@/src/store/commentStore';
 import { observeRecords, type LocalCore } from '@/src/sync/confianza/recordHealth';
 import { mismaPersona } from '@/src/store/identityAlias';
+import { ejecutarGanchoTrasAplicar } from '@/src/sync/motor/ganchoPostSync';
 
 /**
  * Versión de FEATURES del delta, aparte de `version` (que es el formato).
@@ -125,4 +126,7 @@ export function applyDelta(delta: SyncDelta, currentUserId: string): void {
   // Los deltas viejos no las traen: se toleran con ?? [] en vez de romper.
   useRecurringStore.getState().mergeRecurring(delta.recurring ?? []);
   useCommentStore.getState().mergeComments(delta.comments ?? []);
+
+  // Va al final: decide mirando grupos, gastos y pagos ya mergeados.
+  ejecutarGanchoTrasAplicar(currentUserId);
 }

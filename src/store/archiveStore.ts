@@ -16,7 +16,10 @@ import { readScoped, writeScoped } from './userScope';
  * - `'manual'`: el usuario lo archivó a mano (ej. un viaje que terminó) —
  *   reversible, como siempre.
  * - `'limit'`: lo archivó el traspaso por límite de gastos (T-058,
- *   ver `src/services/groupTraspaso.ts`) — **irrevocable**: el punto entero
+ *   ver `src/services/groupTraspaso.ts`), en el teléfono de quien traspasa y,
+ *   en los demás, al llegar el grupo nuevo (T-311,
+ *   `src/services/archivarTraspasados.ts`), o el tope de 450 alcanzado por
+ *   recurrentes (`session.ts`) — **irrevocable**: el punto entero
  *   de esto es que ese grupo no vuelva a crecer y a acercarse al techo de
  *   sync. `setArchived(id, false)` sobre uno de éstos no hace nada.
  */
@@ -26,6 +29,23 @@ const KEY = 'archived_v1';
 const REASONS_KEY = 'archived_reasons_v1';
 
 export type ArchiveReason = 'manual' | 'limit';
+
+/**
+ * T-311: grupos traspasados cuyo sucesor llegó a estar en este teléfono. Separa
+ * «salí del nuevo» (la copia se purga) de «todavía no llegó»: `'limit'` solo no
+ * alcanza, el tope de gastos archiva igual sin traspaso.
+ */
+const VISTOS_KEY = 'traspasos_vistos_v1';
+
+function vistos(): string[] {
+  try { return JSON.parse(readScoped(storage, VISTOS_KEY) ?? '[]') as string[]; } catch { return []; }
+}
+
+export const vioSucesor = (groupId: string): boolean => vistos().includes(groupId);
+
+export function anotarSucesorVisto(groupId: string): void {
+  if (!vioSucesor(groupId)) writeScoped(storage, VISTOS_KEY, JSON.stringify([...vistos(), groupId]));
+}
 
 interface ArchiveState {
   archivedIds: string[];

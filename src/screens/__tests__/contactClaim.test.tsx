@@ -189,3 +189,9 @@ describe('ContactClaimScreen', () => {
     expect(queryByText(/Agregar/i)).toBeFalsy();
   });
 });
+
+it('el botón de cerrar (sólo ícono) tiene nombre', () => {
+  mockParams = { t: 'tok' };
+  const { getByRole } = render(<ContactClaimScreen />);
+  expect(getByRole('button', { name: 'common.close' })).toBeTruthy();
+});

@@ -4,7 +4,8 @@ import type { CurrencyCode } from '@/src/constants/currencies';
 import { totalAdeudado } from '@/src/algorithms/repartoSaldo';
 import { deudasDelGrupo, deudaEntre } from '@/src/algorithms/deudasDelGrupo';
 import { acreedoresSinCompensar } from '@/src/algorithms/saldoSinCompensar';
-import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
+import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
+import { useGroupStore } from '@/src/store/groupStore';
 import type { Balance, Expense, Group, Payment } from '@/src/types/models';
 import { balancesEnMoneda } from '@/src/screens/settle/saldoDeGrupo';
 
@@ -25,19 +26,19 @@ export function useDeudaDelPar({
   currentUserId: string;
   setAmountMinor: (minor: number) => void;
 }) {
+  const groups = useGroupStore(s => s.groups);
   const balancesDelGrupo = useMemo<Balance[]>(
-    () => balancesEnMoneda(group, allExpenses, allPayments, currency),
-    [group, allExpenses, allPayments, currency],
+    () => balancesEnMoneda(group, allExpenses, allPayments, currency, groups),
+    [group, allExpenses, allPayments, currency, groups],
   );
 
   // T-225 (PO 2026-09-29): la deuda por par SIN compensar. Si le debo 60 a Ana
   // y ella me debe 200, saldar con ella son mis 60 — el neto decía 0.
-  const deudas = useMemo(
-    () => group
-      ? deudasDelGrupo(allExpenses.filter(e => e.groupId === group.id), pagosQueCuentan(allPayments, group), group.memberIds)
-      : [],
-    [group, allExpenses, allPayments],
-  );
+  const deudas = useMemo(() => {
+    if (!group) return [];
+    const libro = libroDeDeudas(group, { groups, expenses: allExpenses, payments: allPayments });
+    return deudasDelGrupo(libro.expenses, libro.payments, group.memberIds);
+  }, [group, groups, allExpenses, allPayments]);
 
   /** Lo que `fromId` le debe a `toId` en este grupo: el sugerido y el máximo. */
   const deudaTotal = useMemo(

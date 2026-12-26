@@ -132,6 +132,9 @@ export function TabHeader({
     markRead(item.id);
     setBandeja(false);
 
+    // T-316: el grupo nunca llegó a este teléfono; no hay a dónde ir.
+    if (aviso.kind === 'join_claim_stalled' && aviso.sinEnviar) return;
+
     // No todo aviso es de un grupo: el del reloj (T-038) es del aparato. Se
     // marca leído y no se navega a ningún lado, que es lo correcto — no hay
     // pantalla adentro de la app donde arreglar la hora del teléfono.
@@ -171,7 +174,9 @@ export function TabHeader({
               onPress={() => { hapticAbrir(); router.push('/(tabs)/user' as never); }}
               accessibilityRole="button"
               accessibilityLabel={t('dashboard.go_to_profile')}
-              hitSlop={8}
+              // 32 × 20 + slop = 44, sin pisar la campana (gap 14).
+              hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
+              style={{ width: 32, alignItems: 'center' }}
             >
               <Ionicons name="settings-outline" size={20} color={c.textSecondary} />
             </Pressable>

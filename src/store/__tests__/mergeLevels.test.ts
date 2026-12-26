@@ -230,12 +230,13 @@ describe('guard: quién usa qué merge', () => {
   // (`mergeExpensesPure.ts`/`mergeGroupsPure.ts`) para que `accountLink`
   // pueda reutilizarlo sin arrastrar `relayEngine` (ver el docblock de esos
   // archivos). El store sigue llamando a esa MISMA función — el guard mira el
-  // módulo donde vive la llamada real, no el store en sí.
+  // módulo donde vive la llamada real, no el store en sí. Lo mismo las
+  // recurrentes desde T-312 (`fusionarRecurrentes.ts`).
   const STORE_DE: Record<string, string> = {
     Expense: 'mergeExpensesPure.ts',
     Payment: 'paymentStore.ts',
     ExpenseComment: 'commentStore.ts',
-    RecurringExpense: 'recurringStore.ts',
+    RecurringExpense: 'fusionarRecurrentes.ts',
     Group: 'mergeGroupsPure.ts',
   };
 
@@ -278,5 +279,21 @@ describe('mergeRecord no muta lo que recibe', () => {
     const antes = canonical(local);
     mergeRecord('expense', local as never, { ...local, rev: 9, updatedAt: 9 } as never, NOW);
     expect(canonical(local)).toBe(antes);
+  });
+});
+
+describe('T-311: la marca de traspaso no se pierde en el merge', () => {
+  const base = {
+    id: 'g', name: 'Viaje', memberIds: ['a'], miembros: { a: { estado: 'in' as const, at: 1 } },
+    currency: 'ARS' as const, createdAt: 1, createdById: 'a', updatedAt: 100, isDeleted: false,
+  };
+  const marcado = { ...base, supersededByGroupId: 'g2' };
+  const renombrado = { ...base, name: 'Otro', updatedAt: 200 };
+
+  it('un cambio posterior hecho sin conocerla no la borra, llegue en el orden que llegue', () => {
+    for (const [a, b] of [[marcado, renombrado], [renombrado, marcado]]) {
+      const [g] = mergeByIdLevels('group', [a], [b], 1_000);
+      expect(g).toMatchObject({ name: 'Otro', supersededByGroupId: 'g2' });
+    }
   });
 });

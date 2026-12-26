@@ -109,9 +109,9 @@ export function HeroSaldo({
           <Ionicons
             name={exceedsMax ? 'warning-outline' : 'information-circle-outline'}
             size={13}
-            color={exceedsMax ? c.semantic.negative : c.textTertiary}
+            color={exceedsMax ? c.semantic.negativeOnSoft : c.textTertiary}
           />
-          <Text style={[Typography.caption, { color: exceedsMax ? c.semantic.negative : c.textTertiary }]}>
+          <Text style={[Typography.caption, { color: exceedsMax ? c.semantic.negativeOnSoft : c.textTertiary }]}>
             {exceedsMax
               ? t('settle.max_exceeded', { amount: formatMoney(maxAmount, currency) })
               : t('settle.pending_balance', { amount: formatMoney(maxAmount, currency) })

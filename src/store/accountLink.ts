@@ -5,6 +5,7 @@ import { syncedNow } from '@/src/utils/syncedClock';
 import { AUTH_KEYS } from './authKeys';
 import { mergeProviderUser } from '@/src/utils/mergeProviderUser';
 import { mergeExpensesPure } from './mergeExpensesPure';
+import { mergeRecurringPure } from './fusionarRecurrentes';
 import { mergeGroupsPure } from './mergeGroupsPure';
 import { mergeUsersPure } from './mergeUsersPure';
 import { mergePersonalPure } from './mergePersonalPure';
@@ -36,7 +37,7 @@ import type { ContactInvite } from '@/src/sync/contactos/contactInvite';
  * su store en el sync — literalmente la misma función cuando el sync hace algo
  * más que el merge desnudo (`groups`, `expenses`, `users`; D1/D2 verifier), y
  * el mismo `CoreKind` cuando el sync de ese store llama a `mergeByIdLevels` sin
- * ningún paso propio alrededor (`payments`, `recurring`, `comments`: pasar el
+ * ningún paso propio alrededor (`payments`, `comments`: pasar el
  * kind ES pasar la misma función, ver `mergeAccountData.ts`).
  */
 const MERGEABLE_STORES = [
@@ -44,7 +45,7 @@ const MERGEABLE_STORES = [
   ['expenses', mergeExpensesPure as unknown as ReglaDeFusion],
   ['payments', 'payment'],
   ['users', mergeUsersPure as unknown as ReglaDeFusion],
-  ['recurring', 'recurring'],
+  ['recurring', mergeRecurringPure as unknown as ReglaDeFusion],
   ['comments', 'comment'],
 ] as const satisfies readonly (readonly [string, ReglaDeFusion])[];
 
@@ -799,7 +800,7 @@ export const COBERTURA_FUSION: Record<string, string> = {
   'store/expenseStore':   'fusionado (MERGEABLE_STORES · expenses/data_v1 · regla: mergeExpensesPure, la misma función que mergeExpenses — por niveles + recibo preservado)',
   'store/paymentStore':   'fusionado (MERGEABLE_STORES · payments/data_v1 · regla: por niveles, mergeByIdLevels desnudo — igual que mergePayments)',
   'store/userStore':      'fusionado (MERGEABLE_STORES · users/data_v1 · regla: mergeUsersPure, la misma función que mergeUsers — LWW con tope + avatar preservado)',
-  'store/recurringStore': 'fusionado (MERGEABLE_STORES · recurring/data_v1 · regla: por niveles, mergeByIdLevels desnudo — igual que mergeRecurring)',
+  'store/recurringStore': 'fusionado (MERGEABLE_STORES · recurring/data_v1 · regla: mergeRecurringPure, la misma que mergeRecurring — por niveles + la baja gana (T-312))',
   'store/commentStore':   'fusionado (MERGEABLE_STORES · comments/data_v1 · regla: por niveles, mergeByIdLevels desnudo — igual que mergeComments)',
   'store/personalStore':  'aparte · mergePersonal (usa entries_v1 + budget_v1, no data_v1; regla: mergePersonalPure, la misma función que mergeEntries — LWW con tope de reloj, T-171)',
   'store/groupKeyStore':  'aparte · mergeGroupKeys (es {groupId,key,epoch}, sin id/updatedAt; gana la época mayor)',
@@ -832,6 +833,8 @@ export const EXCLUIDOS_FUSION: Record<string, string> = {
     'No es data: es el mecanismo de scoping. `writeScoped` está acá porque este módulo lo DEFINE, no porque guarde algo propio.',
   'sync/contactos/contactChannel':
     'contact_secret_v1 es MI buzón de contacto, estable por diseño (T-192: separado de contact_peers_v1/card_sent_v1, que sí se fusionan — ver sync/contactos/contactPeers). Adoptar el secreto de la cuenta origen invalidaría los códigos QR que esa cuenta ya mostró en persona; cada cuenta conserva el propio. (T-206-A: mudanza)',
+  'services/archivarTraspasados':
+    'Marca one-shot "ya publiqué la marca de este traspaso" (T-311), no data del usuario. Perderla al fusionar sólo hace que se publique una vez más.',
   'services/runMigrateReplicated':
     'Marca one-shot "esta cuenta ya migró sus réplicas" (ADR-006), no data del usuario. Fusionarla no aplica y heredarla no haría falta: todo scope que existe en este device llegó ahí por un `rehydrateForActiveUser`, y ése corre la migración. La cuenta origen ya migró lo suyo antes de que se fusione.',
   'sync/confianza/authorHealth':

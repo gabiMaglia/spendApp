@@ -71,6 +71,14 @@ export function textFor(notice: Notice): { title: string; body: string } {
         body: t('notifications.invite_full_body', { max: MAX_MIEMBROS }),
       };
     case 'join_claim_stalled':
+      if (notice.sinEnviar) {
+        return {
+          title: t('notifications.claim_unsent_title'),
+          body: notice.sinEnviar === 'grupo'
+            ? t('notifications.claim_unsent_group_body', { group: notice.groupName })
+            : t('notifications.claim_unsent_contact_body', { name: notice.groupName }),
+        };
+      }
       return {
         title: t('notifications.join_stalled_title'),
         body: t('notifications.join_stalled_body', { group: notice.groupName }),

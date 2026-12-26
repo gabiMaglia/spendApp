@@ -33,7 +33,7 @@ export function NavegadorDeMes({
         accessibilityLabel={t('common.prev_month')}
         accessibilityRole="button"
         onPress={() => { hapticSeleccionar(); onChangeMonth(prevMonth(activeMonth)); }}
-        hitSlop={12}
+        hitSlop={13}
       >
         <Ionicons name="chevron-back" size={19} color={c.textSecondary} />
       </Pressable>
@@ -47,7 +47,7 @@ export function NavegadorDeMes({
         accessibilityState={{ disabled: atCurrentMonth }}
         onPress={() => { hapticSeleccionar(); onChangeMonth(nextMonth(activeMonth)); }}
         disabled={atCurrentMonth}
-        hitSlop={12}
+        hitSlop={13}
         style={{ opacity: atCurrentMonth ? 0.3 : 1 }}
       >
         <Ionicons name="chevron-forward" size={19} color={c.textSecondary} />

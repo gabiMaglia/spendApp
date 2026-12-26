@@ -177,7 +177,7 @@ export default function NewGroupScreen() {
                 ]}
               >
                 <Text style={[Typography.bodyS, {
-                  color:      currency === code ? '#fff' : c.text,
+                  color:      currency === code ? c.textOnBrand : c.text,
                   fontWeight: '700',
                 }]}>
                   {code}
@@ -281,7 +281,7 @@ function MemberRow({
           opacity:         locked ? 0.4 : 1,
         },
       ]}>
-        {selected && <Ionicons name="checkmark" size={14} color="#fff" />}
+        {selected && <Ionicons name="checkmark" size={14} color={c.textOnBrand} />}
       </View>
     </Pressable>
   );

@@ -143,7 +143,7 @@ export function CommentThread({
                         accessibilityRole="button"
                         accessibilityLabel={t('comments.delete_title')}
                         onPress={() => confirmDelete(comment)}
-                        hitSlop={10}
+                        hitSlop={15}
                         style={styles.deleteBtn}
                       >
                         <Ionicons name="trash-outline" size={14} color={c.textTertiary} />
@@ -154,7 +154,7 @@ export function CommentThread({
                         accessibilityRole="button"
                         accessibilityLabel={t('comments.more_options')}
                         onPress={() => opciones(comment)}
-                        hitSlop={10}
+                        hitSlop={15}
                         style={styles.deleteBtn}
                       >
                         <Ionicons name="ellipsis-horizontal" size={16} color={c.textTertiary} />
@@ -186,7 +186,9 @@ export function CommentThread({
           accessibilityState={{ disabled: !canSend }}
           onPress={send}
           disabled={!canSend}
-          hitSlop={8}
+          // 30 × 18 + slop = 44; 7 a la izquierda para no pisar el campo (gap 8).
+          hitSlop={{ top: 13, bottom: 13, left: 7, right: 7 }}
+          style={styles.enviar}
         >
           <Ionicons
             name="send"
@@ -217,4 +219,5 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing[2],
   },
   input: { flex: 1, maxHeight: 120, padding: 0 },
+  enviar: { width: 30, alignItems: 'center' },
 });
