@@ -811,3 +811,22 @@ describe('sin sesión del buzón, lo que sólo pide la prenda se purga igual', (
     expect(readJournal()).toBeNull();
   });
 });
+
+it('con otra persona adentro no se purga ni lo que sólo pide la prenda', async () => {
+  await escenario(true);
+  const enviada = createContactInvite('Ana', ensureIdentity().publicKey, ensureWrapKeypair().publicKey);
+  saveContactInvite(enviada);
+  const topic = await deriveContactInviteTopic(enviada.token);
+  expect((await sendEnvelope(topic, 'tarjeta', 'dA')).ok).toBe(true);
+  mockRed = () => SIN_RED;
+  await borrar();
+  mockRed = () => null;
+  expect(readJournal()?.pendientes).toContain(topic);
+  useAuthStore.setState({ currentUser: user(B) });
+  mockOrden.length = 0;
+
+  await resumePendingDeletion();
+
+  expect(mockOrden).toEqual([]);
+  expect(mockBuzon.filter(f => f.topic === topic)).toHaveLength(1);
+});

@@ -25,7 +25,7 @@ través de un buzón que no los puede abrir. La llave la tienen los teléfonos, 
 
 Del lado del servidor guardamos sólo lo necesario para que el buzón reconozca tu cuenta: si entrás
 con Google o Apple, **tu mail y tu identificador de cuenta**. Si entrás como invitado, ni mail ni nombre:
-sólo un identificador al azar que genera la app, para poder suspender cuentas denunciadas.
+sólo un identificador al azar que genera la app, el mismo con el que figurás en tus grupos, para poder suspender cuentas denunciadas.
 (Corregido el 2026-09-29, auditoría pre-tiendas: este párrafo decía que no teníamos tu mail, y
 desde T-147-b la sesión del buzón con Google o Apple lo guarda en Supabase Auth.)
 
@@ -71,7 +71,7 @@ temporal. De cada paquete se guarda:
 - Con **Google o Apple**: tu mail, tu identificador en ese proveedor y lo que el proveedor incluye
   en el token (con Google, nombre y dirección de la foto).
 - Como **invitado**: una cuenta anónima, sin mail ni nombre, con un identificador al azar que
-  genera la app, para poder suspender cuentas denunciadas.
+  genera la app, el mismo con el que figurás en tus grupos, para poder suspender cuentas denunciadas.
 - En los dos casos: la **clave pública** del dispositivo (`device_keys`), para que los grupos
   verifiquen la autoría, y **contadores de uso** por cuenta (`relay_quota*`) para frenar abusos,
   que se borran solos en un día como máximo.
@@ -159,6 +159,7 @@ se pide por mail desde la cuenta y se borra a mano en un máximo de 30 días.
    otras personas: borrarlos les rompería las cuentas a ellos. Van a seguir viendo esos
    movimientos. Tu **nombre y tu foto sí desaparecen**: al borrar la cuenta se avisa a tus grupos,
    y la próxima vez que sincronicen (dentro de los 30 días) vas a figurar como «Cuenta borrada».
+   Si se pierde la sesión, tus grupos no reciben el aviso y pueden seguir viendo tu nombre y tu foto; los paquetes del buzón vencen a los 30 días.
 2. **Los paquetes que dejó otra instalación de la app.** Si reinstalaste, o si tenías la app en
    otro teléfono, esos paquetes ya no se pueden sacar desde acá: la llave que prueba que son tuyos
    vive en el teléfono que los dejó. **Caducan solos a los 30 días**, como todos.
