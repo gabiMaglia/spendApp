@@ -30,3 +30,12 @@ jobs:
     params:
       platform: android
       profile: production
+
+  # El APK que sirve el sitio: mismo entorno de producción y mismo gate.
+  build_apk_directo:
+    name: Build APK directo
+    type: build
+    needs: [gate_calidad]
+    params:
+      platform: android
+      profile: apk-directo
