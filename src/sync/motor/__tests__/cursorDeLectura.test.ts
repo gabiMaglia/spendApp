@@ -41,9 +41,10 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { flushScopedWrites, discardScopedWrites } from '@/src/store/userScope';
 import { publishToGroup } from '@/src/sync/motor/relaySync';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
-import { cancelPendingPublishes } from '@/src/sync/motor/agendaDePublicacion';
+import { publishNow, cancelPendingPublishes } from '@/src/sync/motor/agendaDePublicacion';
+import { estaPublicacionPendiente, marcarPublicacionPendiente } from '@/src/sync/motor/publicacionPendiente';
 import { readCursor, readCursorDeContactos, writeCursor, deviceId } from '@/src/sync/motor/cursor';
-import { limpiarPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
+import { limpiarPendienteDeDrenaje, marcarConTopic } from '@/src/sync/motor/pendingDrain';
 import { olvidarFallosDeAplicacion } from '@/src/sync/nucleo/drainFailures';
 import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
 import { fromHex } from '@/src/sync/nucleo/hexBytes';
@@ -56,6 +57,7 @@ const G = '11111111-1111-4111-8111-111111111111';
 const E1 = 'aaaaaaaa-1111-4111-8111-111111111111';
 const E2 = 'bbbbbbbb-1111-4111-8111-111111111111';
 const C1 = 'cccccccc-1111-4111-8111-111111111111';
+const C2 = 'dddddddd-1111-4111-8111-111111111111';
 const t0 = Date.now() - 100000;
 
 const user = (id: string) => ({ id, name: id, email: '', authProvider: 'guest' }) as any;
@@ -99,12 +101,12 @@ async function entrarAlGrupo(uid: string) {
 }
 
 /** Publica desde OTRO teléfono, sin dejar rastro en las cuentas de éste. */
-async function publicarDesdeOtroTelefono(expenses: any[], comments: any[] = []) {
+async function publicarDesdeOtroTelefono(expenses: any[], comments: any[] = [], aparato = 'dev_C') {
   const antes = useAuthStore.getState().currentUser?.id;
   await entrarAlGrupo('C');
   useExpenseStore.setState({ expenses });
   useCommentStore.setState({ comments });
-  expect((await publishToGroup(G, 'C', 'dev_C')).ok).toBe(true);
+  expect((await publishToGroup(G, 'C', aparato)).ok).toBe(true);
   discardScopedWrites();
   for (const b of ['expenses', 'comments', 'groups', 'users'] as const) {
     const s = createSecureStorage(b);
@@ -224,6 +226,67 @@ describe('SYN-2 · dos cuentas en un teléfono', () => {
 
     expect(ids()).toEqual([E2]);
   });
+
+  it('la que cargó y salió del grupo no deja a la otra sin lo suyo', async () => {
+    await entrarAlGrupo('B');
+    await publicarDesdeOtroTelefono([]);
+    await drainNow(G);
+    await entrarAlGrupo('A');
+    await drainNow(G);
+    useExpenseStore.getState().mergeExpenses([gasto(E2, 'A')]);
+    await publishToGroup(G, 'A', deviceId());
+    await marcarConTopic([G]); // lo que hace salir del grupo
+
+    login('B');
+    await drainNow(G);
+
+    expect(ids()).toEqual([E2]);
+  });
+
+  it('lo que publicó una cuenta antes de actualizar lo recibe la primera lectura de la otra', async () => {
+    await entrarAlGrupo('A');
+    useExpenseStore.getState().mergeExpenses([gasto(E2, 'A')]);
+    await publishToGroup(G, 'A', deviceId());
+    await entrarAlGrupo('B');
+    // 1.0.9 no dejaba cursor por cuenta.
+    const s = createSecureStorage('groupkeys');
+    for (const k of s.getAllKeys()) if (k.startsWith('cursor::')) s.delete(k);
+
+    await drainNow(G);
+
+    expect(ids()).toEqual([E2]);
+  });
+
+  it('cambiar de cuenta durante un envío no le deja a la que entra el registro de la otra', async () => {
+    await entrarAlGrupo('OTRA');
+    marcarPublicacionPendiente(G); // la que entra tiene lo suyo sin publicar
+    await entrarAlGrupo('A');
+    useExpenseStore.getState().mergeExpenses([gasto(E1, 'A')]);
+    const enviar = sendEnvelope as jest.Mock;
+    const normal = enviar.getMockImplementation()!;
+    enviar.mockImplementationOnce((...args: unknown[]) => { login('OTRA'); return normal(...args); });
+
+    await publishNow(G);
+
+    expect(createStorage('sync-relay-core').getAllKeys().filter(k => k.endsWith('::u:OTRA'))).toEqual([]);
+    expect(estaPublicacionPendiente(G)).toBe(true);
+    login('A');
+    expect(estaPublicacionPendiente(G)).toBe(true);
+  });
+});
+
+describe('T-343 · lo aplicado que no se anota también se vuelca antes del cursor', () => {
+  it('un sobre sin ckey (cliente viejo) sobrevive a que maten la app', async () => {
+    await publicarDesdeOtroTelefono([gasto(E1, 'C')]);
+    mockMailbox = mockMailbox.map(({ ckey: _ckey, ...resto }) => resto);
+    await entrarAlGrupo('A');
+
+    await drainNow(G);
+    discardScopedWrites();
+    hydrateAll();
+
+    expect(ids()).toEqual([E1]);
+  });
 });
 
 describe('actualización desde el cursor viejo (sin cuenta)', () => {
@@ -289,22 +352,36 @@ describe('SYN-5 · la cuenta cambia a mitad de un drenaje', () => {
     nadaQuedoEnOtra();
   });
 
-  it('tampoco se reaplican las rebanadas retenidas', async () => {
+  it('a mitad de reaplicar las retenidas, las que faltan no entran', async () => {
+    // Dos emisores mandan un comentario cada uno, los dos ANTES que su gasto:
+    // quedan retenidos y se reaplican al final, de a uno.
     await publicarDesdeOtroTelefono([gasto(E1, 'C')], [comentario()]);
-    // El comentario llega antes que su gasto: queda retenido por dependencia.
-    const [primero] = mockMailbox.map(e => e.seq).sort((a, b) => a - b);
-    const delComentario = await seqDelComentario();
-    mockMailbox = mockMailbox.map(e => e.seq === delComentario ? { ...e, seq: primero! - 0.5 } : e);
+    const delGasto = [...mockMailbox];
+    const segundo = { ...comentario(), id: C2 };
+    mockMailbox = [];
+    await publicarDesdeOtroTelefono([gasto(E1, 'C')], [segundo], 'dev_D');
+    const [a, b] = [await seqDelComentario(mockMailbox), await seqDelComentario(delGasto)];
+    mockMailbox = [
+      { ...mockMailbox.find(e => e.seq === a)!, seq: 0.1 },
+      { ...delGasto.find(e => e.seq === b)!, seq: 0.2 },
+      ...delGasto.filter(e => e.seq !== b),
+    ];
+    // La otra cuenta comparte el grupo y ya tiene el gasto: ahí sí podrían entrar.
+    await entrarAlGrupo('OTRA');
+    useExpenseStore.getState().mergeExpenses([gasto(E1, 'C')]);
     await entrarAlGrupo('A');
-    const off = useExpenseStore.subscribe((s) => {
-      if (s.expenses.length === 0) return;
+    const off = useCommentStore.subscribe((s) => {
+      if (s.comments.length === 0) return;
       off(); queueMicrotask(() => login('OTRA'));
     });
 
     await drainNow(G);
 
     expect(useAuthStore.getState().currentUser?.id).toBe('OTRA');
-    nadaQuedoEnOtra();
+    flushScopedWrites();
+    const deOtra = createSecureStorage('comments').getString('data_v1::u:OTRA') ?? '';
+    expect(deOtra).not.toContain(C1);
+    expect(deOtra).not.toContain(C2);
   });
 
   it('a mitad de una relectura no se aplica nada', async () => {
@@ -323,9 +400,9 @@ describe('SYN-5 · la cuenta cambia a mitad de un drenaje', () => {
 });
 
 /** Abre el buzón con la clave para saber cuál sobre es la rebanada de comentarios. */
-async function seqDelComentario(): Promise<number> {
+async function seqDelComentario(buzon: Env[] = mockMailbox): Promise<number> {
   const { abrirSobre } = require('@/src/sync/nucleo/abrirSobre') as typeof import('@/src/sync/nucleo/abrirSobre');
-  for (const e of mockMailbox) {
+  for (const e of buzon) {
     const a = abrirSobre(e as any, fromHex(clave.key), topic);
     if (a.tipo === 'rebanada' && a.delta.comments?.length) return e.seq;
   }

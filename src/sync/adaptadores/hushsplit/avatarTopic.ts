@@ -136,6 +136,7 @@ export async function publishAvatarIfOwn(
   // real que `publishToGroup#enviar` (`AVATAR_TIMEOUT_MS`, duplicado de
   // `PUBLICACION_TIMEOUT_MS`, no importado de `relaySync.ts` para no cerrar un
   // ciclo: `relaySync.ts` → `adaptadorHushSplit.ts` → `avatarTopic.ts`).
+  const cuenta = activeUserId();
   const controller = new AbortController();
   const cruda = sendEnvelope(topic, firmado, deviceId, false, undefined, controller.signal);
   const TIMEOUT = Symbol('avatar_timeout');
@@ -143,7 +144,8 @@ export async function publishAvatarIfOwn(
     setTimeout(() => { controller.abort(); resolve(TIMEOUT); }, AVATAR_TIMEOUT_MS);
   });
   const resultado = await Promise.race([cruda, venciendo]);
-  if (resultado !== TIMEOUT && resultado.ok) {
+  // T-343: el ledger es por cuenta.
+  if (resultado !== TIMEOUT && resultado.ok && activeUserId() === cuenta) {
     registrarCubo(almacen, topic, deviceId, AVATAR_LEDGER_CKEY, digest, ahora);
   }
 }

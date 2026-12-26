@@ -79,9 +79,11 @@ function vaciar(storage: SimpleStorage, key: string): void {
   const p = mapa?.get(key);
   if (!p) return;
   clearTimeout(p.timer);
+  // T-343: se descarta DESPUÉS de escribir. Con el disco lleno `set` tira, y el
+  // próximo vaciado tiene que volver a encontrarla: si no, el cursor de sync
+  // avanza sin el dato en disco.
+  if (!scopeCongelado(p.uid)) p.storage.set(key, p.serialize());
   mapa!.delete(key);
-  if (scopeCongelado(p.uid)) return;
-  p.storage.set(key, p.serialize());
 }
 
 /**

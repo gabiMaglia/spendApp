@@ -3,7 +3,7 @@ import { readScoped, writeScoped } from '@/src/store/userScope';
 import { PENDIENTE_DRENAJE_BASE } from '@/src/store/accountLink';
 import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
 import { fromHex } from '@/src/sync/nucleo/hexBytes';
-import { olvidarCursor } from './cursor';
+import { reiniciarCursor } from './cursor';
 
 /**
  * **No se publica un grupo hasta haberlo drenado al menos una vez** (T-089).
@@ -114,6 +114,11 @@ export function marcarPendienteDeDrenaje(groupId: string, topic?: string): void 
  * drenar — o sea el defecto de T-089 para ese caso puntual.
  */
 export async function marcarConTopic(groupIds: string[]): Promise<void> {
+  // T-318: todas las marcas ANTES del primer `await`. Derivar un topic tarda, y
+  // un publish ya agendado de otro grupo le ganaba a su marca.
+  for (const groupId of groupIds) {
+    try { marcarPendienteDeDrenaje(groupId); } catch { /* el loop de abajo reintenta */ }
+  }
   for (const groupId of groupIds) {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -130,11 +135,11 @@ export async function marcarConTopic(groupIds: string[]): Promise<void> {
 
 function olvidarCursorDe(topic: string): void {
   // T-206-A (D15): antes pedía `./relayEngine` con `require` perezoso sólo
-  // para evitar un ciclo que no existe — `olvidarCursor` vive en
+  // para evitar un ciclo que no existe — `reiniciarCursor` vive en
   // `motor/cursor.ts`, una hoja sin imports de sync (spec §2.2 V11). Import
   // estático directo.
   try {
-    olvidarCursor(topic);
+    reiniciarCursor(topic);
   } catch {
     /* … */
   }

@@ -5,7 +5,7 @@ import { ensureIdentity } from '@/src/store/identityStore';
 import { signEnvelope } from '@/src/sync/nucleo/envelopeSign';
 import { recordError } from '@/src/services/errorLog';
 import { cederHilo } from '@/src/sync/nucleo/cederHilo';
-import { flushScopedWrites } from '@/src/store/userScope';
+import { flushScopedWrites, activeUserId } from '@/src/store/userScope';
 import * as adaptador from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
 import { publicarPorCubos, type CampoDoc } from '@/src/sync/nucleo/publicarCubos';
 import { olvidarTopic as olvidarTopicDelLedger, olvidarCubo } from '@/src/sync/nucleo/sliceLedger';
@@ -126,6 +126,15 @@ export async function publishToGroup(
   if (!key) return { ok: false, reason: 'no_key' };
 
   const record = useGroupKeyStore.getState().getKey(groupId)!;
+  // T-343: el ledger es de la cuenta que publica. Si cambia en un `await`, no
+  // se lee ni se escribe nada en el ámbito de la que entró.
+  const cuenta = activeUserId();
+  const mismaCuenta = () => activeUserId() === cuenta;
+  const almacen: typeof adaptador.almacen = {
+    get: k => (mismaCuenta() ? adaptador.almacen.get(k) : undefined),
+    set: (k, v) => { if (mismaCuenta()) adaptador.almacen.set(k, v); },
+    delete: k => { if (mismaCuenta()) adaptador.almacen.delete(k); },
+  };
   const topic = await deriveTopic(key, record.epoch);
 
   const enviar = async (ckey: string, json: string, notificar: boolean) => {
@@ -156,7 +165,7 @@ export async function publishToGroup(
       // confirmación) para que la PRÓXIMA publicación la reenvíe sin
       // confiar en un digest que puede no reflejar lo que de verdad quedó
       // en el buzón.
-      olvidarCubo(adaptador.almacen, topic, deviceId, ckey);
+      olvidarCubo(almacen, topic, deviceId, ckey);
       return { ok: false as const, reason: 'network' as const, detail: 'timeout' };
     }
     return resultado;
@@ -177,6 +186,8 @@ export async function publishToGroup(
   // tomar el estado recién al turno de la cola evita que una llamada vieja
   // pise con un snapshot obsoleto a una más nueva (ADR-007 §T-191).
   const resultado = await encolarPorTopic(topic, async () => {
+    // Esperando el turno cambió la cuenta: los stores ya son de otra.
+    if (!mismaCuenta()) return { ok: false as const, reason: 'network', detail: 'cambio_de_cuenta' };
     const armado = adaptador.armar(groupId, currentUserId);
     // T-315: lo que se va a dar por publicado tiene que estar ya en disco.
     flushScopedWrites();
@@ -190,7 +201,7 @@ export async function publishToGroup(
       campos,
       (campo, registros) => adaptador.envolver(campo, registros, currentUserId),
       key,
-      adaptador.almacen,
+      almacen,
       topic,
       deviceId,
       Date.now(),

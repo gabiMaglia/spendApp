@@ -13,7 +13,7 @@ import { fromHex } from '@/src/sync/nucleo/hexBytes';
 import { drainGroup, sigueSiendoLaClave } from './relaySync';
 import { limpiarPendienteDeDrenaje, generacionDePendiente, estaPendienteDeDrenaje } from './pendingDrain';
 import { estaPublicacionPendiente } from './publicacionPendiente';
-import { readCursor, writeCursor, deviceId } from './cursor';
+import { readCursor, writeCursor, deviceId, empezarRelectura, terminarRelectura } from './cursor';
 import { syncableGroupIds, publishNow } from './agendaDePublicacion';
 
 /**
@@ -47,6 +47,7 @@ export async function drainNow(groupId: string, alLeer?: (leido: boolean) => voi
 
   try {
     const topic = await deriveTopic(fromHex(record.key), record.epoch);
+    empezarRelectura(topic);
     const r = await drainGroup(groupId, userId, deviceId(), readCursor(topic), {
       antesDeAplicar: () => {
         antes = snapshot(useExpenseStore.getState().expenses, syncedNow(),
@@ -74,6 +75,7 @@ export async function drainNow(groupId: string, alLeer?: (leido: boolean) => voi
     writeCursor(topic, r.cursor);
     // T-089: sólo se limpia con el buzón leído hasta el final (`r.completo`).
     if (r.completo) {
+      terminarRelectura(topic);
       const estabaTrabado = estaPendienteDeDrenaje(groupId);
       limpiarPendienteDeDrenaje(groupId);
       // T-252: una publicación que `publishNow` cortó por `pending_drain` no se
