@@ -647,6 +647,28 @@
     "yearly": "Yearly",
     "hint": "It will be created on each due date, even if you don't open the app."
   },
+  "recurrentes": {
+    "title": "Recurring expenses",
+    "count_one": "{{count}} active or paused",
+    "count_other": "{{count}} active or paused",
+    "section_personal": "Personal",
+    "section_groups": "In groups",
+    "empty_title": "No recurring expenses",
+    "empty_body": "When you add an expense, pick how often it repeats and it will show up here.",
+    "pause": "Pause",
+    "resume": "Resume",
+    "cancel": "Cancel",
+    "stop": "Stop repeating",
+    "paused": "Paused",
+    "ended": "Ended",
+    "group_archived": "Archived group: nothing is created",
+    "next": "Next: {{date}}",
+    "cancel_title": "Stop repeating “{{desc}}”?",
+    "cancel_body_personal": "No more expenses will be created. The ones already created are not deleted.",
+    "cancel_body_group": "This stops it for the whole group: no more expenses will be created. The ones already created are not deleted.",
+    "error_title": "Couldn't save",
+    "error_body": "Try again in a moment."
+  },
   "comments": {
     "title": "COMMENTS",
     "empty": "No comments yet.",

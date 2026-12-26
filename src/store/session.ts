@@ -281,7 +281,11 @@ export function applyDueRecurring(now: number = Date.now()): void {
   // `groupId === ''` es un recurrente PERSONAL (T-116): no depende de ningún
   // grupo, así que el archivado de grupos no lo afecta.
   const isArchived = useArchiveStore.getState().isArchived;
-  const templatesActivas = templates.filter(t => t.groupId === '' || !isArchived(t.groupId));
+  // Un grupo borrado tampoco (PLA-8). No avanza la plantilla: si el grupo
+  // vuelve a estar vivo, se ponen al día las cuotas pendientes.
+  const borrados = new Set(useGroupStore.getState().groups.filter(g => g.isDeleted).map(g => g.id));
+  const templatesActivas = templates.filter(t =>
+    t.groupId === '' || (!isArchived(t.groupId) && !borrados.has(t.groupId)));
 
   const { expenses, personalEntries, updatedTemplates, problems } = materializeRecurring(templatesActivas, now, rostersVigentes());
   for (const p of problems) anotarProblemaUnaVez(p);

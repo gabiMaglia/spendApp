@@ -35,6 +35,7 @@ import { MovimientosHeader } from '@/src/screens/personal/components/Movimientos
 import { MovimientosList } from '@/src/screens/personal/components/MovimientosList';
 import { MAX_MOVIMIENTOS_PERSONAL } from '@/src/screens/personal/utils/limitarMovimientos';
 import { rutaVerTodos } from '@/src/screens/personal/utils/rutaVerTodos';
+import { FilaRecurrentes } from '@/src/screens/recurrentes/components/FilaRecurrentes';
 import { useContadorDeRenders } from '@/src/hooks/useContadorDeRenders';
 
 export default function PersonalScreen() {
@@ -184,6 +185,8 @@ export default function PersonalScreen() {
               }]}
             />
           )}
+
+          <FilaRecurrentes />
 
           {pendientes.length > 0 && (
             <UnconvertedNotice

@@ -647,6 +647,28 @@
     "yearly": "Anual",
     "hint": "Será criado a cada vencimento, mesmo que você não abra o app."
   },
+  "recurrentes": {
+    "title": "Despesas recorrentes",
+    "count_one": "{{count}} ativa ou pausada",
+    "count_other": "{{count}} ativas ou pausadas",
+    "section_personal": "Pessoais",
+    "section_groups": "Em grupos",
+    "empty_title": "Não há despesas recorrentes",
+    "empty_body": "Ao adicionar uma despesa, escolha de quanto em quanto tempo ela se repete e ela aparece aqui.",
+    "pause": "Pausar",
+    "resume": "Retomar",
+    "cancel": "Cancelar",
+    "stop": "Parar de repetir",
+    "paused": "Pausada",
+    "ended": "Encerrada",
+    "group_archived": "Grupo arquivado: nada é criado",
+    "next": "Próxima: {{date}}",
+    "cancel_title": "Parar de repetir “{{desc}}”?",
+    "cancel_body_personal": "Nenhuma despesa nova será criada. As já criadas não são apagadas.",
+    "cancel_body_group": "Cancela para o grupo todo: nenhuma despesa nova será criada. As já criadas não são apagadas.",
+    "error_title": "Não foi possível salvar",
+    "error_body": "Tente de novo daqui a pouco."
+  },
   "comments": {
     "title": "COMENTÁRIOS",
     "empty": "Nenhum comentário ainda.",

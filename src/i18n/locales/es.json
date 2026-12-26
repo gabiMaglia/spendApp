@@ -647,6 +647,28 @@
     "yearly": "Anual",
     "hint": "Se va a crear solo en cada vencimiento, aunque no abras la app."
   },
+  "recurrentes": {
+    "title": "Gastos recurrentes",
+    "count_one": "{{count}} en curso o pausado",
+    "count_other": "{{count}} en curso o pausados",
+    "section_personal": "Personales",
+    "section_groups": "En grupos",
+    "empty_title": "No hay gastos recurrentes",
+    "empty_body": "Al cargar un gasto, elegí cada cuánto se repite y va a aparecer acá.",
+    "pause": "Pausar",
+    "resume": "Reanudar",
+    "cancel": "Cancelar",
+    "stop": "Dejar de repetir",
+    "paused": "Pausado",
+    "ended": "Terminado",
+    "group_archived": "Grupo archivado: no genera cuotas",
+    "next": "Próxima: {{date}}",
+    "cancel_title": "¿Dejar de repetir «{{desc}}»?",
+    "cancel_body_personal": "No se van a crear más cuotas. Las ya creadas no se borran.",
+    "cancel_body_group": "Se cancela para todo el grupo: no se van a crear más cuotas. Las ya creadas no se borran.",
+    "error_title": "No se pudo guardar",
+    "error_body": "Probá de nuevo en un momento."
+  },
   "comments": {
     "title": "COMENTARIOS",
     "empty": "Sin comentarios todavía.",

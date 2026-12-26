@@ -125,6 +125,18 @@ Plantillas con `frequency` semanal/quincenal/mensual/anual ancladas a `startDate
 
 **Miembros que ya no están (T-262):** `applyDueRecurring` pasa el roster vigente de cada grupo. La plantilla congela `memberIds`, así que al materializar: si todos siguen, igual que siempre; si alguien salió o fue expulsado, se reparte sólo entre los vigentes (en partes iguales si el reparto era % / porciones / a medida, porque dejan de sumar) y se anota `miembros`; si el pagador (o alguno del desglose) ya no está, o no queda nadie, NO se materializa, la plantilla no avanza y se anota `omitido` (visible en el registro de errores). Un grupo ausente del store no se filtra. Al volver el pagador se crean de golpe todas las cuotas atrasadas (catch-up), lo que puede cruzar el tope de 450 gastos y archivar el grupo por `limit`.
 
+**Administrar (T-312, pantalla «Recurrentes»):**
+
+- **Quién puede.** Pausar y reanudar: sólo quien creó la plantilla (`mismaPersona`, para quien enlazó cuentas). Cancelar: cualquier miembro, también si el creador ya no está. Motivo: `isActive` es del núcleo firmado; el cambio de un no-autor sale con la firma vieja y el mismo `rev`, el desempate canónico elige `true` y la pausa no llega a ningún teléfono. Un campo nuevo sin firma no sirve: los teléfonos 1.0.7/1.0.9 lo ignoran y siguen generando. `isDeleted` está fuera de la firma. A quien no puede pausar se le muestra el estado y «Cancelar», avisando que es para todo el grupo.
+- **La app nunca borra sola un gasto.** Cancelar o pausar sólo frena lo que falta crear.
+- **Antes de pausar o cancelar** se materializa lo ya vencido (`applyDueRecurring`): sin eso, la cuota que venció con la app abierta se perdía.
+- **Cancelar** es lápida (`isDeleted`). **No tiene vuelta:** `fusionarRecurrentes` (sync y enlace de cuentas) hace que la baja gane siempre.
+- **Reanudar** pone `lastMaterializedAt` en el momento actual: las cuotas del tiempo pausado no se crean. `lastMaterializedAt` no retrocede al mergear.
+- En los dos casos, si la copia a corregir es la más nueva (un teléfono sin enterarse), se sube `updatedAt` y el grupo se republica para que los teléfonos viejos la acepten.
+- **Límite aceptado — la cuota de más:** un teléfono que todavía no recibió la pausa o la cancelación puede crear cuotas. Quedan como gastos comunes que cualquiera borra. No se anulan solas: decidirlo automáticamente exigía datos sin firma capaces de borrar historial.
+- **Primer gasto:** la plantilla nueva lleva id `de_<id del gasto o entrada>`, así el cargado a mano también ofrece «Dejar de repetir». Las creadas antes no lo tienen.
+- **Grupo borrado** (PLA-8): no materializa ni avanza la plantilla, y no se lista. Si el grupo vuelve a estar vivo (una edición concurrente le gana a la baja), se ponen al día las cuotas pendientes, igual que al desarchivar.
+
 ## 10 · Personal y presupuesto — `personalMonth.ts`, `entryOrigin.ts`
 
 Movimientos `expense` / `income` (manuales, editables), `group_replicated` (derivado de un gasto de grupo que pagué yo: **lo que salió de mi bolsillo**, ADR-006 d3) y `carryover` (sobrante o excedido del mes anterior, generado al cruzar de mes). Gastado = `expense + group + carryover negativo`; disponible = `presupuesto + income + carryover positivo (+ lo que me deben si el usuario lo prende)`. Los derivados no se editan. El gasto de traspaso (§8) no genera movimiento: la plata ya salió cuando se pagaron los gastos originales.

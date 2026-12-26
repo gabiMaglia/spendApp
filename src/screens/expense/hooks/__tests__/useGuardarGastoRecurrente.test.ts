@@ -2,6 +2,8 @@ import { renderHook } from '@testing-library/react-native';
 
 import { useGuardarGasto, type FormularioDeGasto } from '../useGuardarGasto';
 import { useRecurringStore } from '@/src/store/recurringStore';
+import { useExpenseStore } from '@/src/store/expenseStore';
+import { usePersonalStore } from '@/src/store/personalStore';
 import { splitsDePlantilla } from '@/src/algorithms/recurringSplits';
 import { calcularSplits } from '../../repartoDeGasto';
 import type { User } from '@/src/types/models';
@@ -52,5 +54,18 @@ describe('plantilla recurrente al guardar un gasto', () => {
     });
     renderHook(() => useGuardarGasto(f)).result.current();
     expect(useRecurringStore.getState().recurring[0]!.splitValues).toBeUndefined();
+  });
+
+  it('la plantilla queda ligada al primer gasto (`de_<id>`), de grupo o personal', () => {
+    useExpenseStore.setState({ expenses: [] });
+    usePersonalStore.setState({ entries: [] });
+    renderHook(() => useGuardarGasto(form({}))).result.current();
+    const gasto = useExpenseStore.getState().expenses[0]!;
+    expect(useRecurringStore.getState().recurring[0]!.id).toBe(`de_${gasto.id}`);
+
+    useRecurringStore.setState({ recurring: [] });
+    renderHook(() => useGuardarGasto(form({ hasGroup: false, groupId: '' }))).result.current();
+    const entrada = usePersonalStore.getState().entries[0]!;
+    expect(useRecurringStore.getState().recurring[0]!.id).toBe(`de_${entrada.id}`);
   });
 });
