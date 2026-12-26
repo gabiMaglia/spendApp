@@ -30,6 +30,7 @@ import { crearPreparador } from '@/src/sync/adaptadores/hushsplit/prepararAplica
 import { applyBackup, buildBackup } from '@/src/services/backup';
 import { drainNow } from '../agendaDeDrenaje';
 import { readCursor } from '../cursor';
+import { limpiarPendienteDeDrenaje } from '../pendingDrain';
 import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
 import { fromHex } from '@/src/sync/nucleo/hexBytes';
 
@@ -49,7 +50,9 @@ beforeEach(async () => {
     splits: [{ userId: 'u1', amount: 10 }], splitMode: 'equal', category: 'other', date: 1,
     createdAt: 1, createdById: 'u1', updatedAt: 1, isDeleted: false,
   }] as never });
-  await publishToGroup('G', 'u1', 'device1');
+  // Restaurar en un caso anterior deja el grupo «sin leer», y así no publica.
+  limpiarPendienteDeDrenaje('G');
+  expect(await publishToGroup('G', 'u1', 'device1')).toMatchObject({ ok: true });
   useExpenseStore.setState({ expenses: [] });
 });
 
