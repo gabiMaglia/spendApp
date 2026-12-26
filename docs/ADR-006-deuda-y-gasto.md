@@ -161,3 +161,14 @@ lo que me pagaron (ingreso). Al purgar un grupo, sus derivados se congelan en `p
 con el mismo id. Las réplicas viejas se tombstonearon (migración v2).
 
 decidido por · PO · 2026-09-29
+
+---
+
+## Enmienda 2026-12-26 (T-322) · Dentro de UN mismo gasto sí se netea
+
+**Decisión tomada por mandato autónomo del PO, a revisar con él.**
+
+T-225 dejó «con varios pagadores, la parte se reparte en proporción a lo que puso cada uno». En una cena de 100 pagada 50 y 50 a medias eso da dos deudas cruzadas de 25 y nadie puede salir del grupo. Dentro de un gasto se calcula por persona `puso − parte`; entre gastos distintos sigue sin compensarse.
+
+Vale sólo para gastos nuevos, marcados en el id (`n1_`): aplicarlo a los viejos reabriría pares ya saldados. Detalle y convivencia con 1.0.7 / 1.0.9 en `docs/ALGORITHMS.md` §3.
+

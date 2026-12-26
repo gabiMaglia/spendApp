@@ -1,5 +1,6 @@
 import i18n from '@/src/i18n';
 import { mismaPersona } from '@/src/store/identityAlias';
+import { puestoPor } from '@/src/algorithms/payers';
 import type { ActivityKind } from '@/src/store/selectors';
 import type { Expense } from '@/src/types/models';
 
@@ -38,9 +39,8 @@ export function miParteDelGasto(expense: Expense, currentUserId: string): number
   const miSplit = expense.splits.find(s => mismaPersona(s.userId, currentUserId));
   if (!miSplit) return null;
 
-  if (mismaPersona(expense.paidById, currentUserId)) {
-    const teDeben = expense.amount - miSplit.amount;
-    return teDeben > 0 ? teDeben : null;
-  }
+  // T-322: con varios pagadores cuenta lo que puse yo, no el total.
+  const puse = puestoPor(expense, id => mismaPersona(id, currentUserId));
+  if (puse > 0) return puse - miSplit.amount || null;
   return miSplit.amount > 0 ? -miSplit.amount : null;
 }
