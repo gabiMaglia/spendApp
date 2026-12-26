@@ -109,6 +109,11 @@ describe('respaldoDeInvitadoAdoptable (T-249)', () => {
     expect(respaldoDeInvitadoAdoptable(respaldoDeInvitado())).toBeNull();
   });
 
+  it('T-342: un presupuesto en 0 no es un dato propio, esté en la moneda que esté', () => {
+    usePersonalStore.setState({ budget: { currency: 'CLP', monthlyAmount: 0, includeOwedToMe: false } });
+    expect(respaldoDeInvitadoAdoptable(respaldoDeInvitado())).not.toBeNull();
+  });
+
   it('un grupo borrado (tombstone) no cuenta como dato propio', () => {
     useGroupStore.setState({ groups: [{ ...group('x'), isDeleted: true }] });
     expect(respaldoDeInvitadoAdoptable(respaldoDeInvitado())).not.toBeNull();
