@@ -59,7 +59,7 @@ it('si ya salí del grupo nuevo, del viejo se puede salir', () => {
   useAuthStore.setState({ currentUser: { id: 'a' } as User });
   useGroupStore.setState({ groups: [viejo] });
   useArchiveStore.getState().setArchived(viejo.id, true, 'limit');
-  anotarSucesorVisto(viejo.id);
+  anotarSucesorVisto(viejo.id, nuevo.id);
   const alerta = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   alerta.mockClear();
   const { result } = renderHook(() => useAccionesDeGrupo({
