@@ -208,6 +208,12 @@ export async function fetchAvatarIfMissing(
   if (!abierto) return;
   const avatar = openEnvelope(key, abierto.sealed);
   if (!avatar) return;
+  // T-333: una foto que no pasa no va a pasar la próxima vez. No se vuelve a
+  // pedir ESTA versión; una foto nueva trae otro digest y se pide igual.
+  if (!avatarValido(avatar)) {
+    intentosDeFetch.set(marcadorIntento, Number.POSITIVE_INFINITY);
+    return;
+  }
 
   useUserStore.getState().addOrUpdateUser({ ...local, avatar, avatarDigest });
 }
