@@ -46,6 +46,11 @@ export default function ContactClaimScreen() {
   // T-316: si el motor lo manda con la pantalla abierta, pasa a «enviado».
   const salioDespues = useLiveValue(() =>
     listPendingContactClaims().some(i => i.token === invite?.token && Boolean(i.claimSentBy)));
+  // Queda fijado: al confirmarse, el pendiente desaparece de la lista y sin esto
+  // la pantalla volvería a decir que no salió.
+  useEffect(() => {
+    if (salioDespues) setEstado(e => (e === 'sin_enviar' ? 'esperando' : e));
+  }, [salioDespues, estado]);
 
   async function handleAdd() {
     if (!invite || estado !== 'listo') return;
@@ -99,7 +104,7 @@ export default function ContactClaimScreen() {
     }
 
     if (estado === 'esperando' || estado === 'sin_enviar') {
-      const enviadoYa = estado === 'esperando' || salioDespues;
+      const enviadoYa = estado === 'esperando';
       // Sin sesión del buzón la causa no es (sólo) la conexión.
       const sinEnviarCuerpo = sinSesionDeSync()
         ? 'contact.claim.unsent_no_session_body'

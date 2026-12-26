@@ -58,6 +58,11 @@ export default function JoinGroupScreen() {
   // T-316: si el motor lo manda con la pantalla abierta, pasa a «enviado».
   const salioDespues = useLiveValue(() =>
     listPendingJoins().some(i => i.token === invite?.token && Boolean(i.claimSentBy)));
+  // Queda fijado: al confirmarse, el pendiente desaparece de la lista y sin esto
+  // la pantalla volvería a decir que no salió.
+  useEffect(() => {
+    if (salioDespues) setEstado(e => (e === 'sin_enviar' ? 'esperando' : e));
+  }, [salioDespues, estado]);
 
   const yaSoyMiembro = Boolean(
     invite && currentUser &&
@@ -124,7 +129,7 @@ export default function JoinGroupScreen() {
     }
 
     if (estado === 'esperando' || estado === 'sin_enviar') {
-      const enviadoYa = estado === 'esperando' || salioDespues;
+      const enviadoYa = estado === 'esperando';
       // Sin sesión del buzón la causa no es (sólo) la conexión.
       const sinEnviarCuerpo = sinSesionDeSync()
         ? 'join.unsent_no_session_body'

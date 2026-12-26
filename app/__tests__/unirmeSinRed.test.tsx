@@ -68,6 +68,12 @@ describe.each(casos)('pedido de $nombre sin red (T-316)', ({ Pantalla, ns, envia
     pendientes.mockReturnValue([{ token, claimSentBy: 'u1' }]);
     await act(async () => { await jest.advanceTimersByTimeAsync(2_100); });
     expect(s.getByText(`${ns}.pending_title`)).toBeTruthy();
+
+    // El otro confirma y el pendiente se va de la lista: no vuelve atrás.
+    pendientes.mockReturnValue([]);
+    await act(async () => { await jest.advanceTimersByTimeAsync(2_100); });
+    expect(s.getByText(`${ns}.pending_title`)).toBeTruthy();
+    expect(s.queryByText(`${ns}.unsent_title`)).toBeNull();
   });
 
   it('si el pedido no puede salir nunca, lo dice', async () => {
