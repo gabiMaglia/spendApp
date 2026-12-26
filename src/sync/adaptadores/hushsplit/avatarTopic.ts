@@ -114,8 +114,11 @@ export async function publishAvatarIfOwn(
   // guardada de antes de T-319) no se publica: 1.0.7 y 1.0.9 la dibujarían.
   if (!avatarValido(propio?.avatar)) return;
 
+  // T-343: la foto y su registro son de ESTA cuenta.
+  const cuenta = activeUserId();
   const digest = await digestOfJson(propio.avatar);
   const topic = await deriveAvatarTopic(key, currentUserId, digest);
+  if (activeUserId() !== cuenta) return;
 
   const ahora = Date.now();
   const entradaLedger = leerCubo(almacen, topic, deviceId, AVATAR_LEDGER_CKEY);
@@ -136,7 +139,6 @@ export async function publishAvatarIfOwn(
   // real que `publishToGroup#enviar` (`AVATAR_TIMEOUT_MS`, duplicado de
   // `PUBLICACION_TIMEOUT_MS`, no importado de `relaySync.ts` para no cerrar un
   // ciclo: `relaySync.ts` → `adaptadorHushSplit.ts` → `avatarTopic.ts`).
-  const cuenta = activeUserId();
   const controller = new AbortController();
   const cruda = sendEnvelope(topic, firmado, deviceId, false, undefined, controller.signal);
   const TIMEOUT = Symbol('avatar_timeout');
