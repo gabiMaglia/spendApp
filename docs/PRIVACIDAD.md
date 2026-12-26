@@ -143,8 +143,10 @@ Desde **Yo → Borrar cuenta** se borra, de tu teléfono:
 Y del buzón se sacan **los paquetes que dejó este teléfono** y **tu cuenta del buzón** (mail,
 identificador, clave pública y contadores; `supabase/012_borrar_mi_cuenta.sql`), en el momento. En
 el buzón de cada grupo queda **un último aviso cifrado**: lo que este teléfono tenía del grupo y tu
-perfil ya como «Cuenta borrada», sin nombre, mail ni foto. **Caduca solo a los 30 días.** Si
-no hay internet, se completa la próxima vez que abras la app con conexión. Si ya no tenés la app,
+perfil ya como «Cuenta borrada», sin nombre, mail ni foto. **Caduca solo a los 30 días.** Si no
+hay internet, se completa solo cuando abras la app con conexión: tu cuenta del buzón se borra al
+final, y pasados 7 días se borra aunque no se haya podido dejar el aviso. Si antes entraste con otra
+cuenta en ese teléfono, pedilo por mail. Si ya no tenés la app,
 se pide por mail desde la cuenta y se borra a mano en un máximo de 30 días.
 
 **Lo que ese botón no puede borrar, y hay que decirlo claro:**

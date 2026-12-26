@@ -18,8 +18,11 @@ import { topicsPublicadosPor, olvidarTopicsPublicados } from '@/src/sync/adaptad
 import { vaciarCola } from '@/src/sync/motor/relayQueue';
 import { deviceId } from '@/src/sync/motor/cursor';
 import { esYo } from '@/src/store/identityAlias';
-import { purgar, borrarCuentaDelServidor, terminado } from './deleteAccountRed';
-import { darDeBajaPush } from './push/iniciarPush';
+import {
+  purgar, purgaEnCurso, completarEnServidor, borrarCuentaSiToca, bajaDePushAntesDeBorrar, conTimeout, terminado,
+} from './deleteAccountRed';
+import { uidDeQuienBorra } from './sesionDelBorrado';
+import { recordError } from './errorLog';
 
 /**
  * Borrado de cuenta (T-074). Requisito duro de las dos tiendas.
@@ -52,10 +55,12 @@ export type DeleteOutcome = {
   /** > 0 ⇒ quedó buzón sin purgar; se reintenta al arrancar. */
   topicsPendientes: number;
   prendaDestruida: boolean;
+  /** `true` si falta algo del servidor (buzón o cuenta): se reintenta solo. */
+  pendiente: boolean;
 };
 
 const SIN_CUENTA: DeleteOutcome = {
-  ok: true, topicsPurgados: 0, topicsPendientes: 0, prendaDestruida: false,
+  ok: true, topicsPurgados: 0, topicsPendientes: 0, prendaDestruida: false, pendiente: false,
 };
 
 type Opciones = {
@@ -133,8 +138,12 @@ async function borrarConEnviosCerrados(
   } catch { /* el aviso es best-effort, por definición */ }
   detenerSyncDe(accountId);   // lo que agendó `leaveGroup`
 
+  const uidServidor = await uidDeQuienBorra(accountId);
   const diario: DeleteJournal = {
     accountId,
+    uidServidor,
+    // Desde el arranque: la sesión del buzón se conserva hasta que termine.
+    cuentaEnServidor: 'pendiente',
     // Los de grupo al final: si la cuota se agota reponiendo, lo demás ya se purgó.
     pendientes: [...topics.filter(t => !finales[t]), ...Object.keys(finales)],
     finales,
@@ -158,14 +167,21 @@ async function borrarConEnviosCerrados(
 
   // ── Fase 3 · Purgar el buzón ──────────────────────────────────────────────
   aviso('purgando');
-  await conTimeout(esperarEnviosEnVuelo().then(() => purgar(diario)), opts.timeoutMs ?? TIMEOUT_PURGA_MS);
+  const presupuesto = opts.timeoutMs ?? TIMEOUT_PURGA_MS;
+  // Puede seguir de fondo después del presupuesto: si entra alguien, se corta.
+  const nadieMas = async () => {
+    const u = useAuthStore.getState().currentUser;
+    return !u || (u.id === accountId && !diario.salio);
+  };
+  await conTimeout(esperarEnviosEnVuelo().then(() => purgar(diario, nadieMas)), presupuesto);
 
   // ── Fase 3b · La cuenta en el servidor (auditoría pre-tiendas, B-1) ──────
-  await bajaDePushAntesDeBorrar(opts.timeoutMs ?? TIMEOUT_PURGA_MS);
-  await conTimeout(borrarCuentaDelServidor(diario).then(() => undefined), opts.timeoutMs ?? TIMEOUT_PURGA_MS);
+  // Al final (T-314): sin la sesión no se puede purgar ni publicar lo que falte.
+  await bajaDePushAntesDeBorrar(presupuesto);
+  await conTimeout(borrarCuentaSiToca(diario).then(() => undefined), presupuesto);
 
   // ── Fase 3c · Cerrar la sesión (ahora sí) ────────────────────────────────
-  cerrarSesionDe(accountId, diario.cuentaEnServidor === 'pendiente');
+  salir(diario);
   if (diario.cuentaEnServidor !== 'pendiente') {
     try { await signOutOfDirectory(); } catch { /* … */ }
   }
@@ -184,63 +200,81 @@ async function borrarConEnviosCerrados(
     try { clearErrors(); } catch { /* … */ }
   }
 
-  if (terminado(diario)) {
-    try { clearJournal(); } catch { /* … */ }
-  }
-
-  return {
-    ok: true,
-    topicsPurgados: diario.purgados,
-    topicsPendientes: diario.pendientes.length,
-    prendaDestruida: puedeDestruir,
-  };
+  return resultado(diario, puedeDestruir);
 }
 
+let reanudando: Promise<DeleteOutcome | null> | null = null;
+
 /**
- * Retoma un borrado interrumpido. Se llama en el arranque, sin bloquearlo.
+ * Retoma un borrado interrumpido. Se llama sin bloquear: al arrancar, al volver
+ * al frente y cada tanto (`reintentoDeBorrado`).
  *
  * Idempotente: sin diario no hace nada y **no toca la red**.
  */
-export async function resumePendingDeletion(): Promise<DeleteOutcome | null> {
+export function resumePendingDeletion(): Promise<DeleteOutcome | null> {
+  return (reanudando ??= reanudar().finally(() => { reanudando = null; }));
+}
+
+async function reanudar(): Promise<DeleteOutcome | null> {
   const diario = readJournal();
-  if (!diario) return null;
+  if (!diario || purgaEnCurso(diario)) return null;
+
+  const actual = useAuthStore.getState().currentUser?.id;
+  // El mismo Google o Apple vuelve a dar el mismo id (T-188a): si salió y está
+  // de nuevo adentro, seguir sería borrarle la cuenta que está usando.
+  if (actual === diario.accountId && diario.salio) {
+    recordError({ message: 'borrado de cuenta: cancelado, la cuenta volvió a entrar', fatal: false });
+    try { clearJournal(); } catch { /* … */ }
+    return null;
+  }
 
   // T-265: si la app murió antes de la fase local, la cuenta sigue viva y
   // «anonimizada»; se termina el barrido (idempotente) antes de tocar la red.
-  // La sesión se cierra DESPUÉS de `deleteMyAccount`, que la necesita.
-  detenerSyncDe(diario.accountId);
-  borrarLoLocal(diario.accountId);
-
-  // T-314: si la app murió antes del barrido, la cuenta sigue activa y su sync
-  // podría publicar encima de la purga.
-  const esLaActiva = useAuthStore.getState().currentUser?.id === diario.accountId;
+  const sinSalir = !diario.salio;
+  // T-314: con la cuenta todavía activa, su sync podría publicar encima de la purga.
+  const esLaActiva = actual === diario.accountId;
+  if (sinSalir) {
+    detenerSyncDe(diario.accountId);
+    borrarLoLocal(diario.accountId);
+  }
   if (esLaActiva) cerrarEnvios();
-  if (diario.pendientes.length > 0) {
-    await purgar(diario);
-  }
-  if (diario.cuentaEnServidor === 'pendiente') {
-    await bajaDePushAntesDeBorrar(TIMEOUT_PURGA_MS);
-    // Recién ahora se cierra la sesión que se conservó para este reintento.
-    if (await borrarCuentaDelServidor(diario)) {
-      try { await signOutOfDirectory(); } catch { /* … */ }
+  try {
+    await completarEnServidor(diario, TIMEOUT_PURGA_MS);
+    if (sinSalir) salir(diario);
+    // Sin nadie adentro, este teléfono no debe recibir más avisos.
+    if (!useAuthStore.getState().currentUser && diario.cuentaEnServidor === 'pendiente') {
+      await bajaDePushAntesDeBorrar(TIMEOUT_PURGA_MS);
     }
+  } finally {
+    if (esLaActiva) abrirEnvios();
   }
-  cerrarSesionDe(diario.accountId, diario.cuentaEnServidor === 'pendiente');
-  if (esLaActiva) abrirEnvios();
 
   const puedeDestruir = puedeDestruirIdentidad(diario);
   if (puedeDestruir) {
     try { destruirIdentidadDelAparato(); } catch { /* … */ }
   }
+  return resultado(diario, puedeDestruir);
+}
+
+/** Cierra la sesión de la app y deja anotado que esa cuenta ya salió. */
+function salir(diario: DeleteJournal): void {
+  cerrarSesionDe(diario.accountId, diario.cuentaEnServidor === 'pendiente');
+  diario.salio = true;
+  if (!terminado(diario)) {
+    try { writeJournal(diario); } catch { /* … */ }
+  }
+}
+
+function resultado(diario: DeleteJournal, prendaDestruida: boolean): DeleteOutcome {
   if (terminado(diario)) {
     try { clearJournal(); } catch { /* … */ }
   }
-
   return {
     ok: true,
     topicsPurgados: diario.purgados,
     topicsPendientes: diario.pendientes.length,
-    prendaDestruida: puedeDestruir,
+    prendaDestruida,
+    pendiente: !terminado(diario),
   };
 }
 
@@ -329,22 +363,4 @@ function esLaUltimaCuenta(accountId: string): boolean {
     // destruirla de menos es irreversible.
     return false;
   }
-}
-
-/**
- * T-299 (ADR-018): `unregister_push` exige sesión y `delete_my_account` la
- * destruye, así que la baja va ANTES. Idempotente (sin registro no toca la red)
- * y con medio presupuesto propio: una baja colgada no frena el borrado.
- */
-function bajaDePushAntesDeBorrar(presupuestoMs: number): Promise<void> {
-  return conTimeout(darDeBajaPush(), presupuestoMs / 2);
-}
-
-/** El presupuesto de red. Al vencer se sigue: el usuario no espera a internet. */
-function conTimeout(p: Promise<void>, ms: number): Promise<void> {
-  return new Promise<void>(resolve => {
-    const t = setTimeout(resolve, ms);
-    void p.then(() => { clearTimeout(t); resolve(); })
-          .catch(() => { clearTimeout(t); resolve(); });
-  });
 }

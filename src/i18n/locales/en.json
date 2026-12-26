@@ -789,7 +789,7 @@
     "kept_title": "This can't be deleted, and it matters that you know",
     "kept_1": "You automatically leave the groups where you don't owe and aren't owed anything. In the ones where you had a balance, the group keeps seeing it under your name as \"Deleted account\".",
     "kept_2": "We remove from the mailbox the packets this phone left there and leave one last encrypted notice for your groups, without your name or photo, which expires after 30 days. Any left by another install also expire on their own after 30 days.",
-    "no_server": "We also delete your mailbox account: your email and identifier, if you signed in with Google or Apple. If there's no internet right now, it completes the next time you open the app online.",
+    "no_server": "We also delete your account from the mailbox: your email and identifier, if you signed in with Google or Apple. If it can't be done now, it completes on its own when you open the app with a connection, after 7 days at the latest, as long as you don't sign in with another account on this phone.",
     "debts": "If you had open debts, deleting your account doesn't cancel them: the group still sees what was owed. Your expenses are the other side of other people's balances.",
     "peers_note": "People in your groups will stop seeing your name and photo the next time they sync, if they do so within 30 days.",
     "confirm": "Delete my account",
@@ -797,7 +797,7 @@
     "confirm_body": "This can't be undone.",
     "working": "Deleting…",
     "anon_name": "Deleted account",
-    "partial": "Your account was deleted. Something was left in the mailbox that couldn't be removed; it will be retried when you open the app.",
+    "partial": "Your data is already deleted from this phone, but the mailbox part isn't finished. The app retries on its own when you open it with a connection; if it couldn't notify your groups within 7 days, it deletes your account anyway. Don't sign in with another account on this phone until then.",
     "web": "See this information on the web"
   },
   "captcha": {

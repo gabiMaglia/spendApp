@@ -3,6 +3,10 @@ import { deleteMyAccount, deleteMyEnvelopes, sendEnvelope } from '@/src/sync/ada
 import { permitirEnvio } from '@/src/sync/adaptadores/supabase/compuerta';
 import { olvidarCursor } from '@/src/sync/motor/relayEngine';
 import { recordError } from './errorLog';
+import { duenioDeLaSesion } from './sesionDelBorrado';
+import { darDeBajaPush } from './push/iniciarPush';
+import { isRelayConfigured } from '@/src/sync/adaptadores/supabase/relayClient';
+import { signOutOfDirectory } from '@/src/sync/sesion/directoryAuth';
 
 /**
  * Las fases de red del borrado de cuenta (T-074), con su diario: purgar el
@@ -20,8 +24,27 @@ import { recordError } from './errorLog';
  * hechas. Cortado en el medio, el buzón queda como lo dejaba la purga sola; el
  * reintento vuelve a purgar (se lleva lo que hubiera salido a medias) y publica.
  */
-export async function purgar(diario: DeleteJournal): Promise<void> {
+export function purgar(diario: DeleteJournal, puedeSeguir = async () => true): Promise<void> {
+  // Una sola a la vez por diario: dos corridas publicarían el estado final dos veces.
+  const clave = claveDe(diario);
+  const previa = enVuelo.get(clave);
+  if (previa) return previa;
+  const corrida = purgarPendientes(diario, puedeSeguir).finally(() => { enVuelo.delete(clave); });
+  enVuelo.set(clave, corrida);
+  return corrida;
+}
+
+const enVuelo = new Map<string, Promise<void>>();
+const claveDe = (d: DeleteJournal) => `${d.accountId}:${d.startedAt}`;
+
+export function purgaEnCurso(diario: DeleteJournal): boolean {
+  return enVuelo.has(claveDe(diario));
+}
+
+async function purgarPendientes(diario: DeleteJournal, puedeSeguir: () => Promise<boolean>): Promise<void> {
   for (const topic of [...diario.pendientes]) {
+    // Entre un topic y otro pudo entrar alguien.
+    if (!(await puedeSeguir())) break;
     let r;
     try {
       r = await deleteMyEnvelopes(topic);
@@ -77,6 +100,15 @@ function guardar(diario: DeleteJournal): void {
   try { writeJournal(diario); } catch { /* … */ }
 }
 
+/** Se deja de intentar: lo que quede en el buzón caduca solo a los 30 días. */
+export function abandonar(diario: DeleteJournal, porque: string): void {
+  diario.pendientes = [];
+  delete diario.finales;
+  if (diario.cuentaEnServidor === 'pendiente') diario.cuentaEnServidor = 'abandonada';
+  recordError({ message: `borrado de cuenta: ${porque}`, fatal: false });
+  guardar(diario);
+}
+
 /** ¿Ya no queda nada por reintentar? Ni sobres ni la cuenta en el servidor. */
 export function terminado(diario: DeleteJournal): boolean {
   return diario.pendientes.length === 0 && diario.cuentaEnServidor !== 'pendiente';
@@ -120,3 +152,57 @@ export async function borrarCuentaDelServidor(diario: DeleteJournal): Promise<bo
 }
 
 const MAX_INTENTOS_SIN_SESION = 5;
+
+/** Pasado esto, la cuenta del servidor se borra aunque no se haya publicado todo. */
+export const PLAZO_BORRADO_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Lo que falta en el servidor, sólo con la sesión de quien pidió el borrado.
+ * Pasado el plazo se cierra igual: borrando la cuenta si la sesión es la suya,
+ * o abandonando si no lo es (nunca a ciegas).
+ */
+export async function completarEnServidor(diario: DeleteJournal, presupuestoMs: number): Promise<void> {
+  const esSuya = async () => (await duenioDeLaSesion(diario)) === 'propia';
+  const vencido = Date.now() - diario.startedAt >= PLAZO_BORRADO_MS;
+  const duenio = await duenioDeLaSesion(diario);
+
+  if (duenio !== 'propia') {
+    if (duenio === 'ajena' && vencido) abandonar(diario, 'plazo vencido sin su sesión');
+    return;
+  }
+  if (diario.pendientes.length > 0) await purgar(diario, esSuya);
+  if (diario.cuentaEnServidor !== 'pendiente') return;
+
+  await bajaDePushAntesDeBorrar(presupuestoMs);
+  if (!(await borrarCuentaSiToca(diario))) return;
+  try { await signOutOfDirectory(); } catch { /* … */ }
+}
+
+/** `true` si la cuenta del servidor quedó resuelta en esta llamada. */
+export async function borrarCuentaSiToca(diario: DeleteJournal): Promise<boolean> {
+  const vencido = Date.now() - diario.startedAt >= PLAZO_BORRADO_MS;
+  // Sin relay no hay nada que publicar primero.
+  if (diario.pendientes.length > 0 && !vencido && isRelayConfigured()) return false;
+  if ((await duenioDeLaSesion(diario)) !== 'propia') return false;
+  if (!(await borrarCuentaDelServidor(diario))) return false;
+  if (vencido && diario.pendientes.length > 0) abandonar(diario, 'plazo vencido con envíos pendientes');
+  return true;
+}
+
+/**
+ * T-299 (ADR-018): `unregister_push` exige sesión y `delete_my_account` la
+ * destruye, así que la baja va ANTES. Idempotente (sin registro no toca la red)
+ * y con medio presupuesto propio: una baja colgada no frena el borrado.
+ */
+export function bajaDePushAntesDeBorrar(presupuestoMs: number): Promise<void> {
+  return conTimeout(darDeBajaPush(), presupuestoMs / 2);
+}
+
+/** El presupuesto de red. Al vencer se sigue: el usuario no espera a internet. */
+export function conTimeout(p: Promise<void>, ms: number): Promise<void> {
+  return new Promise<void>(resolve => {
+    const t = setTimeout(resolve, ms);
+    void p.then(() => { clearTimeout(t); resolve(); })
+          .catch(() => { clearTimeout(t); resolve(); });
+  });
+}

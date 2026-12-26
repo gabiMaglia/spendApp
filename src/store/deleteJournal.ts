@@ -39,6 +39,10 @@ export type DeleteJournal = {
   finales?: Record<string, string[]>;
   /** `sender` con el que salen los `finales`. */
   emisor?: string;
+  /** Uid del servidor de quien pidió el borrado. Ausente en diarios de 1.0.9. */
+  uidServidor?: string;
+  /** Lo local ya se barrió y se cerró sesión: si la cuenta vuelve, entró de nuevo. */
+  salio?: boolean;
   /**
    * La cuenta en el servidor (auditoría pre-tiendas, B-1). `'pendiente'` = no
    * se pudo borrar (sin red): la sesión del buzón se conserva y se reintenta al
