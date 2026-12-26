@@ -19,12 +19,12 @@ export function useExportarCsv() {
   // El sistema rechaza un segundo share mientras hay uno abierto.
   const enCurso = useRef(false);
 
-  async function exportar(prefijo: string, titulo: string, armar: () => string | null) {
+  async function exportar(prefijo: string, titulo: string, vacio: string, armar: () => string | null) {
     if (enCurso.current) return;
     enCurso.current = true;
     try {
       const csv = armar();
-      if (csv === null) Alert.alert(t('csv.empty'));
+      if (csv === null) Alert.alert(vacio);
       else await compartirArchivoTemporal(csvFileName(prefijo), csv, titulo, TIPO_CSV);
     } catch {
       Alert.alert(t('csv.error'));
@@ -40,13 +40,13 @@ export function useExportarCsv() {
   });
 
   return {
-    handleExportGruposCsv: () => exportar('grupos', t('csv.export_groups'), () => expensesToCsv({
+    handleExportGruposCsv: () => exportar('grupos', t('csv.export_groups'), t('csv.empty'), () => expensesToCsv({
       ...comunes(),
       expenses: useExpenseStore.getState().expenses,
       payments: usePaymentStore.getState().payments,
       groups: useGroupStore.getState().groups,
     })),
-    handleExportPersonalCsv: () => exportar('personal', t('csv.export_personal'), () => personalToCsv({
+    handleExportPersonalCsv: () => exportar('personal', t('csv.export_personal'), t('csv.empty_personal'), () => personalToCsv({
       ...comunes(),
       entries: usePersonalStore.getState().entries,
     })),

@@ -804,6 +804,8 @@
     "export_groups": "Despesas dos grupos",
     "export_personal": "Movimentações pessoais",
     "read_only_sub": "Para ler no Excel ou Google Planilhas. Não pode ser restaurado.",
+    "personal_sub": "Só os que você adicionou em Pessoal. Os dos grupos vão em «Despesas dos grupos». Não pode ser restaurado.",
+    "empty_personal": "Você ainda não adicionou nada em Pessoal. Os dos grupos são exportados em «Despesas dos grupos».",
     "empty": "Ainda não há nada para exportar.",
     "error": "Não foi possível exportar o CSV.",
     "col_date": "Data",

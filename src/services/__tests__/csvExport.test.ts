@@ -49,8 +49,47 @@ describe('csvField y toCsv', () => {
   });
 
   it('neutraliza tab y retorno al principio', () => {
-    expect(csvField('\t=1')).toBe(`"'\t=1"`);
-    expect(csvField('\r=1')).toBe(`"'\r=1"`);
+    expect(csvField('\t=1')).toBe(`"'\t'=1"`);
+    expect(csvField('\r=1')).toBe(`"'\r'=1"`);
+  });
+
+  // Lector tolerante, como una planilla: parte por SU separador, y las comillas
+  // sólo valen si la celda empieza con ellas.
+  const celdasSegun = (csv: string, sep: string): string[] => {
+    const out: string[] = [];
+    let i = 0;
+    while (i <= csv.length) {
+      let v = '';
+      if (csv[i] === '"') {
+        for (i++; i < csv.length; i++) {
+          if (csv[i] !== '"') v += csv[i];
+          else if (csv[i + 1] === '"') { v += '"'; i++; } else { i++; break; }
+        }
+      }
+      while (i < csv.length && csv[i] !== sep && csv[i] !== '\n' && csv[i] !== '\r') v += csv[i++];
+      out.push(v);
+      i++;
+    }
+    return out;
+  };
+
+  it.each([
+    'x,=HYPERLINK(A1),y', 'x;=HYPERLINK(A1);y', 'x\t=1+1', 'x\n=1+1', 'x\r=1+1',
+    'x, =1+1', 'x,"=1+1",y', 'x;"=1+1";y', 'x,\u00A0@SUM(A1)', ' =1+1', '\u00A0=1+1', '＝1+1', 'x,＝1+1',
+    '\t=1+1', '\r\n=1+1', 'x,,=1', 'x,;=1',
+  ])('ninguna celda arranca como fórmula, abra la planilla con el separador que abra: %j', texto => {
+    for (const nuestro of [',', ';']) {
+      const csv = toCsv([['a', texto, 'b']], nuestro).slice(1);
+      for (const suyo of [',', ';', '\t']) {
+        for (const celda of celdasSegun(csv, suyo)) expect(celda.trim()).not.toMatch(/^[=+\-@＝＋－＠]/);
+      }
+    }
+  });
+
+  it('un texto común con comas y guiones queda igual', () => {
+    for (const s of ['Pan, leche y café', 'Ida - vuelta', 'Super 3x2 = oferta', 'ana@mail']) {
+      expect(csvField(s).replace(/^"|"$/g, '')).toBe(s);
+    }
   });
 
   it('un número negativo sigue siendo un número', () => {

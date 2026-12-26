@@ -2,6 +2,7 @@ import type { CurrencyCode, AppLang } from '@/src/constants/currencies';
 import { getCurrency } from '@/src/constants/currencies';
 import { expensePayers } from '@/src/algorithms/payers';
 import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
+import { esGastoDeTraspaso } from '@/src/algorithms/traspaso';
 import { unirMovimientos } from '@/src/algorithms/unirMovimientos';
 import type { Expense, Group, Payment, PersonalEntry, PersonalEntryKind } from '@/src/types/models';
 
@@ -24,12 +25,23 @@ type Comunes = { userName: (id: string) => string; t: Traductor; lang: AppLang }
 const formatoDe = (lang: AppLang) =>
   lang === 'en' ? { sep: ',', decimal: '.' } : { sep: ';', decimal: ',' };
 
+// Dónde podría empezar una celda y lo que la volvería fórmula. No alcanza con el
+// principio del texto ni con entrecomillar: si la planilla usa otro separador que
+// el nuestro, las comillas quedan en el medio de la celda y no protegen, así que
+// en «x,=HYPERLINK(…)» la coma sí abre una celda. Incluye espacios y comillas
+// antes del signo, y los signos de ancho completo.
+const POSIBLE_FORMULA = /(^[^\S\t\r\n]*|[,;\t\r\n](?:[^\S\t\r\n]|")*)(?=[=+\-@＝＋－＠])/g;
+
 export function csvField(value: unknown, sep = ','): string {
   let s = value === null || value === undefined ? '' : String(value);
   // Texto ajeno que la planilla ejecutaría como fórmula. Un negativo no lo es.
-  if (/^[=+\-@\t\r\n]/.test(s) && !/^-\d+([.,]\d+)?$/.test(s)) s = `'${s}`;
-  // Se entrecomillan los tres separadores: si la planilla elige otro que el
-  // nuestro, un texto ajeno no puede abrir una celda nueva con una fórmula.
+  if (!/^-\d+([.,]\d+)?$/.test(s)) {
+    s = s.replace(POSIBLE_FORMULA, (_, antes: string) => {
+      const corte = /^[,;\t\r\n]/.test(antes) ? 1 : 0;
+      return `${antes.slice(0, corte)}'${antes.slice(corte)}`;
+    });
+    if (/^[\t\r\n]/.test(s)) s = `'${s}`;
+  }
   if (s.includes('"') || /[\n\r\t;]/.test(s) || (s.includes(',') && !/^-?\d+,\d+$/.test(s)) || s.includes(sep)) {
     return `"${s.replace(/"/g, '""')}"`;
   }
@@ -69,7 +81,8 @@ function archivo(encabezado: string[], filas: { date: number; celdas: string[] }
 }
 
 // El traspaso de saldo entre grupos no es un consumo (T-311).
-const tipoDeGasto = (e: Expense) => (e.id.startsWith('tra_') ? 'csv.type_transfer' : 'csv.type_expense');
+const tipoDeGasto = (e: Expense, groups: readonly Group[]) =>
+  (esGastoDeTraspaso(e, groups) ? 'csv.type_transfer' : 'csv.type_expense');
 
 /** Gastos y pagos de los grupos. `null` si no hay nada que exportar. */
 export function expensesToCsv({
@@ -83,7 +96,7 @@ export function expensesToCsv({
   const gastos = expenses.filter(e => !e.isDeleted).map(e => ({
     date: e.date,
     celdas: [
-      fechaIso(e.date), t(tipoDeGasto(e)), nombreDeGrupo(e.groupId), e.description,
+      fechaIso(e.date), t(tipoDeGasto(e, groups)), nombreDeGrupo(e.groupId), e.description,
       t(`categories.${e.category}`), e.currency, montoPlano(e.amount, e.currency, decimal),
       partes(expensePayers(e), e.currency), t(`expense.split_mode_${e.splitMode}`),
       partes(e.splits, e.currency), e.note ?? '',

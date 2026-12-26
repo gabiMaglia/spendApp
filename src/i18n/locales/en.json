@@ -804,6 +804,8 @@
     "export_groups": "Group expenses",
     "export_personal": "Personal transactions",
     "read_only_sub": "To read in Excel or Google Sheets. It cannot be restored.",
+    "personal_sub": "Only the ones you added in Personal. Your group activity goes in “Group expenses”. It cannot be restored.",
+    "empty_personal": "You haven't added anything in Personal yet. Your group activity is exported in “Group expenses”.",
     "empty": "There is nothing to export yet.",
     "error": "The CSV could not be exported.",
     "col_date": "Date",

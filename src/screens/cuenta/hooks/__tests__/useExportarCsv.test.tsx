@@ -1,12 +1,14 @@
 import React from 'react';
 import { Alert } from 'react-native';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import { SeccionRespaldo } from '@/src/screens/cuenta/components/SeccionRespaldo';
 import { useRespaldo } from '@/src/screens/cuenta/hooks/useRespaldo';
 import { useExpenseStore } from '@/src/store/expenseStore';
+import { useGroupStore } from '@/src/store/groupStore';
+import { usePaymentStore } from '@/src/store/paymentStore';
 import { usePersonalStore } from '@/src/store/personalStore';
-import type { Expense, PersonalEntry } from '@/src/types/models';
+import type { Expense, Payment, PersonalEntry } from '@/src/types/models';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
 
@@ -27,17 +29,24 @@ describe('exportar CSV desde Cuenta → Respaldo (T-323)', () => {
     jest.spyOn(Alert, 'alert').mockClear();
     useExpenseStore.setState({ expenses: [] });
     usePersonalStore.setState({ entries: [] });
+    usePaymentStore.setState({ payments: [] });
+    useGroupStore.setState({ groups: [] });
   });
 
   it('avisa que el CSV no sirve para restaurar', () => {
     const r = render(<Pantalla />);
-    expect(r.getAllByText('csv.read_only_sub')).toHaveLength(2);
+    expect(r.getByText('csv.read_only_sub')).toBeTruthy();
+    // El personal dice además que los de grupos van en el otro archivo.
+    expect(r.getByText('csv.personal_sub')).toBeTruthy();
   });
 
-  it.each(['csv.export_groups', 'csv.export_personal'])('sin datos, %s avisa y no comparte', async fila => {
+  it.each([
+    ['csv.export_groups', 'csv.empty'],
+    ['csv.export_personal', 'csv.empty_personal'],
+  ])('sin datos, %s avisa y no comparte', async (fila, aviso) => {
     const r = render(<Pantalla />);
     fireEvent.press(r.getByText(fila));
-    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('csv.empty'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith(aviso));
     expect(mockCompartir).not.toHaveBeenCalled();
   });
 
@@ -54,6 +63,23 @@ describe('exportar CSV desde Cuenta → Respaldo (T-323)', () => {
     expect(nombre).toMatch(/^hushsplit-grupos-.*\.csv$/);
     expect(contenido).toContain('Cena');
     expect(tipo).toEqual({ mimeType: 'text/csv', UTI: 'public.comma-separated-values-text' });
+  });
+
+  it('los pagos entre miembros también salen, y dos toques comparten una vez', async () => {
+    let terminar = () => {};
+    mockCompartir.mockImplementation(() => new Promise<void>(res => { terminar = res; }));
+    useGroupStore.setState({ groups: [{ id: 'g1', name: 'Viaje', memberIds: ['ua', 'ub'] }] } as never);
+    usePaymentStore.setState({ payments: [{
+      id: 'y1', groupId: 'g1', fromUserId: 'ub', toUserId: 'ua', amount: 2550, currency: 'ARS',
+      date: NOW, createdAt: NOW, createdById: 'ub', updatedAt: NOW, isDeleted: false,
+    } as Payment] });
+    const r = render(<Pantalla />);
+    fireEvent.press(r.getByText('csv.export_groups'));
+    fireEvent.press(r.getByText('csv.export_groups'));
+    await waitFor(() => expect(mockCompartir).toHaveBeenCalledTimes(1));
+    expect(mockCompartir.mock.calls[0][1]).toContain('csv.type_payment');
+    await act(async () => { terminar(); });
+    expect(mockCompartir).toHaveBeenCalledTimes(1);
   });
 
   it('comparte los movimientos personales guardados', async () => {

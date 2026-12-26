@@ -54,7 +54,7 @@ export function SeccionRespaldo({ respaldo }: { respaldo: ReturnType<typeof useR
       <Band>
         <LinkRow label={t('csv.export_groups')} icon="grid-outline" sub={t('csv.read_only_sub')}
                  onPress={handleExportGruposCsv} />
-        <LinkRow label={t('csv.export_personal')} icon="grid-outline" sub={t('csv.read_only_sub')}
+        <LinkRow label={t('csv.export_personal')} icon="grid-outline" sub={t('csv.personal_sub')}
                  onPress={handleExportPersonalCsv} last />
       </Band>
     </>

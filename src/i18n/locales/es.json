@@ -804,6 +804,8 @@
     "export_groups": "Gastos de grupos",
     "export_personal": "Movimientos personales",
     "read_only_sub": "Para leer en Excel o Google Sheets. No se puede restaurar.",
+    "personal_sub": "Sólo los que cargaste en Personal. Lo de tus grupos va en «Gastos de grupos». No se puede restaurar.",
+    "empty_personal": "No cargaste movimientos en Personal todavía. Lo de tus grupos se exporta en «Gastos de grupos».",
     "empty": "No hay nada para exportar todavía.",
     "error": "No se pudo exportar el CSV.",
     "col_date": "Fecha",
