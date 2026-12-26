@@ -19,7 +19,7 @@ import { useArchiveStore } from '@/src/store/archiveStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { hapticSeleccionar } from '@/src/utils/haptics';
-import { esYo } from '@/src/store/identityAlias';
+import { esYo, miIdEnElGrupo } from '@/src/store/identityAlias';
 import { useColors } from '@/src/skins/useSkin';
 import { hintDe, puedeGuardarSaldo } from '@/src/screens/settle/saldoDeGrupo';
 import { useDeudaDelPar } from '@/src/screens/settle/hooks/useDeudaDelPar';
@@ -112,8 +112,8 @@ function SaldarEnGrupo() {
   // El que paga soy yo salvo que esté editando el pago de otro: entrar y tener
   // que corregir "de quién sale la plata" es un paso que nadie quiere dar.
   const [fromId,    setFromId]    = useState(
-    currentUser && (defaultGroup?.memberIds.some(esYo) ?? false)
-      ? currentUser.id
+    defaultGroup?.memberIds.some(esYo)
+      ? miIdEnElGrupo(defaultGroup.memberIds)
       : (defaultGroup?.memberIds[0] ?? ''),
   );
   const [toId, setToId] = useState(
@@ -154,8 +154,11 @@ function SaldarEnGrupo() {
     const g = groups.find(x => x.id === id);
     const mems = g?.memberIds ?? [];
     setGroupId(id);
-    if (!isPrefilled) {
-      const newFrom = currentUser && mems.includes(currentUser.id) ? currentUser.id : (mems[0] ?? '');
+    // Mi id puede ser otro en el grupo nuevo, también con el par precargado.
+    if (isPrefilled) {
+      if (esYo(fromId) && mems.some(esYo)) setFromId(miIdEnElGrupo(mems));
+    } else {
+      const newFrom = mems.some(esYo) ? miIdEnElGrupo(mems) : (mems[0] ?? '');
       const newTo   = mems.filter(uid => uid !== newFrom)[0] ?? '';
       setFromId(newFrom);
       setToId(newTo);

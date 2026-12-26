@@ -121,6 +121,21 @@ export function esYo(id: string | null | undefined): boolean {
 }
 
 /**
+ * **Con qué id figuro en este grupo** (T-337). Es el que va en la plata que se
+ * escribe (pagador, reparto, from/to): los demás no tienen mis alias, así que
+ * un id que no está en su roster es un desconocido.
+ *
+ * Con varias identidades mías en el roster gana la activa (es la que tiene
+ * perfil y claves publicadas); sin la activa, el menor de los alias, para que
+ * no dependa del orden del roster. Si no figuro, el id activo.
+ */
+export function miIdEnElGrupo(roster: readonly string[]): string {
+  const uid = activeUserId() ?? '';
+  if (roster.includes(uid)) return uid;
+  return roster.filter(esYo).sort()[0] ?? uid;
+}
+
+/**
  * ¿Estos dos ids son la misma persona?
  *
  * **Es el primitivo que pueden usar los módulos que el sobre alcanza.** Como
