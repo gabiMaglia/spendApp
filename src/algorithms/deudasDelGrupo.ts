@@ -2,6 +2,7 @@ import type { CurrencyCode } from '@/src/constants/currencies';
 import type { Expense, Payment } from '@/src/types/models';
 import { convertMinorAmount } from '@/src/algorithms/calculateBalances';
 import { expensePayers } from '@/src/algorithms/payers';
+import { netaEnElGasto } from '@/src/algorithms/marcaDeReparto';
 import { idCanonico, rosterCanonico } from '@/src/store/identityAlias';
 
 /**
@@ -13,6 +14,8 @@ import { idCanonico, rosterCanonico } from '@/src/store/identityAlias';
  * en contra (60), la app mostraba «Te deben 140 · Debés 0»: los 60 que debía el
  * PO desaparecían. Acá cada dirección se lleva por separado y cada una baja
  * sólo con su propio pago.
+ *
+ * Dentro de UN gasto marcado (T-322) sí se compensa: ver `netear`.
  *
  * Invariante (test de propiedad): para cada persona, Σ lo que le deben − Σ lo
  * que debe = su neto de `calculateBalancesByCurrency`. El total no cambia; sólo
@@ -26,6 +29,27 @@ export type DeudaPar = { deudor: string; acreedor: string; currency: CurrencyCod
 
 export type TotalesDeUsuario = { currency: CurrencyCode; owedToYou: number; youOwe: number };
 
+type Monto = { userId: string; monto: number };
+
+const total = (lista: Monto[]) => lista.reduce((s, x) => s + x.monto, 0);
+
+/**
+ * T-322: por persona, `puso − parte`. Sólo quien queda debiendo le debe a quien
+ * puso de más; con un solo pagador da lo mismo que sin netear. Se respeta el
+ * orden de `splits` y `payers` (viaja en el registro), así los centavos caen
+ * igual en todos los teléfonos. Si las partes no suman lo pagado, no se toca.
+ */
+function netear(partes: Monto[], pagadores: Monto[]): { partes: Monto[]; pagadores: Monto[] } {
+  if (total(partes) !== total(pagadores)) return { partes, pagadores };
+  const saldo = new Map<string, number>();
+  for (const p of pagadores) saldo.set(p.userId, (saldo.get(p.userId) ?? 0) + p.monto);
+  for (const s of partes) saldo.set(s.userId, (saldo.get(s.userId) ?? 0) - s.monto);
+  const quedan = (lista: Monto[], signo: 1 | -1) => [...new Set(lista.map(x => x.userId))]
+    .map(userId => ({ userId, monto: signo * saldo.get(userId)! }))
+    .filter(x => x.monto > 0);
+  return { partes: quedan(partes, -1), pagadores: quedan(pagadores, 1) };
+}
+
 /**
  * Reparte las partes de un gasto entre quienes lo pagaron, en enteros, con los
  * dos márgenes EXACTOS: lo que debe cada participante suma su parte, y lo que
@@ -33,16 +57,13 @@ export type TotalesDeUsuario = { currency: CurrencyCode; owedToYou: number; youO
  * los centavos que sobran se asignan en orden (determinístico, igual en todos
  * los teléfonos).
  */
-function repartirEntrePagadores(
-  partes: { userId: string; monto: number }[],
-  pagadores: { userId: string; monto: number }[],
-): number[][] {
-  const total = pagadores.reduce((s, p) => s + p.monto, 0);
+function repartirEntrePagadores(partes: Monto[], pagadores: Monto[]): number[][] {
+  const puesto = total(pagadores);
   const m = partes.map(() => pagadores.map(() => 0));
-  if (total <= 0) return m;
+  if (puesto <= 0) return m;
 
   partes.forEach((s, i) => pagadores.forEach((p, j) => {
-    m[i][j] = Math.floor((s.monto * p.monto) / total);
+    m[i][j] = Math.floor((s.monto * p.monto) / puesto);
   }));
   const restoFila = partes.map((s, i) => s.monto - m[i].reduce((a, b) => a + b, 0));
   const restoCol = pagadores.map((p, j) => p.monto - m.reduce((a, fila) => a + fila[j], 0));
@@ -70,10 +91,14 @@ export function deudasDelGrupo(expenses: Expense[], payments: Payment[], miembro
 
   for (const e of expenses) {
     if (e.isDeleted) continue;
-    const partes = e.splits.map(s => ({ userId: idCanonico(s.userId), monto: s.amount }));
-    const pagadores = expensePayers(e).map(p => ({ userId: idCanonico(p.userId), monto: p.amount }));
+    // Con los ids del registro: los alias son de cada teléfono, y netear con
+    // ellos cambiaría los pares entre terceros. Se canonicaliza al sumar.
+    let partes = e.splits.map(s => ({ userId: s.userId, monto: s.amount }));
+    let pagadores = expensePayers(e).map(p => ({ userId: p.userId, monto: p.amount }));
+    if (netaEnElGasto(e.id)) ({ partes, pagadores } = netear(partes, pagadores));
     const m = repartirEntrePagadores(partes, pagadores);
-    partes.forEach((s, i) => pagadores.forEach((p, j) => sumar(s.userId, p.userId, e.currency, m[i][j])));
+    partes.forEach((s, i) => pagadores.forEach((p, j) =>
+      sumar(idCanonico(s.userId), idCanonico(p.userId), e.currency, m[i][j])));
   }
 
   for (const p of payments) {

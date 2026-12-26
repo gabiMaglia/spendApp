@@ -1,8 +1,17 @@
 import { materializeRecurring } from '../materializeRecurring';
+import { occurrenceAtUtc } from '@/src/algorithms/recurrence';
 import type { RecurringExpense } from '@/src/types/models';
 import { useExpenseStore } from '@/src/store/expenseStore';
 
-const d = (y: number, m: number, day: number) => Date.UTC(y, m - 1, day);
+// Mediodía LOCAL: la fecha del gasto es la del calendario del aparato (T-263).
+const d = (y: number, m: number, day: number) => new Date(y, m - 1, day, 12).getTime();
+const diaLocal = (ts: number) => {
+  const x = new Date(ts);
+  return [x.getFullYear(), x.getMonth() + 1, x.getDate()];
+};
+// La identidad de la cuota (`updatedAt`, `lastMaterializedAt`) es el instante UTC
+// original, que con horario de verano difiere en una hora de la fecha local.
+const cuota = (n: number) => occurrenceAtUtc(template().rule, n);
 
 function template(over: Partial<RecurringExpense> = {}): RecurringExpense {
   return {
@@ -24,8 +33,8 @@ describe('materializeRecurring', () => {
 
   it('cada gasto lleva la fecha de SU vencimiento, no la de hoy', () => {
     const r = materializeRecurring([template()], d(2026, 3, 15));
-    expect(r.expenses.map(e => new Date(e.date).toISOString().slice(0, 10)))
-      .toEqual(['2026-01-10', '2026-02-10', '2026-03-10']);
+    expect(r.expenses.map(e => diaLocal(e.date)))
+      .toEqual([[2026, 1, 10], [2026, 2, 10], [2026, 3, 10]]);
   });
 
   it('reparte con el modo de la plantilla y la suma cierra', () => {
@@ -37,7 +46,7 @@ describe('materializeRecurring', () => {
 
   it('avanza lastMaterializedAt al último vencimiento', () => {
     const r = materializeRecurring([template()], d(2026, 3, 15));
-    expect(r.updatedTemplates).toEqual([{ id: 't1', lastMaterializedAt: d(2026, 3, 10) }]);
+    expect(r.updatedTemplates).toEqual([{ id: 't1', lastMaterializedAt: cuota(2) }]);
   });
 
   // IDEMPOTENCIA — abrir la app dos veces no puede duplicar
@@ -94,7 +103,7 @@ describe('materializeRecurring', () => {
 
   it('respeta el endDate y deja de generar', () => {
     const r = materializeRecurring(
-      [template({ rule: { frequency: 'monthly', startDate: d(2026, 1, 10), endDate: d(2026, 2, 10) } })],
+      [template({ rule: { frequency: 'monthly', startDate: d(2026, 1, 10), endDate: cuota(1) } })],
       d(2026, 12, 1),
     );
     expect(r.expenses).toHaveLength(2);
@@ -102,7 +111,7 @@ describe('materializeRecurring', () => {
 
   // RECUPERACIÓN — la app estuvo cerrada meses
   it('tras meses sin abrir la app aparecen TODOS los vencidos', () => {
-    const r = materializeRecurring([template({ lastMaterializedAt: d(2026, 1, 10) })], d(2026, 6, 15));
+    const r = materializeRecurring([template({ lastMaterializedAt: cuota(0) })], d(2026, 6, 15));
     expect(r.expenses).toHaveLength(5);
   });
 });
@@ -117,7 +126,7 @@ describe('materializeRecurring — no resucita gastos borrados (defecto de QA)',
     const r = materializeRecurring([template()], d(2026, 3, 20));
     const marzo = r.expenses.find(e => e.date === at)!;
 
-    expect(marzo.updatedAt).toBe(at);
+    expect(marzo.updatedAt).toBe(cuota(2));
   });
 
   it('regenerar el mismo vencimiento en otro momento da el MISMO updatedAt', () => {
@@ -150,7 +159,7 @@ describe('materializeRecurring — no resucita gastos borrados (defecto de QA)',
   it('los movimientos personales siguen la misma regla', () => {
     const r = materializeRecurring([template({ groupId: '' })], d(2026, 3, 20));
     const at = d(2026, 3, 10);
-    expect(r.personalEntries.find(e => e.date === at)!.updatedAt).toBe(at);
+    expect(r.personalEntries.find(e => e.date === at)!.updatedAt).toBe(cuota(2));
   });
 });
 

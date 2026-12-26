@@ -1,5 +1,5 @@
 import {
-  occurrenceAt, nextOccurrence, dueOccurrences, isExhausted,
+  occurrenceAt, occurrenceAtUtc, nextOccurrence, dueOccurrences, isExhausted,
   type RecurrenceRule,
 } from '../recurrence';
 
@@ -13,6 +13,10 @@ const iso = (ts: number) => {
 
 const monthly = (start: number, endDate?: number): RecurrenceRule =>
   ({ frequency: 'monthly', startDate: start, endDate });
+
+// `lastMaterialized` y `endDate` se comparan contra el instante UTC de identidad,
+// no contra la fecha local: con horario de verano difieren en una hora.
+const cuota = (start: number, n: number) => occurrenceAtUtc(monthly(start), n);
 
 describe('occurrenceAt', () => {
   it('semanal avanza de a 7 días', () => {
@@ -94,33 +98,33 @@ describe('dueOccurrences (materialización al abrir la app)', () => {
   // RECUPERACIÓN: la app estuvo cerrada meses
   it('trae TODOS los vencidos, no sólo el último', () => {
     const r = monthly(d(2026, 1, 10));
-    const out = dueOccurrences(r, d(2026, 1, 10), d(2026, 5, 15));
+    const out = dueOccurrences(r, cuota(r.startDate, 0), d(2026, 5, 15));
     expect(out.map(iso)).toEqual(['2026-02-10', '2026-03-10', '2026-04-10', '2026-05-10']);
   });
 
   // IDEMPOTENCIA: abrir la app dos veces no duplica
   it('no devuelve nada si ya se materializó todo lo vencido', () => {
     const r = monthly(d(2026, 1, 10));
-    expect(dueOccurrences(r, d(2026, 3, 10), d(2026, 3, 20))).toEqual([]);
+    expect(dueOccurrences(r, cuota(r.startDate, 2), d(2026, 3, 20))).toEqual([]);
   });
 
   it('correr dos veces seguidas da lo mismo la primera y vacío la segunda', () => {
     const r = monthly(d(2026, 1, 10));
     const now = d(2026, 3, 15);
     const first = dueOccurrences(r, null, now);
-    const second = dueOccurrences(r, first[first.length - 1]!, now);
+    const second = dueOccurrences(r, cuota(r.startDate, first.length - 1), now);
     expect(first).toHaveLength(3);
     expect(second).toEqual([]);
   });
 
   it('incluye el vencimiento que cae exactamente hoy', () => {
     const r = monthly(d(2026, 1, 10));
-    const out = dueOccurrences(r, d(2026, 1, 10), d(2026, 2, 10));
+    const out = dueOccurrences(r, cuota(r.startDate, 0), d(2026, 2, 10));
     expect(out.map(iso)).toEqual(['2026-02-10']);
   });
 
   it('no pasa de endDate', () => {
-    const r = monthly(d(2026, 1, 10), d(2026, 3, 10));
+    const r = monthly(d(2026, 1, 10), cuota(d(2026, 1, 10), 2));
     const out = dueOccurrences(r, null, d(2026, 12, 31));
     expect(out.map(iso)).toEqual(['2026-01-10', '2026-02-10', '2026-03-10']);
   });

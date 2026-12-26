@@ -68,4 +68,11 @@ describe('plantilla recurrente al guardar un gasto', () => {
     const entrada = usePersonalStore.getState().entries[0]!;
     expect(useRecurringStore.getState().recurring[0]!.id).toBe(`de_${entrada.id}`);
   });
+
+  it('el gasto nuevo lleva la marca de reparto y la plantilla la hereda (T-322)', () => {
+    useExpenseStore.setState({ expenses: [] });
+    renderHook(() => useGuardarGasto(form({}))).result.current();
+    expect(useExpenseStore.getState().expenses[0]!.id).toMatch(/^n1_/);
+    expect(useRecurringStore.getState().recurring[0]!.id).toMatch(/^de_n1_/);
+  });
 });

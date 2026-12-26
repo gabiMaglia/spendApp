@@ -19,6 +19,19 @@ describe('userScope — escritor diferido (T-156)', () => {
     jest.useRealTimers();
   });
 
+  // T-343: con el disco lleno `set` tira; la escritura no se puede descartar.
+  it('si la escritura falla, el vaciado siguiente la reintenta', () => {
+    const st = new MemoryStorage();
+    setActive(A);
+    jest.spyOn(st, 'set').mockImplementationOnce(() => { throw new Error('disco lleno'); });
+    writeScopedLazy(st, 'data', () => JSON.stringify(['x']));
+
+    expect(() => flushScopedWrites()).toThrow('disco lleno');
+    flushScopedWrites();
+
+    expect(readScoped(st, 'data')).toBe(JSON.stringify(['x']));
+  });
+
   // U1: N escrituras seguidas → 1 storage.set con el ÚLTIMO valor, ~300ms después.
   it('U1: agrupa N escrituras seguidas en 1 storage.set con el último valor', () => {
     const st = new MemoryStorage();

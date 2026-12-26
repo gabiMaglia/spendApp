@@ -27,11 +27,17 @@ import { useExpenseStore } from '@/src/store/expenseStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { publishToGroup, drainGroup } from '../relaySync';
 import { crearPreparador } from '@/src/sync/adaptadores/hushsplit/prepararAplicacion';
+import { applyBackup, buildBackup } from '@/src/services/backup';
+import { drainNow } from '../agendaDeDrenaje';
+import { readCursor } from '../cursor';
+import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
+import { fromHex } from '@/src/sync/nucleo/hexBytes';
 
 const crear = crearPreparador as jest.Mock;
 
 beforeEach(async () => {
   useAuthStore.setState({ currentUser: { id: 'u1', name: 'Uno' } as never });
+  crear.mockReset();
   useGroupKeyStore.setState({ keys: [] });
   useGroupKeyStore.getState().ensureKey('G');
   useGroupStore.setState({ groups: [{
@@ -47,13 +53,41 @@ beforeEach(async () => {
   useExpenseStore.setState({ expenses: [] });
 });
 
-it('si la cuenta cambia mientras se prepara, no aplica y no mueve el cursor', async () => {
-  crear.mockImplementation(() => async () => {
-    useAuthStore.setState({ currentUser: { id: 'otra', name: 'Otra' } as never });
-  });
+const mientrasPrepara = (hacer: () => void) => crear.mockImplementation(() => async () => { hacer(); });
+
+it.each([
+  ['la cuenta', () => useAuthStore.setState({ currentUser: { id: 'otra', name: 'Otra' } as never })],
+  ['la clave', () => useGroupKeyStore.setState({ keys: [{ groupId: 'G', key: 'ab'.repeat(32), epoch: 2 }] as never })],
+  ['los datos, por una restauración', () => applyBackup(buildBackup())],
+])('si mientras se prepara cambia %s, no aplica lo preparado', async (_q, cambiar) => {
+  mientrasPrepara(cambiar);
 
   const r = await drainGroup('G', 'u1', 'device2', 0);
 
-  expect(r.ok).toBe(false);
+  expect(r).toEqual({ ok: false, reason: 'key_changed' });
   expect(useExpenseStore.getState().expenses).toEqual([]);
+});
+
+it('con la cuenta cambiada tampoco mueve el cursor', async () => {
+  const { key, epoch } = useGroupKeyStore.getState().getKey('G')!;
+  const topic = await deriveTopic(fromHex(key), epoch);
+  mientrasPrepara(() => useAuthStore.setState({ currentUser: { id: 'otra', name: 'Otra' } as never }));
+
+  await drainNow('G');
+
+  expect(crear).toHaveBeenCalled();
+  expect(readCursor(topic)).toBe(0);
+  useAuthStore.setState({ currentUser: { id: 'u1', name: 'Uno' } as never });
+  expect(readCursor(topic)).toBe(0);
+});
+
+it('sin cambios, aplica y mueve el cursor', async () => {
+  const { key, epoch } = useGroupKeyStore.getState().getKey('G')!;
+  const topic = await deriveTopic(fromHex(key), epoch);
+  mientrasPrepara(() => {});
+
+  await drainNow('G');
+
+  expect(useExpenseStore.getState().expenses.map(e => e.id)).toEqual(['e1']);
+  expect(readCursor(topic)).toBeGreaterThan(0);
 });

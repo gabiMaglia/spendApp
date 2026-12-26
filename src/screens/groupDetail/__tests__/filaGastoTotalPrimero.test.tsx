@@ -28,3 +28,17 @@ describe('ExpenseRow del historial del grupo', () => {
     expect(miParte).toBeGreaterThan(total);
   });
 });
+
+/** T-322: con varios pagadores, mi neto es lo que puse menos mi parte. */
+describe('ExpenseRow con varios pagadores', () => {
+  it.each(['ana', 'yo'])('a medias con %s como principal, mi neto es 0', principal => {
+    const otro = principal === 'ana' ? 'yo' : 'ana';
+    const aMedias = {
+      ...gasto, paidById: principal,
+      payers: [{ userId: principal, amount: 1500 }, { userId: otro, amount: 1500 }],
+      splits: [{ userId: 'yo', amount: 1500, isPaid: false }, { userId: 'ana', amount: 1500, isPaid: false }],
+    } as Expense;
+    const ui = render(<ExpenseRow expense={aMedias} currentUserId="yo" getUserName={() => 'Ana'} />);
+    expect(textos(ui)).toContain(formatMoney(0, 'ARS'));
+  });
+});

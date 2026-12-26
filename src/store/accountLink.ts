@@ -118,6 +118,7 @@ const kPersonalEntries = ranura('personal', 'entries_v1');
 const kPersonalBudget  = ranura('personal', 'budget_v1');
 const kGroupKeys       = ranura('groupkeys', DATA_KEY);
 const kArchived        = ranura('groups', 'archived_v1');
+const kVistos          = ranura('groups', 'traspasos_vistos_v1');
 const kBloqueados      = ranura('comments', 'bloqueados_v1');
 const kInbox           = ranura('notices', 'inbox_v1');
 const kContactPeers    = ranura('users', 'contact_peers_v1');
@@ -185,6 +186,7 @@ export function mergeAccounts(fromAccountId: string, toAccountId: string): Merge
   mergePersonal(fromAccountId, toAccountId, report, now);
   mergeGroupKeys(fromAccountId, toAccountId);
   mergeArchived(fromAccountId, toAccountId);
+  mergePendingDrain(fromAccountId, toAccountId, kVistos, 'groups'); // T-335
   mergeBloqueos(fromAccountId, toAccountId);
   mergeNotices(fromAccountId, toAccountId);
   mergeProfiles(fromAccountId, toAccountId);
@@ -256,9 +258,10 @@ function mergeAlias(fromAccountId: string, toAccountId: string): void {
 function mergePendingDrain(
   fromAccountId: string, toAccountId: string,
   clave: (uid: string) => string = kPendienteDrenaje,
+  bucket: SecureId = 'groupkeys',
 ): void {
   if (fromAccountId === toAccountId) return;
-  const storage = createSecureStorage('groupkeys');
+  const storage = createSecureStorage(bucket);
 
   const leer = (uid: string): string[] => {
     const raw = storage.getString(clave(uid));
@@ -853,6 +856,8 @@ export const EXCLUIDOS_FUSION: Record<string, string> = {
     'Medición de T-041: cuántos registros verificaron, fallaron o no eran verificables. Mismo caso que authorHealth — diagnóstico para decidir si se enciende el rechazo, no data del usuario, y se reacumula con el uso. Storage y estado salieron de recordHealth.ts a este archivo en T-192. (T-206-A: mudanza)',
   'sync/invitaciones/groupKeyOffers':
     'Ofertas de clave de grupo por remitente (T-136, ADR-013): el estado de una decisión pendiente de ESTE teléfono. Heredar las de otra cuenta mezclaría conflictos ajenos. Perderlas es el lado seguro: sin oferta adoptada, claveLocalVinoDeContacto da false y ninguna clave queda elegible (S3-A1 sigue cerrado); un conflicto real vuelve a registrarse con el reenvío de cada arranque (relayEngine.reenviarClavesDeGrupo). (T-206-A: mudanza)',
+  'sync/motor/cursor':
+    'Hasta dónde leyó cada cuenta cada buzón (T-315). Posición de lectura, no data del usuario: sin ella se relee desde cero (idempotente). Heredar la de otra cuenta es el defecto que cierra T-315.',
   'sync/adaptadores/hushsplit/almacen':
     'Puerto `almacen` (T-191) que el núcleo de rebanadas usa para el ledger de "qué cubo publiqué con qué digest" y "qué rebanada apliqué" (`sliceLedger`/`appliedSlices`, Tasks 2-3). Es exactamente el mismo tipo de dato que `sliceRenewal.ts` (no scopeado) ya guarda para las fotos: un caché de "¿ya lo mandé/apliqué?". Perderlo es el camino explícito del alta (spec §2.2, §7 C5): sin ledger se republica el campo entero una vez, y sin `appliedSlices` un manifiesto que declara más de lo aplicado dispara como mucho UNA relectura acotada (C6). Heredar el de otra cuenta sería activamente peor — declararía cubos de OTRO grupo/dispositivo como ya publicados o ya aplicados. (T-206-A: mudanza)',
 };

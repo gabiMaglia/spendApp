@@ -133,6 +133,36 @@ describe('pausar y reanudar', () => {
   });
 });
 
+describe('si materializar lanza (T-336)', () => {
+  const roto = () => jest.spyOn(require('@/src/store/session'), 'applyDueRecurring')
+    .mockImplementation(() => { throw new Error('boom'); });
+
+  it('pausar y cancelar funcionan igual', () => {
+    const espia = roto();
+    try {
+      expect(pausarRecurrente('r1')).toBe(true);
+      expect(tpl().isActive).toBe(false);
+      cancelarRecurrente('r1');
+      expect(tpl().isDeleted).toBe(true);
+    } finally {
+      espia.mockRestore();
+    }
+  });
+});
+
+describe('marcas (T-336)', () => {
+  it('una marca en el futuro no se adopta', () => {
+    delta([{ ...tpl(), lastMaterializedAt: 9e15, updatedAt: d(1, 1) }]);
+    expect(tpl().lastMaterializedAt).toBe(d(1, 10));
+  });
+
+  it('reanudar no hace retroceder la marca de un teléfono con el reloj adelantado', () => {
+    useRecurringStore.setState({ recurring: [{ ...tpl(), isActive: false, lastMaterializedAt: d(2, 1) }] });
+    reanudarRecurrente('r1');
+    expect(tpl().lastMaterializedAt).toBe(d(2, 1));
+  });
+});
+
 describe('cancelar', () => {
   it('cualquier miembro cancela, aunque el creador ya no esté en el grupo', () => {
     useGroupStore.setState({ groups: [grupo({ memberIds: ['ub'] })] });

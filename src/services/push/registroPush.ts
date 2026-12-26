@@ -28,6 +28,8 @@ export type DepsRegistroPush = {
   relayConfigurado: () => boolean;
   /** Hay un usuario (cuenta o invitado) en la app. */
   haySesionDeApp: () => boolean;
+  /** `false` mientras no se sabe todavía si hay usuario (arranque). */
+  sesionCargada: () => boolean;
   permiso: () => Promise<boolean>;
   tokenExpo: () => Promise<string | null>;
   /** Topics de los grupos que este teléfono sincroniza. */
@@ -40,6 +42,9 @@ export type DepsRegistroPush = {
   /** ¿Quedó algo registrado en el servidor por este aparato? Persistente. */
   hayRegistro: { leer: () => boolean; escribir: (b: boolean) => void };
 };
+
+/** El servidor no tiene la función, o no deja correrla sin cuenta: insistir solo no sirve. */
+const bajaSinSalida = (c?: string) => c === 'PGRST202' || c === '42501';
 
 /** Parámetros inválidos, sin sesión o servidor sin la función (PGRST202): reintentar no lo arregla. */
 const esDefinitivo = (c?: string) => c === '22023' || c === '28000' || c === 'PGRST202';
@@ -55,11 +60,40 @@ export function crearRegistradorPush(deps: DepsRegistroPush) {
   let timerDebounce: ReturnType<typeof setTimeout> | null = null;
   let timerReintento: ReturnType<typeof setTimeout> | null = null;
   let timerTope: ReturnType<typeof setTimeout> | null = null;
+  let timerBaja: ReturnType<typeof setTimeout> | null = null;
+  let reintentosBaja = 0;
 
   const limpiarTimers = () => {
-    for (const t of [timerDebounce, timerReintento, timerTope]) if (t) clearTimeout(t);
-    timerDebounce = timerReintento = timerTope = null;
+    for (const t of [timerDebounce, timerReintento, timerTope, timerBaja]) if (t) clearTimeout(t);
+    timerDebounce = timerReintento = timerTope = timerBaja = null;
   };
+
+  /** Sin red puede tardar lo que sea: se repite el último plazo hasta que salga. */
+  function programarBaja(code?: string): void {
+    if (timerBaja || bajaSinSalida(code)) return;
+    const espera = REINTENTOS_MS[Math.min(reintentosBaja++, REINTENTOS_MS.length - 1)]!;
+    timerBaja = setTimeout(() => {
+      timerBaja = null;
+      cadena = cadena.then(bajaPendiente).catch(() => undefined);
+    }, espera);
+  }
+
+  /**
+   * Se cerró sesión y la baja no llegó (la marca sigue puesta). Sólo corre sin
+   * usuario: el alta del que entre después reemplaza el registro entero.
+   */
+  async function bajaPendiente(): Promise<void> {
+    const mi = epoca;
+    const pendiente = () => mi === epoca && deps.sesionCargada() && !deps.haySesionDeApp()
+      && deps.hayRegistro.leer();
+    if (!pendiente()) return;
+    const secreto = await deps.secreto();
+    if (!secreto || !pendiente()) return;
+    const r = await deps.desregistrar(secreto).catch((): ResultadoRpc => ({ ok: false }));
+    if (!r.ok) return programarBaja(r.code);
+    deps.hayRegistro.escribir(false);
+    ultimaFirma = null;
+  }
 
   async function darDeBajaSiHaceFalta(secreto: string, mi: number): Promise<void> {
     if (!deps.hayRegistro.leer() || mi !== epoca) return;
@@ -69,7 +103,8 @@ export function crearRegistradorPush(deps: DepsRegistroPush) {
 
   async function reconciliar(mi: number): Promise<void> {
     if (mi !== epoca) return;
-    if (!deps.relayConfigurado() || !deps.haySesionDeApp()) return;
+    if (!deps.relayConfigurado()) return;
+    if (!deps.haySesionDeApp()) return bajaPendiente();
     const secreto = await deps.secreto();
     if (!secreto || mi !== epoca) return;
 
@@ -138,17 +173,23 @@ export function crearRegistradorPush(deps: DepsRegistroPush) {
     async darDeBaja(): Promise<void> {
       epoca++;
       limpiarTimers();
-      ultimaFirma = null; firmaRechazada = null; reintentos = 0;
+      ultimaFirma = null; firmaRechazada = null; reintentos = 0; reintentosBaja = 0;
       if (!deps.hayRegistro.leer()) return;
       let secreto: string | null = null;
       try { secreto = await deps.secreto(); } catch { return; }
       if (!secreto) return;
+      const habiaUsuario = deps.haySesionDeApp();
+      let code: string | undefined;
       for (const espera of REINTENTOS_BAJA_MS) {
         if (espera) await new Promise<void>(r => setTimeout(r, espera));
+        // Entró alguien mientras se insistía: su alta reemplaza este registro.
+        if (!habiaUsuario && deps.haySesionDeApp()) return;
         const r = await deps.desregistrar(secreto).catch((): ResultadoRpc => ({ ok: false }));
         if (r.ok) { deps.hayRegistro.escribir(false); return; }
-        if (esDefinitivo(r.code)) return;
+        code = r.code;
+        if (esDefinitivo(code)) break;
       }
+      programarBaja(code);
     },
 
     /** Corta todo lo agendado (tests, desmontaje). */

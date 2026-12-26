@@ -57,7 +57,7 @@ function quedoAtras(group: Group, groups: readonly Group[]): boolean {
   if (!group.supersededByGroupId || useArchiveStore.getState().archiveReason(group.id) !== 'limit') return false;
   const nuevo = groups.find(g => g.id === group.supersededByGroupId);
   // Sin copia del nuevo puede ser que todavía no haya llegado: ahí sigue contando.
-  return nuevo ? nuevo.isDeleted || !nuevo.memberIds.some(esYo) : vioSucesor(group.id);
+  return nuevo ? nuevo.isDeleted || !nuevo.memberIds.some(esYo) : vioSucesor(group.id, group.supersededByGroupId);
 }
 
 const predecesores = (group: Group, groups: readonly Group[]) =>
@@ -195,10 +195,21 @@ export function saldoPendiente(group: Group, datos: DatosDeDeuda): SaldoPendient
   if (estaTraspasado(group, datos.groups)) return null;
   const { expenses, payments, pendientes } = armar(group, datos, new Set());
   if (!pendientes) return null;
-  // Nunca más que la deuda de hoy: lo ya pagado en este grupo no sigue pendiente.
+  // Nunca más que la deuda de hoy. Y lo pagado acá cubre primero lo trasladado
+  // y después lo pendiente, que es lo más viejo: así un gasto nuevo no
+  // resucita un cartel ya pagado (T-335).
   const actuales = deudasDelGrupo(expenses, payments, group.memberIds);
+  const propios = datos.expenses.filter(e => e.groupId === group.id);
+  const trasladadas = deudasDelGrupo(
+    propios.filter(e => !e.isDeleted && esGastoDeTraspaso(e, datos.groups)), [], group.memberIds);
+  const pagos = pagosQueCuentan(datos.payments, group);
+  const pagado = (d: DeudaPar) => pagos
+    .filter(p => !p.isDeleted && p.fromUserId === d.deudor && p.toUserId === d.acreedor && p.currency === d.currency)
+    .reduce((n, p) => n + p.amount, 0);
+  const sinPagar = (d: DeudaPar) =>
+    d.monto - Math.max(0, pagado(d) - deudaEntre(trasladadas, d.deudor, d.acreedor, d.currency));
   const deudas = deudasDelGrupo(pendientes.virtual, pendientes.pagos, group.memberIds)
-    .map(d => ({ ...d, monto: Math.min(d.monto, deudaEntre(actuales, d.deudor, d.acreedor, d.currency)) }))
+    .map(d => ({ ...d, monto: Math.min(sinPagar(d), deudaEntre(actuales, d.deudor, d.acreedor, d.currency)) }))
     .filter(d => d.monto > 0);
   return deudas.length > 0 ? { grupoAnterior: pendientes.grupoAnterior, deudas } : null;
 }

@@ -4,6 +4,7 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useCommentStore } from '@/src/store/commentStore';
+import { flushScopedWrites } from '@/src/store/userScope';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { snapshot, noticesFor, type Snapshot } from '@/src/services/syncNotices';
 import { announce } from '@/src/services/notifications';
@@ -12,7 +13,7 @@ import { fromHex } from '@/src/sync/nucleo/hexBytes';
 import { drainGroup, sigueSiendoLaClave } from './relaySync';
 import { limpiarPendienteDeDrenaje, generacionDePendiente, estaPendienteDeDrenaje } from './pendingDrain';
 import { estaPublicacionPendiente } from './publicacionPendiente';
-import { readCursor, writeCursor, deviceId } from './cursor';
+import { readCursor, writeCursor, deviceId, empezarRelectura, terminarRelectura } from './cursor';
 import { syncableGroupIds, publishNow } from './agendaDePublicacion';
 
 /**
@@ -46,6 +47,7 @@ export async function drainNow(groupId: string, alLeer?: (leido: boolean) => voi
 
   try {
     const topic = await deriveTopic(fromHex(record.key), record.epoch);
+    empezarRelectura(topic);
     const r = await drainGroup(groupId, userId, deviceId(), readCursor(topic), {
       antesDeAplicar: () => {
         antes = snapshot(useExpenseStore.getState().expenses, syncedNow(),
@@ -58,6 +60,8 @@ export async function drainNow(groupId: string, alLeer?: (leido: boolean) => voi
       if (r.reason !== 'no_key' && r.reason !== 'key_changed') alLeer?.(false);
       return 0;
     }
+    // T-315: con otra cuenta activa, cursor y marca se escribirían en la suya.
+    if (useAuthStore.getState().currentUser?.id !== userId) return 0;
     alLeer?.(true);
     // T-136 · D-1: clave cambiada mientras esperaba => cursor del topic viejo.
     if (!sigueSiendoLaClave(groupId, record)) return 0;
@@ -67,9 +71,11 @@ export async function drainNow(groupId: string, alLeer?: (leido: boolean) => voi
     // arriba.
     if (generacionDePendiente(groupId) !== generacionAlArrancar) return 0;
     // T-146: `drainGroup` no devuelve un cursor por encima de una rebanada fallida.
+    flushScopedWrites(); // T-315: datos en disco antes que el cursor
     writeCursor(topic, r.cursor);
     // T-089: sólo se limpia con el buzón leído hasta el final (`r.completo`).
     if (r.completo) {
+      terminarRelectura(topic);
       const estabaTrabado = estaPendienteDeDrenaje(groupId);
       limpiarPendienteDeDrenaje(groupId);
       // T-252: una publicación que `publishNow` cortó por `pending_drain` no se

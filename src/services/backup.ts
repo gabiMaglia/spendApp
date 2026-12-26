@@ -165,6 +165,8 @@ export const INCLUIDOS_BACKUP: Record<string, string> = {
 export const EXCLUIDOS_BACKUP: Record<string, string> = {
   'sync/adaptadores/hushsplit/almacen':
     'Ledger de cubos publicados y rebanadas aplicadas (T-191): caché de «¿ya lo mandé/apliqué?» de ESTE dispositivo. En otro teléfono no vale nada y sería activamente peor (declararía cubos de otro dispositivo como ya publicados); al restaurar, `marcarConTopic` fuerza una publicación y relectura completas. (T-206-A)',
+  'sync/motor/cursor':
+    'Hasta dónde leyó cada cuenta cada buzón (T-315). En otro teléfono dejaría sin bajar lo que allí no está: al restaurar se relee.',
   'store/noticeInboxStore':
     'Bandeja de avisos: estado de lectura LOCAL a este dispositivo, no data que alguien quiera "restaurar" — un backup que resucita avisos ya leídos como no-leídos sería peor que no llevarlos. Decisión PO T-213.',
   'sync/motor/pendingDrain':

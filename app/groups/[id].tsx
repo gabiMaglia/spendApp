@@ -98,13 +98,6 @@ export default function GroupDetailScreen() {
     group, currentUser, allExpenses, allPayments, getUserName,
   });
 
-  // T-320: la deuda por par recorre todo el historial y cada veredicto
-  // re-renderiza; se recalcula sólo cuando cambian los datos.
-  const deudas = useMemo(
-    () => (group ? deudasDeGrupo(allExpenses, allPayments, group, allGroups) : []),
-    [group, allExpenses, allPayments, allGroups],
-  );
-
   if (!group) {
     return (
       <SafeAreaView edges={['bottom']} style={[styles.safe, { backgroundColor: c.bg }]}>
@@ -121,10 +114,13 @@ export default function GroupDetailScreen() {
   // Grupo de dos: el saldo nombra a la otra persona («Marina te debe»).
   const otros = group.memberIds.filter(uid => !esYo(uid));
   const contraparte = soyMiembro && otros.length === 1 ? getUserName(otros[0]).split(' ')[0] : undefined;
-  // T-228: borrar el grupo avisa quién le debe a quién.
-  const avisoDeDeudas = lineasDeDeudas(
-    deudas, getUserName, t as unknown as (k: string, o: Record<string, string>) => string,
-  );
+  // T-228: borrar el grupo avisa quién le debe a quién. Se calcula sólo con el
+  // menú abierto (T-320): recorre todo el historial y cada veredicto
+  // re-renderiza. Sin memo a propósito: depende también de la cuenta y los alias.
+  const avisoDeDeudas = menuVisible ? lineasDeDeudas(
+    deudasDeGrupo(allExpenses, allPayments, group, allGroups), getUserName,
+    t as unknown as (k: string, o: Record<string, string>) => string,
+  ) : '';
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.safe, { backgroundColor: c.bg }]}>
