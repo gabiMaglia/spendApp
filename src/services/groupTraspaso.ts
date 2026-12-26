@@ -172,6 +172,11 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   void announceGroupToContacts(grupoNuevo.id, { notificar: false });
 
   useGroupStore.getState().updateGroup(grupoViejo.id, { supersededByGroupId: grupoNuevo.id });
+  // `updateGroup` no publica: sin esto los demás no se enteran del traspaso y
+  // cuentan la deuda en los dos grupos (T-311). Se marca antes de volcar, así un
+  // corte no deja el viejo sin publicar; la publicación espera, y arma el estado
+  // ya con las bajas de las plantillas.
+  schedulePublish(grupoViejo.id);
   // El viejo queda archivado y ahí ya no se materializa: cada recurrente vivo
   // pasa a ser una plantilla NUEVA y mía en el grupo nuevo, y la vieja se
   // cancela. Los demás reciben las dos cosas como cualquier registro (T-331).
@@ -181,9 +186,6 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
 
   useArchiveStore.getState().setArchived(grupoViejo.id, true, 'limit');
   anotarSucesorVisto(grupoViejo.id, grupoNuevo.id);
-  // `updateGroup` no publica: sin esto los demás no se enteran del traspaso y
-  // cuentan la deuda en los dos grupos (T-311).
-  schedulePublish(grupoViejo.id);
 
   return grupoNuevo;
 }
