@@ -286,6 +286,19 @@ export async function announceJoinStalled(groupId: string, groupName: string, in
 }
 
 /**
+ * El pedido venció sin haber salido nunca del teléfono (T-316). Con
+ * `'contacto'`, `name` es la persona y no hay grupo.
+ */
+export async function announceClaimExpired(
+  sinEnviar: 'grupo' | 'contacto', groupId: string, name: string, inviteToken: string,
+): Promise<number> {
+  const clave = `claim_expired|${inviteToken}`;
+  if (yaSeAviso(clave)) return 0;
+  marcarAvisado(clave);
+  return announce([{ kind: 'join_claim_stalled', groupId, groupName: name, inviteToken, sinEnviar }]);
+}
+
+/**
  * Retira el aviso de demora si el ingreso terminó completándose (T-172,
  * ítem 2 — ronda 2/5, D1 del verificador). El invariante es que el aviso
  * nunca puede quedar contradiciendo un ingreso exitoso: `redeem()` llama

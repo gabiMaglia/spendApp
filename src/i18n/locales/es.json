@@ -609,7 +609,10 @@
       "added_title": "Contacto agregado",
       "added_body": "Ya tenés a {{name}} en tus contactos.",
       "pending_title": "Tu pedido quedó enviado",
-      "pending_body": "Falta que {{name}} abra la app para confirmar. Cuando pase, el contacto te va a aparecer solo."
+      "pending_body": "Falta que {{name}} abra la app para confirmar. Cuando pase, el contacto te va a aparecer solo.",
+      "unsent_title": "Tu pedido todavía no salió",
+      "unsent_body": "Se va a mandar cuando tengas conexión. Queda guardado aunque cierres la app, y si el link vence antes (48 horas) te avisamos.",
+      "unsent_no_session_body": "Este teléfono todavía no pudo verificarse, así que no puede mandar tu pedido. Revisá tu conexión, o verificalo desde los ajustes de tu cuenta (el engranaje), en «Este teléfono no pudo conectarse». Queda guardado, y si el link vence antes (48 horas) te avisamos."
     }
   },
   "friends": {
@@ -684,6 +687,9 @@
     "open_group": "Ver el grupo",
     "pending_title": "Tu pedido quedó enviado",
     "pending_body": "Falta que quien te invitó abra la app para darte acceso. Cuando pase, el grupo te va a aparecer solo — no hace falta que hagas nada más.",
+    "unsent_title": "Tu pedido todavía no salió",
+    "unsent_body": "Se va a mandar cuando tengas conexión. Queda guardado aunque cierres la app, y si el link vence antes (48 horas) te avisamos.",
+    "unsent_no_session_body": "Este teléfono todavía no pudo verificarse, así que no puede mandar tu pedido. Revisá tu conexión, o verificalo desde los ajustes de tu cuenta (el engranaje), en «Este teléfono no pudo conectarse». Queda guardado, y si el link vence antes (48 horas) te avisamos.",
     "inviter_fingerprint": "Invitación de alguien con huella {{fingerprint}}"
   },
   "notifications": {
@@ -716,6 +722,9 @@
     "group_replaced_body": "Se pasó a un grupo nuevo: «{{newGroup}}». El anterior queda archivado, de solo lectura.",
     "invite_full_title": "Tu link de «{{group}}» tuvo un intento de más",
     "invite_full_body": "Alguien quiso entrar con tu link, pero el grupo ya llegó al máximo de {{max}} miembros. No se sumó a nadie.",
+    "claim_unsent_title": "No se pudo enviar tu pedido",
+    "claim_unsent_group_body": "El link de «{{group}}» venció antes de que pudiéramos mandarlo. Pedile a quien te invitó que te mande uno nuevo.",
+    "claim_unsent_contact_body": "El link de {{name}} venció antes de que pudiéramos mandar tu pedido. Pedile que comparta uno nuevo.",
     "join_stalled_title": "No pudimos completar tu ingreso",
     "join_stalled_body": "Tu ingreso a «{{group}}» no se completó. Pedile a quien te invitó que te mande un link nuevo.",
     "traspaso_recurring_blocked_title": "Un gasto recurrente de «{{group}}» no se movió",

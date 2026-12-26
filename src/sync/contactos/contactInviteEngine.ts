@@ -2,8 +2,10 @@ import { useAuthStore } from '@/src/store/authStore';
 import {
   ensureIdentity, ensureWrapKeypair, findContactInviteToken, markContactInviteClaimed,
   savePendingContactClaim, listContactInvites, listPendingContactClaims,
-  removePendingContactClaim,
+  removePendingContactClaim, marcarContactoEnviado,
 } from '@/src/store/identityStore';
+import { enviarUnaVez, anotarFrenoPorRitmo } from '@/src/sync/invitaciones/enviarUnaVez';
+import type { User } from '@/src/types/models';
 import { sendEnvelope, fetchSince } from '@/src/sync/adaptadores/supabase/relay';
 import {
   deriveContactInviteTopic, sealContactClaim, openContactClaim,
@@ -25,24 +27,46 @@ const CONTACT_INVITE_TIMEOUT_MS = 8_000;
 
 const MAX_ENVELOPES = 50;
 
-/** Publica mi tarjeta como reclamo, en el buzón efímero del token. */
-export async function publishContactClaim(invite: ContactInvite, deviceId: string): Promise<boolean> {
+/** Publica mi tarjeta como reclamo, en el buzón efímero del token. Mismo contrato que `publishClaim`. */
+export function publishContactClaim(invite: ContactInvite, deviceId: string): Promise<boolean> {
+  const me = useAuthStore.getState().currentUser;
+  if (!me || isContactInviteExpired(invite)) return Promise.resolve(false);
+  return enviarUnaVez(`c:${me.id}:${invite.token}`, () => enviarReclamo(invite, me, deviceId));
+}
+
+async function enviarReclamo(invite: ContactInvite, me: User, deviceId: string): Promise<boolean> {
+  if (listPendingContactClaims().some(i => i.token === invite.token && i.claimSentBy === me.id)) return true;
   const card = myContactCard();
-  if (!card || isContactInviteExpired(invite)) return false;
+  if (!card) return false;
 
   // Se guarda ANTES de mandar (mismo motivo que `publishClaim` de inviteEngine.ts):
   // si el envío falla por red, el pedido sigue pendiente y se reintenta solo.
   savePendingContactClaim(invite);
+  const sigoSiendoYo = () => useAuthStore.getState().currentUser?.id === me.id;
 
+  let topic: string;
+  let sealed: string;
   try {
-    const topic = await deriveContactInviteTopic(invite.token);
+    topic = await deriveContactInviteTopic(invite.token);
     // Mi `contactSecret` viaja envuelto a la pública de quien invita (I1,
     // cierre — revisión final de T-096 · ADR-015): sin esto, cualquier
     // bystander con el mismo link reenviado leía mi secreto permanente igual
     // que cualquier cliente legítimo, con sólo abrir el sobre del token.
     const wrap = ensureWrapKeypair();
-    const sealed = await sealContactClaim(invite.token, card, invite.inviterWrapPublicKey, wrap.privateKey);
+    sealed = await sealContactClaim(invite.token, card, invite.inviterWrapPublicKey, wrap.privateKey);
+  } catch {
+    // La pública del link no sirve para envolver: no va a servir nunca.
+    if (sigoSiendoYo()) removePendingContactClaim(invite.token);
+    return false;
+  }
+
+  if (!sigoSiendoYo()) return false;
+  try {
     const r = await sendEnvelope(topic, sealed, deviceId);
+    if (!sigoSiendoYo()) return r.ok;
+    if (r.ok) marcarContactoEnviado(invite.token, me.id);
+    else if (r.reason === 'too_large') removePendingContactClaim(invite.token);
+    else if (r.reason === 'rate_limited') anotarFrenoPorRitmo();
     return r.ok;
   } catch {
     return false;

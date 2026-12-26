@@ -96,7 +96,7 @@ export type Notice =
    * invitación expira (48hs). Informativo con una acción FUERA de la app
    * (pedir un link nuevo), mismo criterio que `clock_off`.
    */
-  | { kind: 'join_claim_stalled'; groupId: string; groupName: string; inviteToken: string }
+  | { kind: 'join_claim_stalled'; groupId: string; groupName: string; inviteToken: string; sinEnviar?: 'grupo' | 'contacto' }
   /**
    * Una plantilla recurrente no se pudo re-firmar durante un traspaso de
    * grupo por límite (T-058) y `updateRecurring` la bloqueó — no la movió —

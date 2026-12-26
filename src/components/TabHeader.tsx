@@ -132,6 +132,9 @@ export function TabHeader({
     markRead(item.id);
     setBandeja(false);
 
+    // T-316: el grupo nunca llegó a este teléfono; no hay a dónde ir.
+    if (aviso.kind === 'join_claim_stalled' && aviso.sinEnviar) return;
+
     // No todo aviso es de un grupo: el del reloj (T-038) es del aparato. Se
     // marca leído y no se navega a ningún lado, que es lo correcto — no hay
     // pantalla adentro de la app donde arreglar la hora del teléfono.

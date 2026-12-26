@@ -27,7 +27,7 @@ import { syncableGroupIds, publishNow } from './agendaDePublicacion';
  * Baja y aplica lo pendiente de un grupo. El cursor se persiste DESPUÉS de
  * aplicar (si muriera antes, esos sobres no se volverían a pedir).
  */
-export async function drainNow(groupId: string): Promise<number> {
+export async function drainNow(groupId: string, alLeer?: (leido: boolean) => void): Promise<number> {
   const userId = useAuthStore.getState().currentUser?.id;
   const record = useGroupKeyStore.getState().getKey(groupId);
   if (!userId || !record) return 0;
@@ -53,7 +53,12 @@ export async function drainNow(groupId: string): Promise<number> {
           useCommentStore.getState().comments);
       },
     });
-    if (!r.ok) return 0;
+    if (!r.ok) {
+      // Una clave que cambió o que falta no es una lectura fallida.
+      if (r.reason !== 'no_key' && r.reason !== 'key_changed') alLeer?.(false);
+      return 0;
+    }
+    alLeer?.(true);
     // T-136 · D-1: clave cambiada mientras esperaba => cursor del topic viejo.
     if (!sigueSiendoLaClave(groupId, record)) return 0;
     // M3: alguien marcó pendiente este grupo DE NUEVO mientras se esperaba
@@ -75,6 +80,7 @@ export async function drainNow(groupId: string): Promise<number> {
     if (r.applied > 0 && antes) void avisarDeLoNuevo(antes, userId);
     return r.applied;
   } catch {
+    alLeer?.(false);
     return 0; // offline: se reintenta al próximo arranque o aviso
   }
 }
@@ -172,9 +178,19 @@ export function cancelPendingDrains(): void {
   pendientesDrain.clear();
 }
 
-/** Drena todos los grupos sincronizables. Se llama al abrir la app. */
-export async function drainAll(): Promise<number> {
+/**
+ * Drena todos los grupos sincronizables. Se llama al abrir la app.
+ *
+ * SYN-6: `alTerminar(false)` sólo si NINGÚN grupo se pudo leer (sin red,
+ * buzón caído); uno solo roto no convierte la lectura en fallida.
+ */
+export async function drainAll(alTerminar?: (leido: boolean) => void): Promise<number> {
   let total = 0;
-  for (const groupId of syncableGroupIds()) total += await drainNow(groupId);
+  let buenas = 0;
+  let malas = 0;
+  for (const groupId of syncableGroupIds()) {
+    total += await drainNow(groupId, ok => { if (ok) buenas++; else malas++; });
+  }
+  alTerminar?.(malas === 0 || buenas > 0);
   return total;
 }
