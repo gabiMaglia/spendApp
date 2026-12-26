@@ -810,7 +810,7 @@
     "partial": "Your data is already deleted from this phone, but the mailbox part isn't finished. The app retries on its own when you open it with a connection. Don't sign in again until then: with the same account the deletion is cancelled, and with another one it may not complete.",
     "web": "See this information on the web",
     "cancelado": "The deletion was cancelled because you signed in again: your account is still there. The data on this phone had already been deleted; in your groups you may already show up as “Deleted account”.",
-    "abandonado": "We couldn't delete your mailbox account because the session was lost. If the session is lost, your groups don't get the notice and may keep seeing your name and photo; packets in the mailbox expire after 30 days. If you used Google or Apple, sign in again and delete it once more; for a group to stop seeing your name, join it again before deleting."
+    "abandonado": "We couldn't delete your mailbox account because the session was lost. Your groups may not have received the notice and may keep seeing your name and photo; packets in the mailbox expire after 30 days. If you used Google or Apple, sign in again and delete it once more; for a group to stop seeing your name, join it again before deleting."
   },
   "captcha": {
     "stuck": "Couldn't verify. Try again.",
