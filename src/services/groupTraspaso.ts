@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { Group } from '@/src/types/models';
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
 import { buildCarryOverExpenses } from '@/src/algorithms/groupCarryOver';
+import { idDePlantillaHeredera } from '@/src/algorithms/marcaDeReparto';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
@@ -72,7 +73,7 @@ function recrearRecurrentes(viejoId: string, nuevoId: string, createdById: strin
   const ahora = syncedNow();
   for (const vieja of recurring.filter(r => r.groupId === viejoId && !r.isDeleted)) {
     const { k: _k, s: _s, rev: _rev, ...datos } = vieja;
-    addRecurring({ ...datos, id: uuidv4(), groupId: nuevoId, createdById, createdAt: ahora, updatedAt: ahora });
+    addRecurring({ ...datos, id: idDePlantillaHeredera(vieja.id, uuidv4()), groupId: nuevoId, createdById, createdAt: ahora, updatedAt: ahora });
     removeRecurring(vieja.id);
   }
   // El alta y la baja van al disco ya, junto con el resto del traspaso.
@@ -152,16 +153,18 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   void announceGroupToContacts(grupoNuevo.id, { notificar: false });
 
   useGroupStore.getState().updateGroup(grupoViejo.id, { supersededByGroupId: grupoNuevo.id });
+  // El viejo queda archivado y ahí ya no se materializa: cada recurrente vivo
+  // pasa a ser una plantilla NUEVA y mía en el grupo nuevo, y la vieja se
+  // cancela. Los demás reciben las dos cosas como cualquier registro (T-331).
+  // Termina volcando a disco: el archivado se escribe en el acto, y un corte
+  // ahí no puede dejar el viejo archivado sin grupo nuevo.
+  recrearRecurrentes(grupoViejo.id, grupoNuevo.id, createdById);
+
   useArchiveStore.getState().setArchived(grupoViejo.id, true, 'limit');
   anotarSucesorVisto(grupoViejo.id, grupoNuevo.id);
   // `updateGroup` no publica: sin esto los demás no se enteran del traspaso y
   // cuentan la deuda en los dos grupos (T-311).
   schedulePublish(grupoViejo.id);
-
-  // El viejo queda archivado y ahí ya no se materializa: cada recurrente vivo
-  // pasa a ser una plantilla NUEVA y mía en el grupo nuevo, y la vieja se
-  // cancela. Los demás reciben las dos cosas como cualquier registro (T-331).
-  recrearRecurrentes(grupoViejo.id, grupoNuevo.id, createdById);
 
   return grupoNuevo;
 }

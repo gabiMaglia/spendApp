@@ -11,6 +11,9 @@ jest.mock('@/src/sync/motor/relayEngine', () => ({
 import { applyDueRecurring } from '@/src/store/session';
 import { cancelarRecurrente, pausarRecurrente, reanudarRecurrente } from '@/src/services/recurrentes';
 import { traspasarGrupo } from '@/src/services/groupTraspaso';
+import { deudasDelGrupo } from '@/src/algorithms/deudasDelGrupo';
+import { netaEnElGasto } from '@/src/algorithms/marcaDeReparto';
+import { useArchiveStore } from '@/src/store/archiveStore';
 import { mergeByIdLevels } from '@/src/store/mergeLevels';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
@@ -228,4 +231,59 @@ it('repetir el traspaso no deja dos plantillas, y lo guardado trae la baja y la 
     .map(k => createSecureStorage('recurring').getString(k))[0]!) as RecurringExpense[];
   expect(guardado.filter(r => !r.isDeleted)).toHaveLength(1);
   expect(guardado.find(r => r.id === 'r1')!.isDeleted).toBe(true);
+});
+
+describe('las cuotas trasladadas conservan la regla de reparto (T-322)', () => {
+  const multi = {
+    amount: 100000, splitMode: 'equal' as const, splitValues: undefined,
+    payers: [{ userId: 'a', amount: 70000 }, { userId: 'b', amount: 30000 }],
+  };
+  const paresDe = (t: Telefono) => {
+    const ultima = cuotas(t).sort((x, y) => x.date - y.date).at(-1)!;
+    return deudasDelGrupo([ultima], [], ['a', 'b', 'c'])
+      .map(p => [p.deudor, p.acreedor, p.monto]).sort();
+  };
+  const otraVez = (t: Telefono, desde: string) => hacer(t, () => {
+    traspasarGrupo(useGroupStore.getState().getById(desde)!, 'Saldo', 'a');
+  });
+
+  it.each([
+    ['con marca', 'de_n1_abc', [['b', 'a', 20000]]],
+    ['sin marca', 'de_abc', [['a', 'b', 15000], ['b', 'a', 35000]]],
+  ])('%s: mismas deudas por par sin traspaso, con uno y con dos', (_n, id, pares) => {
+    reloj(d(2, 15));
+    expect(paresDe(abrir(con('a', { ...multi, id })))).toEqual(pares);
+
+    reloj(d(1, 20));
+    let { t: a, nuevo } = traspasar(con('a', { ...multi, id }));
+    reloj(d(2, 15));
+    a = abrir(a);
+    expect(paresDe(a)).toEqual(pares);
+
+    a = otraVez(a, nuevo);
+    reloj(d(3, 15));
+    a = abrir(a);
+    expect(paresDe(a)).toEqual(pares);
+    expect(netaEnElGasto(`rec_${nueva(a).id}_0`)).toBe(id === 'de_n1_abc');
+  });
+});
+
+it('cuando V queda archivado, lo del grupo nuevo ya está guardado', () => {
+  const original = useArchiveStore.getState().setArchived;
+  let alArchivar: { grupos: string; recurrentes: string } | undefined;
+  const leer = (nombre: 'groups' | 'recurring') => createSecureStorage(nombre).getAllKeys()
+    .map(k => createSecureStorage(nombre).getString(k)).join('');
+  useArchiveStore.setState({
+    setArchived: (...args: Parameters<typeof original>) => {
+      alArchivar = { grupos: leer('groups'), recurrentes: leer('recurring') };
+      original(...args);
+    },
+  });
+  try {
+    const { nuevo } = traspasar(con('a'));
+    expect(alArchivar!.grupos).toContain(`"supersededByGroupId":"${nuevo}"`);
+    expect(alArchivar!.recurrentes).toContain(`"groupId":"${nuevo}"`);
+  } finally {
+    useArchiveStore.setState({ setArchived: original });
+  }
 });
