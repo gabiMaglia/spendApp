@@ -1,4 +1,5 @@
 import { useAuthStore } from '@/src/store/authStore';
+import { mismaPersona } from '@/src/store/identityAlias';
 import {
   ensureIdentity, ensureWrapKeypair, findContactInviteToken, markContactInviteClaimed,
   savePendingContactClaim, listContactInvites, listPendingContactClaims,
@@ -166,7 +167,8 @@ export async function processContactInvite(invite: ContactInvite, deviceId: stri
       // `forUserId` viaja adentro de lo firmado (T-096 · ADR-015): un grant
       // dirigido a otro reclamante no es para mí, aunque lo haya podido leer
       // en el mismo tópico público.
-      if (grant && grant.forUserId === me.id) {
+      // T-329: también si va dirigida a mi id de antes de enlazar la cuenta.
+      if (grant && mismaPersona(grant.forUserId, me.id)) {
         // El secreto viaja envuelto para MI pública de envoltura (C2, revisión
         // final): sólo mi privada lo destapa, aunque cualquier otro con el
         // mismo link haya podido abrir el sobre exterior con la clave del token.

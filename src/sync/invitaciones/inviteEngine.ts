@@ -1,6 +1,7 @@
 import { useAuthStore } from '@/src/store/authStore';
 import type { User } from '@/src/types/models';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
+import { mismaPersona } from '@/src/store/identityAlias';
 import {
   ensureIdentity, ensureWrapKeypair,
   savePendingJoin, removePendingJoin, listInvites, listPendingJoins, marcarJoinEnviado,
@@ -198,7 +199,9 @@ export async function processInvite(invite: GroupInvite, deviceId: string): Prom
  * ingreso como siempre (S3-A1).
  */
 async function redeem(grant: InviteGrant, invite: GroupInvite, myUserId: string): Promise<boolean> {
-  if (grant.forUserId !== myUserId || grant.groupId !== invite.groupId) return false;
+  // T-329: si enlacé mi cuenta después de pedir entrar, la entrega viene
+  // dirigida a mi id anterior. Sólo valen los alias que dejó la fusión.
+  if (!mismaPersona(grant.forUserId, myUserId) || grant.groupId !== invite.groupId) return false;
 
   const wrap = ensureWrapKeypair();
   const abierta = unwrapGroupKey(grant.wrappedKey, grant.senderWrapPublicKey, wrap.privateKey);

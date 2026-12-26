@@ -16,6 +16,7 @@ const PERMITIDOS: Record<string, string> = {
   'src/algorithms/globalBalances.ts': 'sin llamadores',
   'src/algorithms/movimientosDerivados.ts': 'consumo personal, no deuda',
   'src/algorithms/historialConContacto.ts': 'historial de registros, no saldo',
+  'src/services/csvExport.ts': 'lista los pagos guardados, no calcula saldo',
 };
 
 function archivos(dir: string, out: string[] = []): string[] {
