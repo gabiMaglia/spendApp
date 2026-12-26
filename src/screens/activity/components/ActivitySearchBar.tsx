@@ -44,8 +44,9 @@ export function ActivitySearchBar({
     <Pressable
       testID="activity-search-clear"
       accessibilityRole="button"
+      accessibilityLabel={t('activity.clear_search')}
       onPress={() => onChangeText('')}
-      hitSlop={10}
+      hitSlop={14}
     >
       <Ionicons name="close-circle" size={16} color={c.textTertiary} />
     </Pressable>
@@ -83,7 +84,7 @@ const styles = StyleSheet.create({
     // `minHeight` y no `height` (PO 2026-09-29, Aero): con alto fijo, el
     // TextInput de Android —más alto que el hueco— quedaba encima del borde de
     // abajo y la pastilla se veía sin piso (medido en píxeles en el Moto).
-    paddingHorizontal: 13, minHeight: 40,
+    paddingHorizontal: 13, minHeight: 44,
     borderRadius: Radius.md, borderWidth: 1,
   },
   // "Línea del libro" (Clásico, T-203): sin fondo, sin radio, sin bordes
@@ -92,7 +93,7 @@ const styles = StyleSheet.create({
   linea: {
     flexDirection: 'row', alignItems: 'center', gap: 9,
     paddingHorizontal: Spacing.screenPad,
-    height: 36,
+    height: 44,
     marginTop: 0, marginBottom: 0,
   },
 });

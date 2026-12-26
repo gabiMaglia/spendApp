@@ -78,7 +78,7 @@ export default function ContactClaimScreen() {
         <>
           {mensaje('checkmark-circle-outline', c.semantic.positive, t('contact.claim.added_title'), t('contact.claim.added_body', { name: invite.fromName }))}
           <Pressable accessibilityRole="button" onPress={cerrar} style={[styles.cta, { backgroundColor: c.brand.primary }]}>
-            <Text style={[Typography.bodyM, styles.ctaText]}>{t('common.close')}</Text>
+            <Text style={[Typography.bodyM, styles.ctaText, { color: c.textOnBrand }]}>{t('common.close')}</Text>
           </Pressable>
         </>
       );
@@ -89,7 +89,7 @@ export default function ContactClaimScreen() {
         <>
           {mensaje('hourglass-outline', c.textSecondary, t('contact.claim.pending_title'), t('contact.claim.pending_body', { name: invite.fromName }))}
           <Pressable accessibilityRole="button" onPress={cerrar} style={[styles.cta, { backgroundColor: c.brand.primary }]}>
-            <Text style={[Typography.bodyM, styles.ctaText]}>{t('common.close')}</Text>
+            <Text style={[Typography.bodyM, styles.ctaText, { color: c.textOnBrand }]}>{t('common.close')}</Text>
           </Pressable>
         </>
       );
@@ -116,8 +116,8 @@ export default function ContactClaimScreen() {
           style={[styles.cta, { backgroundColor: c.brand.primary, opacity: estado === 'entrando' ? 0.6 : 1 }]}
         >
           {estado === 'entrando'
-            ? <ActivityIndicator color="#fff" />
-            : <Text style={[Typography.bodyM, styles.ctaText]}>{t('contact.claim.accept')}</Text>}
+            ? <ActivityIndicator color={c.textOnBrand} />
+            : <Text style={[Typography.bodyM, styles.ctaText, { color: c.textOnBrand }]}>{t('contact.claim.accept')}</Text>}
         </Pressable>
 
         {estado === 'entrando' && (
@@ -144,7 +144,7 @@ export default function ContactClaimScreen() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: c.bg }]}>
       <View style={styles.header}>
-        <Pressable onPress={cerrar} hitSlop={12} accessibilityRole="button">
+        <Pressable onPress={cerrar} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('common.close')}>
           <Ionicons name="close" size={24} color={c.text} />
         </Pressable>
       </View>
@@ -164,5 +164,5 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg, minWidth: 200,
     alignItems: 'center', justifyContent: 'center',
   },
-  ctaText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  ctaText: { fontWeight: '700', fontSize: 15 },
 });

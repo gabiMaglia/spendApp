@@ -81,9 +81,9 @@ export function PieDeGuardar({
         <Ionicons
           name="checkmark-circle"
           size={19}
-          color={canSave ? '#fff' : c.textDisabled}
+          color={canSave ? c.textOnBrand : c.textDisabled}
         />
-        <Text style={[Typography.bodyL, { color: canSave ? '#fff' : c.textDisabled, fontWeight: '700' }]}>
+        <Text style={[Typography.bodyL, { color: canSave ? c.textOnBrand : c.textDisabled, fontWeight: '700' }]}>
           {/* El botón NO promete un anuncio que no existe. */}
           {!isEditMode && needsAd ? t('expense.save_with_ad') : t('expense.save')}
         </Text>

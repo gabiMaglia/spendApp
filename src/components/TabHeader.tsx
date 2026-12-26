@@ -171,7 +171,9 @@ export function TabHeader({
               onPress={() => { hapticAbrir(); router.push('/(tabs)/user' as never); }}
               accessibilityRole="button"
               accessibilityLabel={t('dashboard.go_to_profile')}
-              hitSlop={8}
+              // 32 × 20 + slop = 44, sin pisar la campana (gap 14).
+              hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
+              style={{ width: 32, alignItems: 'center' }}
             >
               <Ionicons name="settings-outline" size={20} color={c.textSecondary} />
             </Pressable>

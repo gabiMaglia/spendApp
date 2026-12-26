@@ -75,7 +75,7 @@ export function HeroMonto({
         <View style={[styles.heroToggle, { backgroundColor: c.bgGrouped }]}>
           {(['expense', 'income'] as const).map(k => {
             const active = k === 'income' ? isIncome : !isIncome;
-            const tint = k === 'income' ? c.semantic.positive : c.semantic.negative;
+            const tint = k === 'income' ? c.semantic.positiveOnSoft : c.semantic.negativeOnSoft;
             const tintSoft = k === 'income' ? c.semantic.positiveSoft : c.semantic.negativeSoft;
             return (
               <Pressable

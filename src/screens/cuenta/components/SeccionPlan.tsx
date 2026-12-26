@@ -27,11 +27,11 @@ export function SeccionPlan({ isPro }: { isPro: boolean }) {
           </View>
           {isPro ? (
             <View style={[styles.pill, { backgroundColor: c.brand.primary }]}>
-              <Text style={{ fontSize: 11, fontWeight: '700', color: '#fff' }}>PRO</Text>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: c.textOnBrand }}>PRO</Text>
             </View>
           ) : (
             <Pressable style={[styles.pill, { backgroundColor: c.brand.primary }]}>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: '#fff' }}>{t('profile.try_pro')}</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: c.textOnBrand }}>{t('profile.try_pro')}</Text>
             </Pressable>
           )}
         </BandRow>

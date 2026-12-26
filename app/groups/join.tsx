@@ -103,7 +103,7 @@ export default function JoinGroupScreen() {
             onPress={() => router.replace(`/groups/${invite.groupId}`)}
             style={[styles.cta, { backgroundColor: c.brand.primary }]}
           >
-            <Text style={[Typography.bodyM, styles.ctaText]}>{t('join.open_group')}</Text>
+            <Text style={[Typography.bodyM, styles.ctaText, { color: c.textOnBrand }]}>{t('join.open_group')}</Text>
           </Pressable>
         </>
       );
@@ -118,7 +118,7 @@ export default function JoinGroupScreen() {
             onPress={cerrar}
             style={[styles.cta, { backgroundColor: c.brand.primary }]}
           >
-            <Text style={[Typography.bodyM, styles.ctaText]}>{t('common.close')}</Text>
+            <Text style={[Typography.bodyM, styles.ctaText, { color: c.textOnBrand }]}>{t('common.close')}</Text>
           </Pressable>
         </>
       );
@@ -146,8 +146,8 @@ export default function JoinGroupScreen() {
           style={[styles.cta, { backgroundColor: c.brand.primary, opacity: estado === 'entrando' ? 0.6 : 1 }]}
         >
           {estado === 'entrando'
-            ? <ActivityIndicator color="#fff" />
-            : <Text style={[Typography.bodyM, styles.ctaText]}>{t('join.accept')}</Text>}
+            ? <ActivityIndicator color={c.textOnBrand} />
+            : <Text style={[Typography.bodyM, styles.ctaText, { color: c.textOnBrand }]}>{t('join.accept')}</Text>}
         </Pressable>
 
         {estado === 'entrando' && (
@@ -174,7 +174,7 @@ export default function JoinGroupScreen() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: c.bg }]}>
       <View style={styles.header}>
-        <Pressable onPress={cerrar} hitSlop={12} accessibilityRole="button">
+        <Pressable onPress={cerrar} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('common.close')}>
           <Ionicons name="close" size={24} color={c.text} />
         </Pressable>
       </View>
@@ -195,5 +195,5 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg, minWidth: 200,
     alignItems: 'center', justifyContent: 'center',
   },
-  ctaText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  ctaText: { fontWeight: '700', fontSize: 15 },
 });

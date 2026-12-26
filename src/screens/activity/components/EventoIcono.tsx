@@ -69,7 +69,7 @@ function EventoIconoBase({ categoria, tinte, sello, colorSello, apagado }: {
           <Path
             d={`${g.b}${g.d}`}
             transform={escala(GLIFO_SELLO, CENTRO_SELLO - GLIFO_SELLO / 2, CENTRO_SELLO - GLIFO_SELLO / 2)}
-            stroke={colors.sobreVelo} strokeWidth={2.6} fill="none"
+            stroke={colors.textOnBrand} strokeWidth={2.6} fill="none"
           />
         </>
       )}

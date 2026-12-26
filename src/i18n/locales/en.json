@@ -307,6 +307,7 @@
     "done_to_many": "to {{count}} people"
   },
   "activity": {
+    "clear_search": "Clear search",
     "see_more": "See more ({{count}})",
     "title": "Activity",
     "filter_all": "All",
@@ -516,6 +517,7 @@
     "activity": "Activity"
   },
   "personal": {
+    "remove_a11y": "Delete transaction {{name}}",
     "spent": "Spent",
     "available": "Available",
     "exceeded": "Exceeded",
@@ -609,6 +611,7 @@
     }
   },
   "friends": {
+    "remove_a11y": "Remove contact {{name}}",
     "add_by_qr": "Add by QR",
     "title": "Friends",
     "empty_title": "No contacts yet",

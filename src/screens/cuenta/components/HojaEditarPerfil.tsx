@@ -81,7 +81,7 @@ export function HojaEditarPerfil({ perfil }: { perfil: ReturnType<typeof useEdit
           onPress={handleSaveProfile}
           disabled={!valido}
         >
-          <Text style={{ fontSize: 15, fontWeight: '700', color: '#fff' }}>{t('common.save')}</Text>
+          <Text style={{ fontSize: 15, fontWeight: '700', color: c.textOnBrand }}>{t('common.save')}</Text>
         </Pressable>
       </View>
     </BottomSheet>
