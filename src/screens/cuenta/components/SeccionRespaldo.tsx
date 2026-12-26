@@ -14,7 +14,10 @@ function handleRateApp() {
 /** Tienda (si existe) y copia de seguridad. Fragmento: hijos directos del scroll. */
 export function SeccionRespaldo({ respaldo }: { respaldo: ReturnType<typeof useRespaldo> }) {
   const { t } = useTranslation();
-  const { handleExport, handleImport, handleExportDiagnostico, erroresAnotados } = respaldo;
+  const {
+    handleExport, handleImport, handleExportDiagnostico, erroresAnotados,
+    handleExportGruposCsv, handleExportPersonalCsv,
+  } = respaldo;
   return (
     <>
       {/* Tienda — oculta hasta que la app exista en las tiendas y los ids sean
@@ -44,6 +47,15 @@ export function SeccionRespaldo({ respaldo }: { respaldo: ReturnType<typeof useR
                    sub={t('error.export_diagnostics_sub')}
                    onPress={handleExportDiagnostico} last />
         )}
+      </Band>
+
+      {/* Aparte del respaldo: el CSV es para leer, no se puede restaurar. */}
+      <SectionLabel label={t('csv.section')} />
+      <Band>
+        <LinkRow label={t('csv.export_groups')} icon="grid-outline" sub={t('csv.read_only_sub')}
+                 onPress={handleExportGruposCsv} />
+        <LinkRow label={t('csv.export_personal')} icon="grid-outline" sub={t('csv.read_only_sub')}
+                 onPress={handleExportPersonalCsv} last />
       </Band>
     </>
   );

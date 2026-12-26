@@ -1,101 +1,147 @@
-import type { Expense, PersonalEntry, User, Group } from '@/src/types/models';
-import { formatMoney } from '@/src/constants/currencies';
+import type { CurrencyCode, AppLang } from '@/src/constants/currencies';
+import { getCurrency } from '@/src/constants/currencies';
 import { expensePayers } from '@/src/algorithms/payers';
+import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
+import { unirMovimientos } from '@/src/algorithms/unirMovimientos';
+import type { Expense, Group, Payment, PersonalEntry, PersonalEntryKind } from '@/src/types/models';
 
 /**
- * Export a CSV para abrir en Excel / Google Sheets.
+ * Export a CSV para mirar los números en Excel o Google Sheets (T-323). No se
+ * puede restaurar: para eso está el respaldo `.hushsplit`. Sólo salen registros
+ * guardados, nunca los que las pantallas calculan.
  *
- * Complementa al backup `.hushsplit`, que es para RESTAURAR la app: este formato
- * es para que el usuario mire sus números afuera. Por eso los montos van
- * formateados por moneda (legibles) y además en crudo (menor unidad, para hacer
- * cuentas sin ambigüedad de redondeo).
- *
- * Separador: coma, con comillas cuando hace falta (RFC 4180). Se antepone BOM
- * UTF-8 porque Excel en Windows, sin él, rompe los acentos.
+ * El formato sigue al idioma de la app: en es/pt, «;» y coma decimal (con «,»
+ * de separador, Excel en esos idiomas deja todo en una columna); en inglés, «,»
+ * y punto. Montos sin símbolo ni miles, para que la planilla los sume. BOM
+ * porque sin él Excel rompe los acentos.
  */
 
-const BOM = '﻿';
+const BOM = '\uFEFF';
 
-/** Escapa un campo según RFC 4180: comillas dobles si trae coma, comilla o salto. */
-export function csvField(value: unknown): string {
-  const s = value === null || value === undefined ? '' : String(value);
-  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+export type Traductor = (clave: string, params?: Record<string, string>) => string;
+type Comunes = { userName: (id: string) => string; t: Traductor; lang: AppLang };
+
+const formatoDe = (lang: AppLang) =>
+  lang === 'en' ? { sep: ',', decimal: '.' } : { sep: ';', decimal: ',' };
+
+export function csvField(value: unknown, sep = ','): string {
+  let s = value === null || value === undefined ? '' : String(value);
+  // Texto ajeno que la planilla ejecutaría como fórmula. Un negativo no lo es.
+  if (/^[=+\-@\t\r\n]/.test(s) && !/^-\d+([.,]\d+)?$/.test(s)) s = `'${s}`;
+  // Se entrecomillan los tres separadores: si la planilla elige otro que el
+  // nuestro, un texto ajeno no puede abrir una celda nueva con una fórmula.
+  if (s.includes('"') || /[\n\r\t;]/.test(s) || (s.includes(',') && !/^-?\d+,\d+$/.test(s)) || s.includes(sep)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
   return s;
 }
 
-export function toCsv(rows: unknown[][]): string {
-  return BOM + rows.map(r => r.map(csvField).join(',')).join('\r\n');
+export function toCsv(rows: unknown[][], sep = ','): string {
+  return BOM + rows.map(r => r.map(c => csvField(c, sep)).join(sep)).join('\r\n');
 }
 
-function isoDate(ts: number): string {
-  return new Date(ts).toISOString().slice(0, 10);
+/** Desde el entero en menor unidad, sin pasar por flotantes. */
+export function montoPlano(minor: number, code: CurrencyCode, decimal: string): string {
+  const { decimals } = getCurrency(code);
+  const signo = minor < 0 ? '-' : '';
+  const digitos = String(Math.abs(minor)).padStart(decimals + 1, '0');
+  if (decimals === 0) return signo + digitos;
+  return `${signo}${digitos.slice(0, -decimals)}${decimal}${digitos.slice(-decimals)}`;
 }
 
-export type ExpenseCsvInput = {
-  expenses: Expense[];
-  groups: Group[];
-  users: User[];
-  /** Si viene, sólo se exportan los gastos de ese grupo. */
-  groupId?: string;
+/** La fecha del calendario del teléfono, `AAAA-MM-DD`. */
+function fechaIso(ts: number): string {
+  const d = new Date(ts);
+  const dos = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+}
+
+// Claves enteras: el guard de claves muertas no sigue las armadas por partes.
+const COLUMNAS = [
+  'csv.col_date', 'csv.col_type', 'csv.col_group', 'csv.col_description',
+  'csv.col_category', 'csv.col_currency', 'csv.col_amount',
+];
+
+function archivo(encabezado: string[], filas: { date: number; celdas: string[] }[], sep: string) {
+  if (filas.length === 0) return null;
+  const ordenadas = [...filas].sort((a, b) => a.date - b.date);
+  return toCsv([encabezado, ...ordenadas.map(f => f.celdas)], sep);
+}
+
+// El traspaso de saldo entre grupos no es un consumo (T-311).
+const tipoDeGasto = (e: Expense) => (e.id.startsWith('tra_') ? 'csv.type_transfer' : 'csv.type_expense');
+
+/** Gastos y pagos de los grupos. `null` si no hay nada que exportar. */
+export function expensesToCsv({
+  expenses, payments, groups, userName, t, lang,
+}: Comunes & { expenses: readonly Expense[]; payments: readonly Payment[]; groups: readonly Group[] }): string | null {
+  const { sep, decimal } = formatoDe(lang);
+  const nombreDeGrupo = (id: string) => groups.find(g => g.id === id)?.name ?? '';
+  const partes = (lista: readonly { userId: string; amount: number }[], code: CurrencyCode) =>
+    lista.map(p => `${userName(p.userId)}: ${montoPlano(p.amount, code, decimal)}`).join(' · ');
+
+  const gastos = expenses.filter(e => !e.isDeleted).map(e => ({
+    date: e.date,
+    celdas: [
+      fechaIso(e.date), t(tipoDeGasto(e)), nombreDeGrupo(e.groupId), e.description,
+      t(`categories.${e.category}`), e.currency, montoPlano(e.amount, e.currency, decimal),
+      partes(expensePayers(e), e.currency), t(`expense.split_mode_${e.splitMode}`),
+      partes(e.splits, e.currency), e.note ?? '',
+    ],
+  }));
+
+  const pagos = groups.flatMap(g => pagosQueCuentan(payments, g)).map(p => ({
+    date: p.date,
+    celdas: [
+      fechaIso(p.date), t('csv.type_payment'), nombreDeGrupo(p.groupId),
+      t('csv.payment_description', { from: userName(p.fromUserId), to: userName(p.toUserId) }),
+      '', p.currency, montoPlano(p.amount, p.currency, decimal),
+      partes([{ userId: p.fromUserId, amount: p.amount }], p.currency), '',
+      partes([{ userId: p.toUserId, amount: p.amount }], p.currency), p.note ?? '',
+    ],
+  }));
+
+  const encabezado = [
+    ...COLUMNAS, 'csv.col_paid_by', 'csv.col_split_mode', 'csv.col_shares', 'csv.col_note',
+  ].map(c => t(c));
+  return archivo(encabezado, [...gastos, ...pagos], sep);
+}
+
+const ROTULO: Record<PersonalEntryKind, string> = {
+  expense:          'personal.kind_expense',
+  income:           'personal.kind_income',
+  group_replicated: 'personal.kind_group',
+  carryover:        'personal.kind_carryover',
+  payment_out:      'personal.kind_payment_out',
+  payment_in:       'personal.kind_payment_in',
 };
 
-/**
- * Una fila por gasto, con una columna por participante mostrando cuánto le tocó.
- * Los gastos borrados (tombstones) NO se exportan.
- */
-export function expensesToCsv({ expenses, groups, users, groupId }: ExpenseCsvInput): string {
-  const groupName = (id: string) => groups.find(g => g.id === id)?.name ?? id;
-  const userName  = (id: string) => users.find(u => u.id === id)?.name ?? id;
-
-  const visible = expenses
-    .filter(e => !e.isDeleted)
-    .filter(e => (groupId ? e.groupId === groupId : true))
-    .sort((a, b) => a.date - b.date);
-
-  const header = [
-    'Fecha', 'Grupo', 'Descripción', 'Categoría', 'Moneda',
-    'Monto', 'Monto (menor unidad)', 'Pagó', 'Reparto', 'Participantes', 'Nota',
-  ];
-
-  const rows = visible.map(e => [
-    isoDate(e.date),
-    groupName(e.groupId),
-    e.description,
-    e.category,
-    e.currency,
-    formatMoney(e.amount, e.currency),
-    e.amount,
-    // Pasa por expensePayers(): leer `paidById` crudo diría que pagó uno solo
-    // cuando en realidad lo pusieron entre varios.
-    expensePayers(e)
-      .map(p => `${userName(p.userId)}: ${formatMoney(p.amount, e.currency)}`)
-      .join(' · '),
-    e.splitMode,
-    e.splits.map(s => `${userName(s.userId)}: ${formatMoney(s.amount, e.currency)}`).join(' · '),
-    e.note ?? '',
-  ]);
-
-  return toCsv([header, ...rows]);
+/** Con el signo que muestra Personal, así la columna se puede sumar. */
+function montoConSigno(e: PersonalEntry): number {
+  const entra = e.kind === 'income' || e.kind === 'payment_in'
+    || (e.kind === 'carryover' && e.isPositiveCarryover === true);
+  return entra ? e.amount : -e.amount;
 }
 
-/** Movimientos personales (gastos e ingresos), una fila cada uno. */
-export function personalToCsv(entries: PersonalEntry[]): string {
-  const visible = entries.filter(e => !e.isDeleted).sort((a, b) => a.date - b.date);
-
-  const header = ['Fecha', 'Tipo', 'Descripción', 'Categoría', 'Moneda', 'Monto', 'Monto (menor unidad)'];
-  const rows = visible.map(e => [
-    isoDate(e.date),
-    e.kind === 'income' ? 'Ingreso' : 'Gasto',
-    e.description,
-    e.category,
-    e.currency,
-    formatMoney(e.amount, e.currency),
-    e.amount,
-  ]);
-
-  return toCsv([header, ...rows]);
+/** Movimientos personales guardados. `null` si no hay nada que exportar. */
+export function personalToCsv({ entries, userName, t, lang }: Comunes & { entries: readonly PersonalEntry[] }): string | null {
+  const { sep, decimal } = formatoDe(lang);
+  const descripcion = (e: PersonalEntry) => {
+    const name = e.counterpartId ? userName(e.counterpartId) : '';
+    if (e.kind === 'payment_out') return t('personal.payment_out_to', { name });
+    if (e.kind === 'payment_in') return t('personal.payment_in_from', { name });
+    return e.description;
+  };
+  const filas = unirMovimientos(entries, []).map(e => ({
+    date: e.date,
+    celdas: [
+      fechaIso(e.date), t(ROTULO[e.kind]), e.sourceGroupName ?? '', descripcion(e),
+      t(`categories.${e.category}`), e.currency, montoPlano(montoConSigno(e), e.currency, decimal),
+    ],
+  }));
+  return archivo(COLUMNAS.map(c => t(c)), filas, sep);
 }
 
 export function csvFileName(prefix: string, now: number = Date.now()): string {
-  return `hushsplit-${prefix}-${isoDate(now)}.csv`;
+  return `hushsplit-${prefix}-${fechaIso(now)}.csv`;
 }
