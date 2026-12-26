@@ -62,6 +62,20 @@ describe('pantalla Recurrentes', () => {
     expect(render(<RecurrentesScreen />).queryByText('Alquiler')).toBeNull();
   });
 
+  it('cada botón dice de qué plantilla es (lector de pantalla)', () => {
+    poner([tpl()]);
+    const s = render(<RecurrentesScreen />);
+    expect(s.getByLabelText('recurrentes.pause Alquiler')).toBeTruthy();
+    expect(s.getByLabelText('recurrentes.cancel Alquiler')).toBeTruthy();
+  });
+
+  it('una plantilla sin regla (dato roto) no rompe la pantalla', () => {
+    poner([tpl({ rule: null as never }), tpl({ id: 'r2', description: 'Luz' })]);
+    const s = render(<RecurrentesScreen />);
+    expect(s.getByText('Luz')).toBeTruthy();
+    expect(s.queryByText('Alquiler')).toBeNull();
+  });
+
   it('el creador pausa y reanuda', () => {
     poner([tpl()]);
     const s = render(<RecurrentesScreen />);
@@ -95,6 +109,12 @@ describe('«Dejar de repetir» en una cuota', () => {
     confirmar();
     expect(useRecurringStore.getState().recurring[0]!.isDeleted).toBe(true);
     expect(s.queryByText('recurrentes.stop')).toBeNull();
+  });
+
+  it('el primer gasto, cargado a mano, también la ofrece', () => {
+    poner([tpl({ id: 'de_abc-123' })]);
+    expect(render(<DejarDeRepetir recordId="abc-123" />).getByText('recurrentes.stop')).toBeTruthy();
+    expect(render(<DejarDeRepetir recordId="rec_de_abc-123_99" />).getByText('recurrentes.stop')).toBeTruthy();
   });
 
   it('no aparece en un gasto cargado a mano ni si la plantilla no está', () => {

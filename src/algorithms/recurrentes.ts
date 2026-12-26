@@ -1,7 +1,6 @@
-import { dueSlots, occurrenceAt, occurrenceAtUtc } from './recurrence';
-import { origenRecurrenteDe } from './derivedRecurring';
+import { occurrenceAt, occurrenceAtUtc } from './recurrence';
 import { TOLERANCIA_RELOJ_MS } from '@/src/store/relojDelMerge';
-import type { Expense, RecurringExpense } from '@/src/types/models';
+import type { RecurringExpense } from '@/src/types/models';
 
 /** Lo puro de pausar, cancelar y mostrar recurrentes (T-312). Ver ALGORITHMS §9. */
 
@@ -16,33 +15,19 @@ export function proximaCuota(t: RecurringExpense, now: number): number | null {
   return null;
 }
 
-/** `lastMaterializedAt` al reanudar: da por salteado todo lo vencido en la pausa. */
-export function marcaAlReanudar(t: RecurringExpense, now: number): number | null {
-  return dueSlots(t.rule, t.lastMaterializedAt, now).at(-1)?.legacy ?? t.lastMaterializedAt;
-}
-
-const plausible = (v: number | null | undefined, now: number): v is number =>
+const plausible = (v: unknown, now: number): v is number =>
   typeof v === 'number' && v <= now + TOLERANCIA_RELOJ_MS;
-
-const menor = (...vs: (number | undefined)[]): number | undefined => {
-  const ok = vs.filter((v): v is number => typeof v === 'number');
-  return ok.length > 0 ? Math.min(...ok) : undefined;
-};
-
-function unirPausas(a: RecurringExpense['pausas'], b: RecurringExpense['pausas']) {
-  if (!a && !b) return undefined;
-  const porClave = new Map([...(a ?? []), ...(b ?? [])].map(p => [`${p.desde}-${p.hasta}`, p]));
-  return [...porClave.values()].sort((x, y) => x.desde - y.desde);
-}
 
 /**
  * Corrige el merge por niveles en lo que el LWW del «resto» no sostiene:
  *
  * - **Cancelar no tiene vuelta.** Un aparato que todavía no se enteró avanza
  *   `lastMaterializedAt` con un `updatedAt` más nuevo que la baja y la
- *   resucitaría. La baja gana siempre y, si la copia viva es más nueva, sube su
- *   `updatedAt` para que también un teléfono viejo la acepte (`republicar`).
- * - `lastMaterializedAt` no retrocede y los tramos pausados se unen.
+ *   resucitaría. La baja gana siempre.
+ * - `lastMaterializedAt` no retrocede.
+ *
+ * En los dos casos, si la copia que hay que corregir es la más nueva, se sube
+ * `updatedAt` para que también un teléfono viejo la acepte (`republicar`).
  */
 export function conciliarPlantillas(
   current: readonly RecurringExpense[],
@@ -61,57 +46,25 @@ export function conciliarPlantillas(
 
     const cambios: Partial<RecurringExpense> = {};
     const marcas = [cur, inc, res].map(r => r.lastMaterializedAt).filter(v => plausible(v, now)) as number[];
-    if (marcas.length > 0 && Math.max(...marcas) > (res.lastMaterializedAt ?? -Infinity)) {
-      cambios.lastMaterializedAt = Math.max(...marcas);
-    }
-    const pausas = unirPausas(cur.pausas, inc.pausas);
-    if (pausas && pausas.length !== (res.pausas?.length ?? 0)) cambios.pausas = pausas;
+    const marca = marcas.length > 0 ? Math.max(...marcas) : null;
+    if (marca !== null && marca > (res.lastMaterializedAt ?? -Infinity)) cambios.lastMaterializedAt = marca;
 
-    const bajaAjena = inc.isDeleted && plausible(inc.updatedAt, now);
-    if (cur.isDeleted || bajaAjena) {
-      if (!res.isDeleted) cambios.isDeleted = true;
-      const cancelledAt = menor(cur.cancelledAt, inc.cancelledAt);
-      if (cancelledAt !== res.cancelledAt) cambios.cancelledAt = cancelledAt;
-
-      const viva = !cur.isDeleted ? cur : !inc.isDeleted ? inc : null;
-      const baja = cur.isDeleted ? cur : inc;
-      if (viva && plausible(viva.updatedAt, now) && viva.updatedAt >= baja.updatedAt) {
-        cambios.updatedAt = viva.updatedAt + 1;
-        if (res.groupId !== '') republicar.add(res.groupId);
-      }
+    /** La copia que hay que corregir en los demás, si quedó como la más nueva. */
+    let atrasada: RecurringExpense | undefined;
+    if (cur.isDeleted === true || (inc.isDeleted === true && plausible(inc.updatedAt, now))) {
+      if (res.isDeleted !== true) cambios.isDeleted = true;
+      const viva = cur.isDeleted !== true ? cur : inc.isDeleted !== true ? inc : undefined;
+      if (viva && viva.updatedAt >= (viva === cur ? inc : cur).updatedAt) atrasada = viva;
+    } else if (marca !== null && inc.updatedAt >= cur.updatedAt && !(inc.lastMaterializedAt! >= marca)) {
+      atrasada = inc;
     }
 
+    if (atrasada && plausible(atrasada.updatedAt, now)) {
+      cambios.updatedAt = atrasada.updatedAt + 1;
+      if (res.groupId !== '') republicar.add(res.groupId);
+    }
     if (Object.keys(cambios).length > 0) despues.set(inc.id, { ...res, ...cambios });
   }
 
   return { recurring: merged.map(r => despues.get(r.id)!), republicar: [...republicar] };
-}
-
-/** ¿Esta cuota vence cuando la plantilla ya estaba cancelada o pausada? */
-function sobra(t: RecurringExpense, vencimiento: number): boolean {
-  if (t.isDeleted) return t.cancelledAt !== undefined && vencimiento > t.cancelledAt;
-  // Pausada: `rev` es el momento de la pausa (va en el núcleo firmado).
-  if (!t.isActive && t.rev !== undefined && vencimiento > t.rev) return true;
-  return (t.pausas ?? []).some(p => vencimiento > p.desde && vencimiento <= p.hasta);
-}
-
-/**
- * Lápidas para las cuotas que no debieron crearse. `updatedAt` es determinista
- * (todos los aparatos calculan la misma) y una restaurada a mano se respeta.
- */
-export function cuotasSobrantes(
-  expenses: readonly Expense[], templates: readonly RecurringExpense[],
-): Expense[] {
-  const frenadas = new Map(templates
-    .filter(t => t.isDeleted || !t.isActive || t.pausas?.length)
-    .map(t => [t.id, t]));
-  if (frenadas.size === 0) return [];
-
-  return expenses.flatMap(e => {
-    if (e.isDeleted || e.restoredById) return [];
-    const origen = origenRecurrenteDe(e.id);
-    const t = origen && frenadas.get(origen.templateId);
-    if (!origen || !t || t.groupId !== e.groupId || !sobra(t, origen.vencimiento)) return [];
-    return [{ ...e, isDeleted: true, updatedAt: e.updatedAt + 1 }];
-  });
 }

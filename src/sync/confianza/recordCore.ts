@@ -149,9 +149,6 @@ const RECURRING_SLOTS: Record<keyof RecurringExpense, CoreSlot> = {
    * invalidaría la firma del autor y la plantilla quedaría marcada para siempre.
    */
   lastMaterializedAt: 'fuera',
-  // T-312: los escribe quien cancela (cualquier miembro) o el merge.
-  cancelledAt: 'fuera',
-  pausas: 'fuera',
   updatedAt: 'fuera',
   isDeleted: 'fuera',
   k: 'fuera',

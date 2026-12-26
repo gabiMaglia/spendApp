@@ -58,6 +58,7 @@ export function TarjetaRecurrente({
             variant="ghost"
             icon={plantilla.isActive ? 'pause-outline' : 'play-outline'}
             label={t(plantilla.isActive ? 'recurrentes.pause' : 'recurrentes.resume')}
+            accessibilityLabel={`${t(plantilla.isActive ? 'recurrentes.pause' : 'recurrentes.resume')} ${plantilla.description}`}
             action={() => onAlternar(plantilla)}
           />
         )}
@@ -65,6 +66,7 @@ export function TarjetaRecurrente({
           size="sm"
           variant="danger"
           label={t('recurrentes.cancel')}
+          accessibilityLabel={`${t('recurrentes.cancel')} ${plantilla.description}`}
           action={() => onCancelar(plantilla)}
         />
       </BandRow>

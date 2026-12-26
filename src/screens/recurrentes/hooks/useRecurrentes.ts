@@ -17,7 +17,8 @@ export function useRecurrentes(): Recurrente[] {
   const yo = useAuthStore(s => s.currentUser?.id) ?? '';
 
   return useMemo(() => recurring.flatMap((plantilla): Recurrente[] => {
-    if (plantilla.isDeleted) return [];
+    // Un dato roto recibido no puede tumbar la pantalla.
+    if (plantilla.isDeleted || typeof plantilla.rule?.startDate !== 'number') return [];
     if (plantilla.groupId === '') return [{ plantilla, archivado: false }];
     const grupo = groups.find(g => g.id === plantilla.groupId);
     if (!grupo || grupo.isDeleted || !grupo.memberIds.some(m => mismaPersona(m, yo))) return [];

@@ -16,7 +16,6 @@ import { haySesionAnonimaValida } from '@/src/sync/sesion/relaySession';
 import { useEntryGateStore } from './entryGateStore';
 import { recordError } from '@/src/services/errorLog';
 import { anotarProblemaUnaVez } from '@/src/services/recurringProblemLog';
-import { anularCuotasSobrantes } from '@/src/services/anularCuotasSobrantes';
 import { materializeRecurring } from '@/src/services/materializeRecurring';
 import { estaBloqueado } from '@/src/algorithms/groupExpenseLimit';
 import { useSettingsStore } from './settingsStore';
@@ -279,7 +278,6 @@ export function applyDueRecurring(now: number = Date.now()): void {
   // mergeXxx en vez de addXxx: los ids son deterministas, así que si el gasto
   // ya llegó por sync P2P desde el otro device, se colapsa en vez de duplicar.
   if (expenses.length > 0) useExpenseStore.getState().mergeExpenses(expenses);
-  anularCuotasSobrantes();
   if (personalEntries.length > 0) usePersonalStore.getState().mergeEntries(personalEntries);
 
   for (const t of updatedTemplates) {

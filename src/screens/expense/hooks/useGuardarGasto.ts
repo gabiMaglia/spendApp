@@ -101,11 +101,12 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
    * PLANTILLA. `lastMaterializedAt` arranca en la fecha de este gasto para que
    * el materializador no vuelva a crear el que se acaba de crear a mano.
    */
-  function saveRecurringTemplate() {
+  function saveRecurringTemplate(origenId: string) {
     if (f.recurrence === null || !f.currentUser) return;
     const at = f.date.getTime();
     addRecurring({
-      id:          uuidv4(),
+      // Ligada al gasto cargado a mano, para poder cortarla desde ahí (T-312).
+      id:          `de_${origenId}`,
       groupId:     f.hasGroup ? f.groupId : '',
       description: f.description.trim(),
       amount:      f.amount,
@@ -142,8 +143,9 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
       router.back();
       return;
     }
+    const entradaId = uuidv4();
     addPersonalEntry({
-      id:          uuidv4(),
+      id:          entradaId,
       kind:        f.isIncome ? 'income' : 'expense',
       description: f.description.trim(),
       amount:      f.amount,
@@ -159,7 +161,7 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
     });
     // La próxima vez «Sin grupo» arranca en esta moneda.
     setLastPersonalCurrency(f.currency);
-    saveRecurringTemplate();
+    saveRecurringTemplate(entradaId);
     router.back();
   }
 
@@ -240,7 +242,7 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
     hapticExito();
     // ADR-006 d3 / T-229: lo que puse se DERIVA en Personal (movimientosDerivados); no se guarda réplica.
     incrementCount(f.currentUser!.id);
-    saveRecurringTemplate();
+    saveRecurringTemplate(newId);
     return true;
   }
 

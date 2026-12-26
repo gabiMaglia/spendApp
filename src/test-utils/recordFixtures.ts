@@ -108,8 +108,6 @@ export const RECURRING: Required<RecurringExpense> = {
   rule: { frequency: 'monthly', startDate: 1_700_000_000_000, endDate: 1_800_000_000_000 },
   lastMaterializedAt: 1_700_000_003_000,
   isActive: true,
-  cancelledAt: 1_700_000_004_000,
-  pausas: [{ desde: 1_700_000_001_000, hasta: 1_700_000_002_000 }],
   createdAt: 1_699_000_000_000,
   createdById: 'ana',
   rev: 2_000,

@@ -4,6 +4,8 @@ import { applyDueRecurring } from '@/src/store/session';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { useGroupStore } from '@/src/store/groupStore';
+import { useCommentStore } from '@/src/store/commentStore';
+import { MERGEABLE_STORES } from '@/src/store/accountLink';
 import { useAuthStore } from '@/src/store/authStore';
 import { mergeByIdLevels } from '@/src/store/mergeLevels';
 import { createSecureStorage } from '@/src/utils/secureStorage';
@@ -95,17 +97,39 @@ describe('pausar y reanudar', () => {
     expect(mergeViejo(original, pausadaPorOtro).isActive).toBe(true);
   });
 
-  it('la cuota que un teléfono sin enterarse creó durante la pausa queda anulada, aun después de reanudar', () => {
-    const viejo = tpl();
-    reloj(d(2, 1));
+  it('pausar no pierde la cuota que ya había vencido y todavía no se creó', () => {
+    reloj(d(2, 20));
     pausarRecurrente('r1');
-    reloj(d(3, 15));
-    const atrasadas = materializeRecurring([viejo], Date.now()).expenses;
-    expect(atrasadas).toHaveLength(2);
-
+    expect(cuotas()).toHaveLength(1);
     reanudarRecurrente('r1');
-    delta([], atrasadas);
-    expect(cuotas()).toHaveLength(0);
+    expect(cuotas()).toHaveLength(1);
+  });
+
+  it('al reanudar la marca avanza a ahora y llega a un teléfono viejo', () => {
+    pausarRecurrente('r1');
+    const viejo = mergeViejo(plantilla(), tpl());
+    reloj(d(4, 15));
+    reanudarRecurrente('r1');
+    expect(tpl().lastMaterializedAt).toBe(d(4, 15));
+    const recibido = mergeViejo(viejo, tpl());
+    expect(recibido.isActive).toBe(true);
+    expect(materializeRecurring([recibido], Date.now()).expenses).toHaveLength(0);
+  });
+
+  it('la marca no retrocede, y se republica para quien quedó atrás con una copia más nueva', () => {
+    reloj(d(4, 15));
+    useRecurringStore.setState({ recurring: [{ ...tpl(), lastMaterializedAt: d(4, 10), updatedAt: d(4, 10) }] });
+    const atrasada = { ...tpl(), lastMaterializedAt: d(2, 10), updatedAt: d(4, 12) };
+    delta([atrasada]);
+    expect(tpl().lastMaterializedAt).toBe(d(4, 10));
+    expect(schedulePublish).toHaveBeenCalledWith('g1');
+    expect(mergeViejo(atrasada, tpl()).lastMaterializedAt).toBe(d(4, 10));
+  });
+
+  it('una copia atrasada y más vieja no hace republicar', () => {
+    delta([{ ...tpl(), lastMaterializedAt: null, updatedAt: d(1, 1) }]);
+    expect(tpl().lastMaterializedAt).toBe(d(1, 10));
+    expect(schedulePublish).not.toHaveBeenCalled();
   });
 });
 
@@ -120,17 +144,16 @@ describe('cancelar', () => {
     expect(cuotas()).toHaveLength(0);
   });
 
-  it('las cuotas anteriores quedan', () => {
+  it('las cuotas anteriores quedan, incluida la vencida que todavía no se había creado', () => {
     reloj(d(2, 15));
-    applyDueRecurring(Date.now());
     cancelarRecurrente('r1');
     delta([tpl()]);
     expect(cuotas()).toHaveLength(1);
   });
 
-  it('un teléfono viejo que materializa sin haberse enterado no la resucita, y termina cancelada en los dos', () => {
+  it('un teléfono viejo que materializa sin haberse enterado no la resucita; su cuota queda como un gasto común', () => {
     let viejo = tpl();
-    reloj(d(2, 1));
+    reloj(d(1, 25));
     cancelarRecurrente('r1');
 
     reloj(d(2, 15));
@@ -140,17 +163,14 @@ describe('cancelar', () => {
 
     delta([viejo], r.expenses);
     expect(tpl().isDeleted).toBe(true);
-    expect(cuotas()).toHaveLength(0);
+    expect(cuotas()).toHaveLength(1);
     expect(schedulePublish).toHaveBeenCalledWith('g1');
-    // El teléfono viejo recibe la baja y las cuotas anuladas.
     expect(mergeViejo(viejo, tpl()).isDeleted).toBe(true);
-    const suyas = mergeByIdLevels('expense', r.expenses, useExpenseStore.getState().expenses, Date.now());
-    expect(suyas.every(e => e.isDeleted)).toBe(true);
   });
 
   it('el teléfono que todavía no sabía acepta la baja ajena aunque la suya sea más nueva', () => {
     const viva = tpl();
-    const bajaVieja = { ...viva, isDeleted: true, cancelledAt: d(1, 21), updatedAt: d(1, 21) };
+    const bajaVieja = { ...viva, isDeleted: true, updatedAt: d(1, 21) };
     useRecurringStore.setState({ recurring: [{ ...viva, updatedAt: d(2, 1) }] });
     reloj(d(2, 2));
     delta([bajaVieja]);
@@ -158,13 +178,35 @@ describe('cancelar', () => {
     expect(tpl().updatedAt).toBeGreaterThan(d(2, 1));
   });
 
-  it('una cuota restaurada a mano no se vuelve a anular', () => {
-    cancelarRecurrente('r1');
-    reloj(d(3, 1));
-    const [cuota] = materializeRecurring([plantilla()], Date.now()).expenses;
-    useExpenseStore.setState({ expenses: [{ ...cuota!, restoredById: 'ub' }] });
-    delta([]);
-    expect(cuotas()).toHaveLength(1);
+  it('una baja con la hora en el futuro no cancela', () => {
+    delta([{ ...tpl(), isDeleted: true, updatedAt: 9e15 }]);
+    expect(tpl().isDeleted).toBe(false);
+  });
+
+  it('enlazar cuentas no resucita una cancelada', () => {
+    const [, regla] = MERGEABLE_STORES.find(([n]) => n === 'recurring')!;
+    const fundir = regla as unknown as (a: RecurringExpense[], b: RecurringExpense[], now: number) => RecurringExpense[];
+    const baja = { ...tpl(), isDeleted: true, updatedAt: d(1, 12) };
+    const viva = { ...tpl(), updatedAt: d(1, 15) };
+    expect(fundir([viva], [baja], Date.now())[0]!.isDeleted).toBe(true);
+    expect(fundir([baja], [viva], Date.now())[0]!.isDeleted).toBe(true);
+  });
+});
+
+describe('plantillas corruptas recibidas', () => {
+  it.each<[string, unknown]>([
+    ['no es una lista', 5],
+    ['un objeto suelto', {}],
+    ['elementos nulos o sin forma', [null, 7, 'x']],
+    ['campos con tipos cambiados', [{ id: 'r1', groupId: 7, lastMaterializedAt: 'x', updatedAt: 'y', isDeleted: 'si', rule: null }]],
+  ])('%s: applyDelta no lanza y sigue con el resto', (_caso, recurring) => {
+    useCommentStore.setState({ comments: [] });
+    expect(() => applyDelta({
+      version: 1, fromUserId: 'ub', timestamp: Date.now(), groups: [], expenses: [], payments: [], users: [],
+      recurring: recurring as RecurringExpense[],
+      comments: [{ id: 'c1', expenseId: 'e1', authorId: 'ub', text: 'hola', createdAt: 1, updatedAt: 1, isDeleted: false }],
+    }, 'ua')).not.toThrow();
+    expect(useCommentStore.getState().comments).toHaveLength(1);
   });
 });
 

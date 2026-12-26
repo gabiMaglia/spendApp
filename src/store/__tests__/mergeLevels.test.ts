@@ -230,12 +230,13 @@ describe('guard: quién usa qué merge', () => {
   // (`mergeExpensesPure.ts`/`mergeGroupsPure.ts`) para que `accountLink`
   // pueda reutilizarlo sin arrastrar `relayEngine` (ver el docblock de esos
   // archivos). El store sigue llamando a esa MISMA función — el guard mira el
-  // módulo donde vive la llamada real, no el store en sí.
+  // módulo donde vive la llamada real, no el store en sí. Lo mismo las
+  // recurrentes desde T-312 (`fusionarRecurrentes.ts`).
   const STORE_DE: Record<string, string> = {
     Expense: 'mergeExpensesPure.ts',
     Payment: 'paymentStore.ts',
     ExpenseComment: 'commentStore.ts',
-    RecurringExpense: 'recurringStore.ts',
+    RecurringExpense: 'fusionarRecurrentes.ts',
     Group: 'mergeGroupsPure.ts',
   };
 

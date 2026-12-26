@@ -2,7 +2,6 @@ import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useUserStore } from '@/src/store/userStore';
-import { anularCuotasSobrantes } from '@/src/services/anularCuotasSobrantes';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { useCommentStore } from '@/src/store/commentStore';
 import { observeRecords, type LocalCore } from '@/src/sync/confianza/recordHealth';
@@ -126,6 +125,4 @@ export function applyDelta(delta: SyncDelta, currentUserId: string): void {
   // Los deltas viejos no las traen: se toleran con ?? [] en vez de romper.
   useRecurringStore.getState().mergeRecurring(delta.recurring ?? []);
   useCommentStore.getState().mergeComments(delta.comments ?? []);
-  // T-312: cuotas que un aparato sin enterarse creó de una recurrente frenada.
-  anularCuotasSobrantes();
 }

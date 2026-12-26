@@ -121,10 +121,6 @@ export interface RecurringExpense extends SyncMeta, CoreSigned {
   /** Último vencimiento ya convertido en gasto. null = ninguno todavía. */
   lastMaterializedAt: number | null;
   isActive: boolean;       // el usuario puede pausar sin borrar
-  /** Cuándo se canceló (T-312): anula las cuotas que un aparato sin enterarse cree después. */
-  cancelledAt?: number;
-  /** Tramos en los que estuvo pausada y ya se reanudó (T-312), con el mismo fin. */
-  pausas?: { desde: number; hasta: number }[];
   createdAt: number;
   createdById: string;
 }

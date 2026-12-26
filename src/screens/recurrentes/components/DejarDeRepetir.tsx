@@ -17,7 +17,8 @@ export function DejarDeRepetir({ recordId }: { recordId: string }) {
   const { t } = useTranslation();
   const items = useRecurrentes();
   const { cancelar } = useAccionesDeRecurrente();
-  const templateId = origenRecurrenteDe(recordId)?.templateId;
+  // `de_<id>` es el primer gasto, el cargado a mano (ver `useGuardarGasto`).
+  const templateId = origenRecurrenteDe(recordId)?.templateId ?? `de_${recordId}`;
   const item = items.find(i => i.plantilla.id === templateId);
   if (!item) return null;
 

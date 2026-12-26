@@ -2,9 +2,8 @@ import { create } from 'zustand';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScopedLazy } from './userScope';
 import { leerBlobArreglo } from './leerBlob';
-import { mergeByIdLevels } from './mergeLevels';
 import { siguienteUpdatedAt } from './relojDelMerge';
-import { conciliarPlantillas } from '@/src/algorithms/recurrentes';
+import { fusionarRecurrentes } from './fusionarRecurrentes';
 import { schedulePublish } from './publicarGrupo';
 import { signOnCreate, signOnEdit } from '@/src/sync/confianza/signOnWrite';
 import type { RecurringExpense } from '@/src/types/models';
@@ -73,7 +72,7 @@ export const useRecurringStore = create<RecurringStoreState>((set, get) => ({
     const ahora = syncedNow();
     const recurring = get().recurring.map(r =>
       r.id === id
-        ? { ...r, isDeleted: true, cancelledAt: ahora, updatedAt: siguienteUpdatedAt(r.updatedAt, ahora) }
+        ? { ...r, isDeleted: true, updatedAt: siguienteUpdatedAt(r.updatedAt, ahora) }
         : r,
     );
     persist(recurring);
@@ -82,9 +81,7 @@ export const useRecurringStore = create<RecurringStoreState>((set, get) => ({
 
   // Merge por niveles (T-041 · S7) con tope de reloj (T-144).
   mergeRecurring: (incoming, now = syncedNow()) => {
-    const actual = get().recurring;
-    const { recurring, republicar } = conciliarPlantillas(
-      actual, incoming, mergeByIdLevels('recurring', actual, incoming, now), now);
+    const { recurring, republicar } = fusionarRecurrentes(get().recurring, incoming, now);
     persist(recurring);
     set({ recurring });
     for (const groupId of republicar) schedulePublish(groupId);

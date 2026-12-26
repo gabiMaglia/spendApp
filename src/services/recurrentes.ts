@@ -1,4 +1,4 @@
-import { marcaAlReanudar } from '@/src/algorithms/recurrentes';
+import { applyDueRecurring } from '@/src/store/session';
 import { mismaPersona } from '@/src/store/identityAlias';
 import { useAuthStore } from '@/src/store/authStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
@@ -27,23 +27,31 @@ function propia(id: string): RecurringExpense | undefined {
   return t && !t.isDeleted && yo && puedePausar(t, yo) ? t : undefined;
 }
 
+/**
+ * Lo ya vencido se crea antes de frenar: sin esto esa cuota se perdía, porque
+ * las plantillas sólo se materializan al abrir la app.
+ */
+function crearLoVencido() {
+  applyDueRecurring();
+}
+
 /** `false` = no se guardó (no es el creador, o no se pudo firmar). */
 export function pausarRecurrente(id: string): boolean {
+  if (!propia(id)) return false;
+  crearLoVencido();
   const t = propia(id);
   if (!t || !useRecurringStore.getState().updateRecurring(id, { isActive: false })) return false;
   publicar(t);
   return true;
 }
 
-/** Sigue desde hoy: las cuotas del tiempo pausado no se crean. */
+/** Sigue desde ahora: las cuotas del tiempo pausado no se crean. */
 export function reanudarRecurrente(id: string): boolean {
   const t = propia(id);
   if (!t) return false;
-  const ahora = syncedNow();
   const guardado = useRecurringStore.getState().updateRecurring(id, {
     isActive: true,
-    lastMaterializedAt: marcaAlReanudar(t, ahora),
-    ...(t.rev !== undefined ? { pausas: [...(t.pausas ?? []), { desde: t.rev, hasta: ahora }] } : {}),
+    lastMaterializedAt: Math.max(t.lastMaterializedAt ?? 0, syncedNow()),
   });
   if (guardado) publicar(t);
   return guardado;
@@ -51,6 +59,7 @@ export function reanudarRecurrente(id: string): boolean {
 
 /** Deja de repetir. Las cuotas ya creadas no se tocan. */
 export function cancelarRecurrente(id: string): void {
+  crearLoVencido();
   const t = useRecurringStore.getState().getById(id);
   if (!t || t.isDeleted) return;
   useRecurringStore.getState().removeRecurring(id);
