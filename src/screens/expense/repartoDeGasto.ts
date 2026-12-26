@@ -1,4 +1,5 @@
 import { buildSplits } from '@/src/algorithms/buildSplits';
+import { formatPercent } from '@/src/constants/currencies';
 import { splitsPorPorcentajes } from '@/src/algorithms/recurringSplits';
 import type { Expense, PersonalCategory } from '@/src/types/models';
 
@@ -62,12 +63,12 @@ export function estadoInicialPorcentajes(gasto: Expense | undefined, members?: s
   const montoDe = (uid: string) => splits.find(s => s.userId === uid)?.amount ?? 0;
   const pctDe = (uid: string | undefined) => (uid ? roundPct((montoDe(uid) / amount) * 100) : 0);
   const firstPct = pctDe(orden[0]);
-  const percents = orden.slice(0, -1).map(uid => String(pctDe(uid)));
-  const allEqual = percents.every(p => parseFloat(p) === firstPct);
+  const percents = orden.slice(0, -1).map(uid => formatPercent(pctDe(uid)));
+  const allEqual = percents.every(p => leerPorcentaje(p) === firstPct);
   return {
     splitMode: 'percentage',
     percentSub: allEqual ? 'same' : 'custom',
-    samePercent: String(firstPct),
+    samePercent: formatPercent(firstPct),
     customPercents: percents,
   };
 }

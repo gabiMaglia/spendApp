@@ -2,6 +2,8 @@ import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 
 import { FilasDeReparto } from '@/src/screens/expense/components/FilasDeReparto';
+import * as currencies from '@/src/constants/currencies';
+import { setFormatLanguage } from '@/src/constants/currencies';
 import type { SplitCalculado } from '@/src/screens/expense/repartoDeGasto';
 
 const splits: SplitCalculado[] = [
@@ -51,10 +53,18 @@ describe('FilasDeReparto — «Por persona»', () => {
   });
 });
 
-describe('FilasDeReparto — % con coma decimal (PLA-11)', () => {
-  it('«12,5» se rotula 12.5 %, el mismo con el que se calcula el monto', () => {
+describe('FilasDeReparto — % en el idioma de la app (PLA-11)', () => {
+  afterEach(() => setFormatLanguage('es'));
+
+  it.each([['es', '12,5'], ['pt', '12,5'], ['en', '12.5']] as const)('%s', (lang, esperado) => {
+    setFormatLanguage(lang);
     const r = render(filas({ percentSub: 'same', samePercent: '12,5' }));
-    expect(r.getByText('12.5%')).toBeTruthy();
-    expect(r.queryByText('12%')).toBeNull();
+    expect(r.getByText(`${esperado}%`)).toBeTruthy();
+  });
+
+  it('el «resto» también', () => {
+    const t = jest.spyOn(currencies, 'formatPercent');
+    render(filas({ lastPercent: 87.5 }));
+    expect(t).toHaveBeenCalledWith(87.5);
   });
 });
