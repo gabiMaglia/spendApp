@@ -167,8 +167,27 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
     router.back();
   }
 
+  /** Restaurar es libre para cualquier miembro: se ofrece, con mis cambios. */
+  function avisarBorrado(splitPayload: Expense['splits']) {
+    Alert.alert(t('expense.deleted_while_editing_title'), t('expense.deleted_while_editing_body'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('expense.restore_and_save'),
+        onPress: () => { if (guardarEdicion(splitPayload, true)) router.back(); },
+      },
+    ]);
+  }
+
   /** Devuelve false si no guardó (la pantalla queda abierta con el aviso). */
-  function guardarEdicion(splitPayload: Expense['splits']): boolean {
+  function guardarEdicion(splitPayload: Expense['splits'], restaurar = false): boolean {
+    // Otro lo borró con el formulario abierto: guardar encima no se vería en
+    // ningún lado. Se avisa y lo escrito queda en pantalla (T-334).
+    const borrado = !f.original?.isDeleted
+      && useExpenseStore.getState().expenses.find(e => e.id === f.expenseId)?.isDeleted;
+    if (borrado && !restaurar) {
+      avisarBorrado(splitPayload);
+      return false;
+    }
     const textos: Partial<Expense> = {
       description:     f.description.trim(),
       category:        f.category as ExpenseCategory,
@@ -185,6 +204,7 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
       ...(plataIntacta() ? {} : {
         amount: f.amount, ...payerFields(), splits: splitPayload, splitMode: f.splitMode,
       }),
+      ...(borrado ? { isDeleted: false, restoredById: f.currentUser!.id } : {}),
     };
     // T-178 (6.4): el mismo predicado que hoy sólo corre al publicar/recibir
     // corre ACÁ antes de escribir — si no, el registro queda huérfano en

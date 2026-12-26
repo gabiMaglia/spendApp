@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { Alert } from 'react-native';
+import { router } from 'expo-router';
 import NewExpenseScreen from '@/app/expense/new';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
@@ -281,6 +282,82 @@ describe.each(['aero', 'default'] as const)('editar un gasto (skin %s)', skin =>
       expect(s.amount).toBe(120000);
       expect(s.paidById).toBe('ua');
       expect(s.splits.reduce((a, x) => a + x.amount, 0)).toBe(120000);
+    });
+  });
+
+  describe('T-334', () => {
+    const botones = () => (Alert.alert as jest.Mock).mock.calls.at(-1)![2] as { text: string; onPress?: () => void }[];
+    const borradoPorOtro = () => act(() => {
+      useExpenseStore.setState(st => ({ expenses: st.expenses.map(e => ({ ...e, isDeleted: true, deletedById: 'ub' })) }));
+    });
+    const miembrosAhora = (ids: string[]) => act(() => { useGroupStore.setState({ groups: [grupo(ids)] }); });
+
+    it('borrado por otro mientras edito: avisa, no guarda y conserva lo escrito', () => {
+      (router.back as jest.Mock).mockClear();
+      const p = abrir(gasto(), ['ua', 'ub'], skin);
+      p.describir();
+      borradoPorOtro();
+      const s = p.guardar();
+      expect([s.isDeleted, s.description]).toEqual([true, 'Cena']);
+      expect((Alert.alert as jest.Mock).mock.calls.at(-1)![0]).toBe('expense.deleted_while_editing_title');
+      expect(router.back).not.toHaveBeenCalled();
+      expect(p.r.getByDisplayValue('Cena con postre')).toBeTruthy();
+      // Cancelar deja el formulario como estaba, y «Guardar» sigue andando.
+      (Alert.alert as jest.Mock).mockClear();
+      p.guardar();
+      expect(Alert.alert).toHaveBeenCalledTimes(1);
+    });
+
+    it('…y desde el aviso se restaura con mis cambios', () => {
+      (router.back as jest.Mock).mockClear();
+      const p = abrir(gasto(), ['ua', 'ub'], skin);
+      p.describir();
+      borradoPorOtro();
+      p.guardar();
+      act(() => { botones().find(b => b.text === 'expense.restore_and_save')!.onPress!(); });
+      const s = useExpenseStore.getState().expenses[0]!;
+      expect([s.isDeleted, s.description, s.restoredById]).toEqual([false, 'Cena con postre', 'ua']);
+      expect(router.back).toHaveBeenCalledTimes(1);
+    });
+
+    it('el sumado que sale del grupo antes de guardar no entra, y la pantalla lo muestra', () => {
+      const e = gasto({ amount: 100001, splits: partes(['ua', 50000], ['ub', 50001]) });
+      const p = abrir(e, ['ua', 'ub', 'uc'], skin);
+      p.abrirReparto();
+      fireEvent.press(p.r.getByTestId('sumar-uc'));
+      miembrosAhora(['ua', 'ub']);
+      expect(p.r.queryByTestId(/^(sumar|quitar)-uc/)).toBeNull();
+      expect(nucleo(p.guardar())).toStrictEqual(nucleo(e));
+    });
+
+    it('lo sumado sigue al ir a porcentaje y volver', () => {
+      const p = abrir(gasto(), ['ua', 'ub', 'uc'], skin);
+      p.abrirReparto();
+      fireEvent.press(p.r.getByTestId('sumar-uc'));
+      fireEvent.press(p.r.getByText('expense.split_mode_percentage'));
+      fireEvent.press(p.r.getByText('expense.split_mode_equal'));
+      expect(p.r.getByTestId('quitar-uc')).toBeTruthy();
+      expect(p.guardar().splits.map(x => x.userId).sort()).toEqual(['ua', 'ub', 'uc']);
+    });
+
+    it.each(['percentage', 'custom'] as const)('sumar en iguales y volver a %s deja lo guardado', modo => {
+      const e = gasto({ splitMode: modo, splits: partes(['ua', 70000], ['ub', 30000]) });
+      const p = abrir(e, ['ua', 'ub', 'uc'], skin);
+      p.abrirReparto();
+      fireEvent.press(p.r.getByText('expense.split_mode_equal'));
+      fireEvent.press(p.r.getByTestId('sumar-uc'));
+      fireEvent.press(p.r.getByText(`expense.split_mode_${modo}`));
+      expect(nucleo(p.guardar())).toStrictEqual({ ...nucleo(e), payers: undefined });
+    });
+
+    it('con 1 centavo, los sumados que quedan en 0 también se guardan', () => {
+      const p = abrir(gasto({ amount: 1, splits: partes(['ua', 1], ['ub', 0]) }), ['ua', 'ub', 'uc', 'ud'], skin);
+      p.abrirReparto();
+      fireEvent.press(p.r.getByTestId('sumar-uc'));
+      fireEvent.press(p.r.getByTestId('sumar-ud'));
+      const s = p.guardar();
+      expect(s.splits.map(x => x.userId).sort()).toEqual(['ua', 'ub', 'uc', 'ud']);
+      expect(s.splits.reduce((a, x) => a + x.amount, 0)).toBe(1);
     });
   });
 
