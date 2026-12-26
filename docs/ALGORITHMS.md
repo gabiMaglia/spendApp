@@ -89,6 +89,10 @@ Roster: `miembros: {userId: {estado, at}}` se une por clave (gana el `at` mayor)
 
 Un grupo avisa a los 350 gastos y bloquea a los 450 (`groupLimits.ts`, techo del sobre). Traspasar crea un grupo nuevo con el mismo roster y **un `Expense` de traspaso por moneda con saldo**: los acreedores netos como `payers`, los deudores netos como `splits`. El viejo queda archivado de forma irrevocable y sus recurrentes se mueven al nuevo. Traslada el **neto**; como nadie sale con deuda viva, el neto y el par coinciden y no hace falta más.
 
+**Cada teléfono archiva el suyo (T-311, `archivarTraspasados.ts`).** El archivado no viaja; viaja `supersededByGroupId` (una vez puesta, el merge no la borra) y traspasar publica también el grupo viejo. Se archiva por `limit` sólo si el sucesor está en el teléfono (vivo y soy miembro) **y** además llegó algún gasto nacido con él o el saldo local del viejo es cero: sin eso, la deuda desaparecería. Se evalúa tras cada merge del sync, al hidratar la sesión (repara los traspasos de la 1.0.9 y anteriores, y publica su marca una vez) y tras restaurar un respaldo. El saldo trasladado es el que veía quien traspasó: lo cargado en el viejo que no le había llegado queda fuera de las deudas.
+
+**El gasto de traspaso (`traspaso.ts · esGastoDeTraspaso`)** tiene id `tra_<grupoNuevo>_<MONEDA>`; los anteriores (id UUID) se reconocen por ser `custom`, estar en un grupo sucesor y haber nacido junto con él. Cuenta para las deudas y para nada más: Personal y Métricas lo ignoran. Métricas suma además los gastos de los traspasados con sucesor presente, cada uno en su mes (`gruposDeConsumo`; las deudas siguen con `gruposQueCuentan`). Límite: un traspaso viejo cuyo gasto se editó cambiando el modo de reparto ya no se reconoce y vuelve a contar como consumo.
+
 ## 9 · Recurrentes — `recurrence.ts`, `materializeRecurring.ts`
 
 Plantillas con `frequency` semanal/quincenal/mensual/anual ancladas a `startDate` (el 31 cae al 28 en febrero y vuelve al 31). Al abrir la app se materializan TODOS los vencimientos posteriores a `lastMaterializedAt` (recuperación tras meses cerrada), con id determinista `rec_<plantilla>_<vencimiento>` y `updatedAt` = vencimiento (un borrado siempre le gana a una regeneración). Una plantilla sin grupo produce `PersonalEntry`; con grupo produce `Expense`.
@@ -99,7 +103,7 @@ Plantillas con `frequency` semanal/quincenal/mensual/anual ancladas a `startDate
 
 ## 10 · Personal y presupuesto — `personalMonth.ts`, `entryOrigin.ts`
 
-Movimientos `expense` / `income` (manuales, editables), `group_replicated` (derivado de un gasto de grupo que pagué yo: **lo que salió de mi bolsillo**, ADR-006 d3) y `carryover` (sobrante o excedido del mes anterior, generado al cruzar de mes). Gastado = `expense + group + carryover negativo`; disponible = `presupuesto + income + carryover positivo (+ lo que me deben si el usuario lo prende)`. Los derivados no se editan.
+Movimientos `expense` / `income` (manuales, editables), `group_replicated` (derivado de un gasto de grupo que pagué yo: **lo que salió de mi bolsillo**, ADR-006 d3) y `carryover` (sobrante o excedido del mes anterior, generado al cruzar de mes). Gastado = `expense + group + carryover negativo`; disponible = `presupuesto + income + carryover positivo (+ lo que me deben si el usuario lo prende)`. Los derivados no se editan. El gasto de traspaso (§8) no genera movimiento: la plata ya salió cuando se pagaron los gastos originales.
 
 Desde T-229 los movimientos de grupo **no se guardan**: `movimientosDerivados` los calcula de gastos y pagos —lo que puse en cada gasto (`group_replicated`, id `rep_<gasto>`), lo que pagué al saldar (`payment_out`, gastado) y lo que me pagaron (`payment_in`, ingreso), ids `pay_<pago>`— sin mirar el estado del grupo. `useMovimientosPersonales` los une con los guardados (dedupe por id, gana el derivado). Salir de un grupo congela sus derivados en `personalStore` antes de purgar (`purgarGrupoLocalmente`).
 

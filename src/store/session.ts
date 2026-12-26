@@ -31,14 +31,17 @@ import { olvidarFallosDeAplicacion } from '@/src/sync/nucleo/drainFailures';
 import { olvidarGeneraciones, marcarConTopic } from '@/src/sync/motor/pendingDrain';
 import { aplicarReinicioPendienteDeCuenta } from '@/src/sync/sesion/aparatoClonado';
 import { olvidarVersionesDePublicacion } from '@/src/sync/motor/publicacionPendiente';
-import { registrarGanchoPostSync } from '@/src/sync/motor/ganchoPostSync';
+import { registrarGanchoPostSync, registrarGanchoTrasAplicar } from '@/src/sync/motor/ganchoPostSync';
 import { completarSalidasPendientes } from '@/src/services/salirDelGrupo';
 import { useBloqueoStore } from './bloqueoStore';
+import { archivarTraspasados, republicarMarcasDeTraspaso } from '@/src/services/archivarTraspasados';
 
 // T-252: completar las salidas de grupo cuya publicación salió tarde. Se
 // registra desde acá y no desde el motor: el motor no puede importar
 // `salirDelGrupo` (arrastra `movimientosDerivados` al grafo del cable).
 registrarGanchoPostSync(completarSalidasPendientes);
+// T-311: tras cada merge, archivar el grupo cuyo traspaso ya llegó entero.
+registrarGanchoTrasAplicar(archivarTraspasados);
 
 // (Re)hidrata todos los stores scopeados por cuenta con los datos del usuario
 // activo. Con usuario nulo (deslogueado), cada hydrate lee un scope vacío y deja
@@ -106,6 +109,18 @@ function hidratarDatosDeCuentaActiva(): void {
    */
   recargarAlias();
   sembrarAliasDesdeIndice();
+
+  // Repara los traspasos hechos hasta la 1.0.9 (T-311). Antes que los
+  // recurrentes, para que ninguno materialice en un grupo ya traspasado.
+  const yo = useAuthStore.getState().currentUser?.id;
+  if (yo) {
+    try {
+      archivarTraspasados(yo);
+      republicarMarcasDeTraspaso(yo);
+    } catch (e) {
+      recordError({ message: `reparar traspasos: ${(e as Error)?.message ?? 'error'}`, stack: (e as Error)?.stack, fatal: false, screen: 'session' });
+    }
+  }
 
   // Con los datos de la cuenta ya cargados, se materializan los gastos
   // recurrentes vencidos. Va acá y no en el arranque de la app porque depende

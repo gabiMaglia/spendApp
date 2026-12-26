@@ -16,7 +16,10 @@ import { readScoped, writeScoped } from './userScope';
  * - `'manual'`: el usuario lo archivó a mano (ej. un viaje que terminó) —
  *   reversible, como siempre.
  * - `'limit'`: lo archivó el traspaso por límite de gastos (T-058,
- *   ver `src/services/groupTraspaso.ts`) — **irrevocable**: el punto entero
+ *   ver `src/services/groupTraspaso.ts`), en el teléfono de quien traspasa y,
+ *   en los demás, al llegar el grupo nuevo (T-311,
+ *   `src/services/archivarTraspasados.ts`), o el tope de 450 alcanzado por
+ *   recurrentes (`session.ts`) — **irrevocable**: el punto entero
  *   de esto es que ese grupo no vuelva a crecer y a acercarse al techo de
  *   sync. `setArchived(id, false)` sobre uno de éstos no hace nada.
  */

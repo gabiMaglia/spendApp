@@ -13,6 +13,7 @@ import { syncedNow } from '@/src/utils/syncedClock';
 import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
 import { truncar, MAX_TEXTO_CORTO } from '@/src/sync/nucleo/topes';
 import { announceRecurringTraspasoBlocked } from './notifications';
+import { schedulePublish } from '@/src/store/publicarGrupo';
 import { conAlta, rosterDe } from '@/src/algorithms/roster';
 
 /**
@@ -125,6 +126,9 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
 
   useGroupStore.getState().updateGroup(grupoViejo.id, { supersededByGroupId: grupoNuevo.id });
   useArchiveStore.getState().setArchived(grupoViejo.id, true, 'limit');
+  // `updateGroup` no publica: sin esto los demás no se enteran del traspaso y
+  // cuentan la deuda en los dos grupos (T-311).
+  schedulePublish(grupoViejo.id);
 
   // El grupo viejo queda archivado por límite (irrevocable) y sus recurrentes
   // dejan de materializar ahí (guard de `session.ts`). Sin esto, "alquiler",

@@ -1,3 +1,4 @@
+import { archivarTraspasados } from '@/src/services/archivarTraspasados';
 import type {
   Group, Expense, Payment, User, PersonalEntry, PersonalBudget,
   RecurringExpense, ExpenseComment,
@@ -172,6 +173,8 @@ export const EXCLUIDOS_BACKUP: Record<string, string> = {
     'La parte de este módulo que pasa por `writeScoped` es invitaciones/joins EN CURSO de este aparato (`invites_v1`/`pending_joins_v1`/`contact_invites_v1`/`contact_pending_claims_v1`), no data durable de la cuenta — se reconstruye re-emitiendo o re-aceptando la invitación. Las claves privadas del dispositivo (`identity_v1`/`owner_secret_v1`/`wrapkeys_v1`) son harina de otro costal: no pasan por `writeScoped` (por eso ni siquiera están en `COBERTURA_FUSION`/`EXCLUIDOS_FUSION`) y un teléfono nuevo genera las suyas — nunca se exportan.',
   'store/userScope':
     'No es data: es el mecanismo de scoping mismo (`writeScoped` está acá porque este módulo lo DEFINE). Mismo motivo que en `EXCLUIDOS_FUSION`.',
+  'services/archivarTraspasados':
+    'Marca one-shot "ya publiqué la marca de este traspaso" (T-311): sin ella se publica una vez más, y nada más.',
   'services/runMigrateReplicated':
     'Marca one-shot "esta cuenta ya migró sus réplicas" (ADR-006), no data del usuario. Restaurarla no protege nada: la migración real ya corrió o no hace falta, y de haber quedado pendiente, `rehydrateForActiveUser` la vuelve a intentar sola.',
   'sync/confianza/authorHealth':
@@ -425,6 +428,10 @@ export function applyBackup(backup: BackupFile): void {
       restaurarAlias(backup.aliases);
     }
   }
+
+  // El respaldo puede traer un traspaso sin el viejo archivado (T-311). Va al
+  // final: ya están el archivado del archivo y mis alias.
+  if (current) archivarTraspasados(current.id);
 }
 
 /** Conveniencia: parsea desde string y aplica en un paso. */

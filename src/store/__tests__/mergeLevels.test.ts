@@ -280,3 +280,19 @@ describe('mergeRecord no muta lo que recibe', () => {
     expect(canonical(local)).toBe(antes);
   });
 });
+
+describe('T-311: la marca de traspaso no se pierde en el merge', () => {
+  const base = {
+    id: 'g', name: 'Viaje', memberIds: ['a'], miembros: { a: { estado: 'in' as const, at: 1 } },
+    currency: 'ARS' as const, createdAt: 1, createdById: 'a', updatedAt: 100, isDeleted: false,
+  };
+  const marcado = { ...base, supersededByGroupId: 'g2' };
+  const renombrado = { ...base, name: 'Otro', updatedAt: 200 };
+
+  it('un cambio posterior hecho sin conocerla no la borra, llegue en el orden que llegue', () => {
+    for (const [a, b] of [[marcado, renombrado], [renombrado, marcado]]) {
+      const [g] = mergeByIdLevels('group', [a], [b], 1_000);
+      expect(g).toMatchObject({ name: 'Otro', supersededByGroupId: 'g2' });
+    }
+  });
+});

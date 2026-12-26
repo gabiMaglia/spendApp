@@ -1,7 +1,7 @@
-import { v4 as uuidv4 } from 'uuid';
 import type { BalanceByCurrency, Expense, Payer, Split } from '@/src/types/models';
 import type { CurrencyCode } from '@/src/constants/currencies';
 import { syncedNow } from '@/src/utils/syncedClock';
+import { idDeTraspaso } from './traspaso';
 
 /**
  * El traspaso de un grupo (T-058, PO 2026-09-20) no copia sus gastos — arma
@@ -46,7 +46,7 @@ export function buildCarryOverExpenses(
     const total = payers.reduce((s, p) => s + p.amount, 0);
 
     expenses.push({
-      id: uuidv4(),
+      id: idDeTraspaso(groupId, currency),
       groupId,
       description,
       amount: total,

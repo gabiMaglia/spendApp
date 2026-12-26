@@ -1,5 +1,6 @@
 import type { Group } from '@/src/types/models';
 import { mismaPersona } from '@/src/store/identityAlias';
+import { sucesorPresente } from '@/src/algorithms/traspaso';
 
 /**
  * **Qué grupos cuentan para mis deudas** (T-225): una sola regla, usada por los
@@ -17,4 +18,16 @@ export function gruposQueCuentan(groups: Group[], archivedIds: string[], userId:
     !g.isDeleted
     && !archivedIds.includes(g.id)
     && g.memberIds.some(m => mismaPersona(m, userId)));
+}
+
+/**
+ * Los de Métricas (T-311): además, los traspasados cuyo sucesor está acá. Su
+ * consumo ocurrió y vive sólo en ellos. Para deudas NO: se contarían dos veces.
+ */
+export function gruposDeConsumo(groups: Group[], archivedIds: string[], userId: string): Group[] {
+  const ocultos = archivedIds.filter(id => {
+    const g = groups.find(x => x.id === id);
+    return !g || !sucesorPresente(g, groups, userId);
+  });
+  return gruposQueCuentan(groups, ocultos, userId);
 }
