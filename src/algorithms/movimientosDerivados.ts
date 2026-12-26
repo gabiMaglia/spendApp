@@ -1,6 +1,7 @@
 import type { Expense, Group, Payment, PersonalEntry } from '@/src/types/models';
 import { expensePayers } from '@/src/algorithms/payers';
 import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
+import { esGastoDeTraspaso } from '@/src/algorithms/traspaso';
 import { idCanonico, mismaPersona } from '@/src/store/identityAlias';
 
 type Fuentes = {
@@ -24,7 +25,7 @@ export function movimientosDerivados({ expenses, payments, groups, me }: Fuentes
   const out: PersonalEntry[] = [];
 
   for (const e of expenses) {
-    if (e.isDeleted || e.groupId === '') continue;
+    if (e.isDeleted || e.groupId === '' || esGastoDeTraspaso(e, groups)) continue;
     const puse = expensePayers(e)
       .filter(p => mismaPersona(p.userId, me))
       .reduce((s, p) => s + p.amount, 0);

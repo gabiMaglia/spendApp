@@ -65,6 +65,7 @@ export function limpiarPublicacionPendiente(groupId: string, versionVista?: numb
   const set = leer(PUBLICACION_PENDIENTE_BASE);
   if (!set.delete(groupId)) return;
   guardar(PUBLICACION_PENDIENTE_BASE, set);
+  marcarSilencio(groupId, false);
 }
 
 export function estaPublicacionPendiente(groupId: string): boolean {
@@ -73,6 +74,24 @@ export function estaPublicacionPendiente(groupId: string): boolean {
 
 export function gruposConPublicacionPendiente(): string[] {
   return [...leer(PUBLICACION_PENDIENTE_BASE)];
+}
+
+/**
+ * Lo pendiente que no tiene que tocar timbre (backup, marca de un traspaso ya
+ * hecho). Persistente: el reintento de mañana tampoco suena (T-311).
+ */
+const SILENCIOSA_BASE = 'publicacion_silenciosa_v1';
+
+export function marcarSilencio(groupId: string, silenciosa: boolean): void {
+  const set = leer(SILENCIOSA_BASE);
+  if (silenciosa === set.has(groupId)) return;
+  if (silenciosa) set.add(groupId);
+  else set.delete(groupId);
+  guardar(SILENCIOSA_BASE, set);
+}
+
+export function esSilenciosa(groupId: string): boolean {
+  return leer(SILENCIOSA_BASE).has(groupId);
 }
 
 /**

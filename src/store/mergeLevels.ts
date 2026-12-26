@@ -100,12 +100,22 @@ const unirMiembrosDeGrupo: Union = (local, remoto, _cur, _inc, now) =>
  * LWW. Colaborativo es sólo lo que **varias personas escriben a la vez** y por
  * lo tanto no se puede elegir sin perder el aporte de alguien.
  */
+/**
+ * La marca de traspaso no se deshace (T-311): quien edita el grupo viejo sin
+ * haberla recibido no puede borrarla con su `updatedAt` más nuevo. Si dos
+ * traspasaron a la vez, el mayor, para que todos converjan.
+ */
+function unirTraspaso(a: unknown, b: unknown): unknown {
+  if (typeof a !== 'string') return b;
+  return typeof b === 'string' && b > a ? b : a;
+}
+
 const COLABORATIVOS: Record<CoreKind, readonly (readonly [string, Union])[]> = {
   expense: [['autoriaDisputada', unirAutoria]],
   payment: [],
   comment: [],
   recurring: [],
-  group: [['miembros', unirMiembrosDeGrupo]],
+  group: [['miembros', unirMiembrosDeGrupo], ['supersededByGroupId', unirTraspaso]],
 };
 
 /** `rev` ausente cuenta como 0: es todo lo que existe desde antes de T-041. */

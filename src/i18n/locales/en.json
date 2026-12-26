@@ -161,6 +161,9 @@
     "unnamed_group": "a group"
   },
   "group_detail": {
+    "pending_balance_title": "Pending balance from {{group}}",
+    "leave_superseded_title": "This group was transferred",
+    "leave_superseded_body": "Your balances live in “{{group}}”. Leave from there.",
     "settle_debts": "Settle up",
     "member_added_title": "Member added",
     "not_found": "Group not found",
@@ -207,6 +210,8 @@
     "groups_in_common_other": "{{count}} groups in common"
   },
   "expense": {
+    "carry_over_title": "Carried-over balance",
+    "carry_over_body": "It comes from a group transfer and can’t be edited.",
     "category_selector_label": "Category",
     "new_title": "New expense",
     "edit_title": "Edit expense",

@@ -161,6 +161,9 @@
     "unnamed_group": "un grupo"
   },
   "group_detail": {
+    "pending_balance_title": "Saldo pendiente de {{group}}",
+    "leave_superseded_title": "Este grupo se traspasó",
+    "leave_superseded_body": "Tus cuentas siguen en «{{group}}». Salí desde ahí.",
     "settle_debts": "Saldar deudas",
     "member_added_title": "Miembro agregado",
     "not_found": "Grupo no encontrado",
@@ -207,6 +210,8 @@
     "groups_in_common_other": "{{count}} grupos en común"
   },
   "expense": {
+    "carry_over_title": "Saldo trasladado",
+    "carry_over_body": "Viene de un traspaso y no se puede editar.",
     "category_selector_label": "Categoría",
     "new_title": "Nuevo gasto",
     "edit_title": "Editar gasto",

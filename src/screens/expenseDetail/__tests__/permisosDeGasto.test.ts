@@ -37,6 +37,11 @@ describe('permisosDeGasto', () => {
     expect(permisosDeGasto({ ...base, hayUsuario: false }).borradoDirecto).toBe(false);
   });
 
+  it('el gasto de un traspaso no se edita, pero se puede borrar (T-311)', () => {
+    expect(permisosDeGasto({ ...base, isCreator: true, esTraslado: true }))
+      .toEqual({ borradoDirecto: true, puedeEditar: false });
+  });
+
   it('un gasto borrado no se edita', () => {
     expect(permisosDeGasto({ ...base, isDeleted: true, isCreator: true }).puedeEditar).toBe(false);
   });

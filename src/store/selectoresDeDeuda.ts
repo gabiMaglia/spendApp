@@ -3,7 +3,7 @@ import type { CurrencyCode } from '@/src/constants/currencies';
 import type { Expense, Group, Payment } from '@/src/types/models';
 import { directedDebts, type DirectedDebt } from '@/src/algorithms/directedDebts';
 import { deudasDelGrupo, totalesDeUsuario, type DeudaPar } from '@/src/algorithms/deudasDelGrupo';
-import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
+import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { idCanonico } from '@/src/store/identityAlias';
 import { gruposQueCuentan } from '@/src/algorithms/gruposQueCuentan';
 import { useGroupStore } from '@/src/store/groupStore';
@@ -36,11 +36,10 @@ export interface PersonBalance {
 function deudasDeMisGrupos(
   groups: Group[], expenses: Expense[], payments: Payment[], archivedIds: string[], userId: string,
 ): DeudaPar[][] {
-  return gruposQueCuentan(groups, archivedIds, userId).map(group => deudasDelGrupo(
-    expenses.filter(e => e.groupId === group.id),
-    pagosQueCuentan(payments, group),
-    group.memberIds,
-  ));
+  return gruposQueCuentan(groups, archivedIds, userId).map(group => {
+    const libro = libroDeDeudas(group, { groups, expenses, payments });
+    return deudasDelGrupo(libro.expenses, libro.payments, group.memberIds);
+  });
 }
 
 function useDeudasDeMisGrupos(userId: string): DeudaPar[][] {
@@ -73,17 +72,17 @@ export function useGroupsTotalBalance(userId: string): GroupsTotalBalance[] {
 
 /** Te deben / Debés de UN grupo (widget de arriba del detalle de grupo). */
 export function useTotalesDelGrupo(groupId: string, userId: string): GroupsTotalBalance[] {
-  const group    = useGroupStore(s => s.groups.find(g => g.id === groupId));
+  const groups   = useGroupStore(s => s.groups);
+  const group    = groups.find(g => g.id === groupId);
   const expenses = useExpenseStore(s => s.expenses);
   const payments = usePaymentStore(s => s.payments);
   return useMemo(() => {
     if (!group) return [];
-    const deudas = deudasDelGrupo(
-      expenses.filter(e => e.groupId === group.id), pagosQueCuentan(payments, group), group.memberIds,
-    );
+    const libro = libroDeDeudas(group, { groups, expenses, payments });
+    const deudas = deudasDelGrupo(libro.expenses, libro.payments, group.memberIds);
     const totales = totalesDeUsuario(deudas, userId);
     return totales.length > 0 ? totales : [{ currency: group.currency, owedToYou: 0, youOwe: 0 }];
-  }, [group, expenses, payments, userId]);
+  }, [group, groups, expenses, payments, userId]);
 }
 
 /**

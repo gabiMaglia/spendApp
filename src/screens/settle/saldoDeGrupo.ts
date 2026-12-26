@@ -1,7 +1,7 @@
 import { formatMoney } from '@/src/constants/currencies';
 import type { CurrencyCode } from '@/src/constants/currencies';
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
-import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
+import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { idCanonico } from '@/src/store/identityAlias';
 import type { Balance, Expense, Group, Payment } from '@/src/types/models';
 
@@ -16,14 +16,12 @@ export function balancesEnMoneda(
   allExpenses: Expense[],
   allPayments: Payment[],
   currency: CurrencyCode,
+  groups: readonly Group[],
 ): Balance[] {
   if (!group) return [];
 
-  const porMoneda = calculateBalancesByCurrency(
-    allExpenses.filter(e => e.groupId === group.id && !e.isDeleted),
-    pagosQueCuentan(allPayments, group).filter(p => !p.isDeleted),
-    group.memberIds,
-  );
+  const libro = libroDeDeudas(group, { groups, expenses: allExpenses, payments: allPayments });
+  const porMoneda = calculateBalancesByCurrency(libro.expenses, libro.payments, group.memberIds);
   return porMoneda.map(u => ({
     userId: u.userId,
     amount: u.balances.find(b => b.currency === currency)?.amount ?? 0,

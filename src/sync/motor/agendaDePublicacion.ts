@@ -12,7 +12,7 @@ import { estaPendienteDeDrenaje } from './pendingDrain';
 import { deviceId } from './cursor';
 import {
   marcarPublicacionPendiente, limpiarPublicacionPendiente, versionDePublicacion,
-  gruposConPublicacionPendiente,
+  gruposConPublicacionPendiente, estaPublicacionPendiente, marcarSilencio, esSilenciosa,
 } from './publicacionPendiente';
 
 /**
@@ -51,13 +51,6 @@ export function syncableGroupIds(): string[] {
 const pendientes = new Map<string, ReturnType<typeof setTimeout>>();
 
 /**
- * Grupos cuya publicación en espera es SÓLO silenciosa (T-299: backup). Si en
- * la misma ventana cae una edición normal, el grupo sale de acá y el aviso gana:
- * perder un timbre real es peor que sonar uno de más.
- */
-const soloSilenciosas = new Set<string>();
-
-/**
  * Publica el estado del grupo, agrupando ráfagas de cambios.
  * Llamarla muchas veces seguidas produce UN solo envío.
  */
@@ -66,8 +59,10 @@ export function schedulePublish(
 ): void {
   if (!isRelayConfigured()) return;
 
-  if (!opts.silenciosa) soloSilenciosas.delete(groupId);
-  else if (!pendientes.has(groupId)) soloSilenciosas.add(groupId);
+  // Silenciosa (T-299) sólo si no hay ya algo normal esperando: perder un
+  // timbre real es peor que sonar uno de más.
+  if (!opts.silenciosa) marcarSilencio(groupId, false);
+  else if (!estaPublicacionPendiente(groupId)) marcarSilencio(groupId, true);
 
   // T-252: la marca se pone ANTES del debounce. Si la app muere dentro de la
   // ventana, el próximo arranque ve la marca y publica.
@@ -78,8 +73,7 @@ export function schedulePublish(
 
   pendientes.set(groupId, setTimeout(() => {
     pendientes.delete(groupId);
-    const silenciosa = soloSilenciosas.delete(groupId);
-    void publishNow(groupId, { notificar: !silenciosa });
+    void publishNow(groupId);
   }, delay));
 }
 
@@ -98,6 +92,7 @@ export async function publishNow(
 
   // T-252: «hay cambios sin publicar» desde acá hasta un ok. Cubre también a los
   // llamadores directos que no pasan por `schedulePublish`.
+  if (opts.notificar === false && !estaPublicacionPendiente(groupId)) marcarSilencio(groupId, true);
   marcarPublicacionPendiente(groupId);
   const version = versionDePublicacion(groupId);
 
@@ -123,7 +118,7 @@ export async function publishNow(
   enVuelo.add(groupId);
   let result: PublishResult;
   try {
-    result = await publishToGroup(groupId, userId, deviceId(), { notificar: opts.notificar ?? true });
+    result = await publishToGroup(groupId, userId, deviceId(), { notificar: opts.notificar ?? !esSilenciosa(groupId) });
   } catch (e) {
     result = { ok: false, reason: 'network', detail: String(e) };
   } finally {
@@ -196,7 +191,6 @@ async function avisarSiElRelojEstaMal(): Promise<void> {
 export function cancelPendingPublishes(): void {
   for (const t of pendientes.values()) clearTimeout(t);
   pendientes.clear();
-  soloSilenciosas.clear();
 }
 
 /**
