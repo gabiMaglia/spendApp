@@ -3,8 +3,9 @@ import { useAuthStore } from '@/src/store/authStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
-import { restaurarAlias } from '@/src/store/identityAlias';
+import { esYo, restaurarAlias } from '@/src/store/identityAlias';
 import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
+import { deudasDelGrupo } from '@/src/algorithms/deudasDelGrupo';
 import { aMedias, grupo, pago } from '@/src/test-utils/dosTelefonos';
 import type { Expense, User } from '@/src/types/models';
 
@@ -99,6 +100,44 @@ it('en un grupo traspasado el residuo se calcula sin alias', () => {
     groups: [viejo, nuevo], expenses: [aMedias('v1', 'g0', 1000, 'b', {
       splits: [{ userId: 'a', amount: 500, isPaid: false }, { userId: 'b', amount: 500, isPaid: true }],
     })], payments: [],
-  }, id => id);
+  });
   expect(libro.expenses.flatMap(e => e.splits.map(s => s.userId))).toEqual(['a']);
+});
+
+describe('grupo traspasado con dos identidades mías (T-355)', () => {
+  const viejo = grupo({ id: 'g0', memberIds: ['a', 'a2', 'b', 'c'], supersededByGroupId: 'g-viejo' });
+  // Saldo arrastrado: a +10000, a2 −6000, b +4000, c −8000.
+  const gastoViejo = aMedias('v1', 'g0', 14000, 'a', {
+    payers: [{ userId: 'a', amount: 10000 }, { userId: 'b', amount: 4000 }],
+    splits: [{ userId: 'a2', amount: 6000, isPaid: false }, { userId: 'c', amount: 8000, isPaid: false }],
+  });
+  const montar = () => {
+    preparar([]);
+    useGroupStore.setState({ groups: [viejo, ...useGroupStore.getState().groups] });
+    useExpenseStore.setState({ expenses: [gastoViejo] });
+  };
+  /** Los pares como los ve quien tiene esos alias (ninguno: otro teléfono). */
+  const pares = (alias: string[]) => {
+    restaurarAlias(alias);
+    const { groups } = useGroupStore.getState();
+    const { expenses } = useExpenseStore.getState();
+    const nuevo = groups.find(g => g.id === 'g-viejo')!;
+    const libro = libroDeDeudas(nuevo, { groups, expenses, payments: usePaymentStore.getState().payments });
+    return deudasDelGrupo(libro.expenses, libro.payments, nuevo.memberIds);
+  };
+
+  it('saldar lo que yo veo deja saldado lo mío en el teléfono del otro', () => {
+    montar();
+    const mias = pares(['a']).filter(d => esYo(d.deudor) || esYo(d.acreedor));
+    expect(mias.length).toBeGreaterThan(0);
+    for (const d of mias) {
+      registrarPago(pago(`p-${d.deudor}-${d.acreedor}`, 'g-viejo', d.deudor, d.acreedor, d.monto));
+    }
+    expect(pares(['a'])).toEqual(pares(['a']).filter(d => !esYo(d.deudor) && !esYo(d.acreedor)));
+    const delOtro = pares([]).filter(d => [d.deudor, d.acreedor].some(id => id === 'a' || id === 'a2'))
+      // Entre mis dos identidades no hay nada que pagar.
+      .filter(d => ![d.deudor, d.acreedor].every(id => id === 'a' || id === 'a2'))
+      .filter(d => [d.deudor, d.acreedor].includes('b'));
+    expect(delOtro).toEqual([]);
+  });
 });
