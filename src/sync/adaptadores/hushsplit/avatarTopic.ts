@@ -8,6 +8,7 @@ import { ensureIdentity } from '@/src/store/identityStore';
 import { groupKeyBytes } from '@/src/store/groupKeyStore';
 import { useUserStore } from '@/src/store/userStore';
 import { leerCubo, registrarCubo } from '@/src/sync/nucleo/sliceLedger';
+import { activeUserId } from '@/src/store/userScope';
 import { almacen } from './almacen';
 import { digestOfJson } from '@/src/sync/nucleo/manifest';
 import { avatarValido } from '@/src/services/avatarSize';
@@ -193,7 +194,9 @@ export async function fetchAvatarIfMissing(
   intentosDeFetch.set(marcadorIntento, ahora);
 
   const topic = await deriveAvatarTopic(key, userId, avatarDigest);
+  const cuenta = activeUserId();
   const resultado = await fetchSince(topic, 0);
+  if (activeUserId() !== cuenta) return; // T-315: `local` es del perfil de la cuenta anterior
   if (!resultado.ok || resultado.envelopes.length === 0) return; // sigue pendiente; se reintenta pasada la ventana
 
   const ultimo = resultado.envelopes[resultado.envelopes.length - 1]!;

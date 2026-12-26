@@ -17,13 +17,14 @@ import { faltantesSoloRetenidas } from '@/src/sync/nucleo/cierreDeDrenaje';
 export async function chequearManifiestos(
   groupId: string,
   currentUserId: string,
-  deviceId: string,
+  excluir: string | undefined,
   topic: string,
   key: GroupKey,
   record: { key: string; epoch: number },
   manifiestos: { sender: string; manifest: SliceManifest; senderKey: string; seq: number }[],
   recibidasPorRemitente: Map<string, Map<string, string>>,
   noResueltas: { sender: string; ckey?: string }[],
+  vigente: () => boolean,
 ): Promise<void> {
   try {
     const faltantesTotales: string[] = [];
@@ -48,13 +49,13 @@ export async function chequearManifiestos(
 
       if (faltantes.length > 0 && !todosSonRetenidas && permiteRelectura(topic, sender, seqManifiesto)) {
         const siguenFaltando = await releerFaltantes(
-          groupId, currentUserId, deviceId, topic, key, record, sender, faltantes,
+          groupId, currentUserId, excluir, topic, key, sender, faltantes, vigente,
         );
         faltantes = faltantes.filter(f => siguenFaltando.includes(f.ckey));
       }
       faltantesTotales.push(...faltantes.map(f => f.ckey));
     }
-    recordManifestCheck(groupId, faltantesTotales);
+    if (vigente()) recordManifestCheck(groupId, faltantesTotales);
   } catch (e) {
     recordError({
       message: `sync.manifest_check_failed topic=${topic.slice(0, 8)}: ${e instanceof Error ? e.message : String(e)}`,
