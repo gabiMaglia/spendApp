@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import { v4 as uuidv4 } from 'uuid';
@@ -72,6 +73,7 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
   const setLastPersonalCurrency = useSettingsStore(s => s.setLastPersonalCurrency);
   const addRecurring = useRecurringStore(st => st.addRecurring);
   const restaurar = useRestoreExpense(f.currentUser);
+  const confirmarRestaurar = useRef<() => void>(() => {});
 
   /** Desglose de pagadores listo para guardar (o el pagador único). */
   function payerFields(): { paidById: string; payers: Payer[] | undefined } {
@@ -170,29 +172,21 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
   }
 
   /** Restaurar es libre para cualquier miembro: se ofrece, con mis cambios. */
-  function avisarBorrado(splitPayload: Expense['splits']) {
+  function avisarBorrado() {
     Alert.alert(t('expense.deleted_while_editing_title'), t('expense.deleted_while_editing_body'), [
       { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('expense.restore_and_save'),
-        // Primero se restaura como desde Actividad (vuelven sus comentarios,
-        // que se reconocen por el sello del borrado) y recién después se guarda.
-        onPress: () => {
-          restaurar(f.expenseId!);
-          if (guardarEdicion(splitPayload)) router.back();
-        },
-      },
+      { text: t('expense.restore_and_save'), onPress: () => confirmarRestaurar.current() },
     ]);
   }
 
   /** Devuelve false si no guardó (la pantalla queda abierta con el aviso). */
-  function guardarEdicion(splitPayload: Expense['splits']): boolean {
+  function guardarEdicion(splitPayload: Expense['splits'], restaurando = false): boolean {
     // Otro lo borró con el formulario abierto: guardar encima no se vería en
     // ningún lado. Se avisa y lo escrito queda en pantalla (T-334).
     const borrado = !f.original?.isDeleted
       && useExpenseStore.getState().expenses.find(e => e.id === f.expenseId)?.isDeleted;
-    if (borrado) {
-      avisarBorrado(splitPayload);
+    if (borrado && !restaurando) {
+      avisarBorrado();
       return false;
     }
     const textos: Partial<Expense> = {
@@ -215,12 +209,16 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
     // T-178 (6.4): el mismo predicado que hoy sólo corre al publicar/recibir
     // corre ACÁ antes de escribir — si no, el registro queda huérfano en
     // este teléfono, sin viajar nunca y sin que nadie se entere.
-    const motivo = motivoDeExceso({ ...f.existingExpense, ...cambios } as Expense);
+    const motivo = motivoDeExceso({
+      ...f.existingExpense, ...cambios,
+      ...(borrado ? { isDeleted: false, restoredById: f.currentUser!.id } : {}),
+    } as Expense);
     if (motivo) {
       Alert.alert(t('sync.record_too_big_title'), t(motivo));
       return false;
     }
-    const guardo = updateExpense(f.expenseId!, cambios);
+    // Restaurar y guardar van en una sola escritura, por el camino de Actividad.
+    const guardo = borrado ? restaurar(f.expenseId!, cambios) : updateExpense(f.expenseId!, cambios);
     // T-152 · D2: si el núcleo ya estaba firmado y no se pudo re-firmar esta
     // edición, el store la bloqueó — no la guardó — para no perderla en
     // silencio contra la próxima republicación de la versión vieja. Se le
@@ -293,6 +291,12 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
     if (guardo) router.back();
     return guardo;
   }
+
+  // El aviso queda abierto mientras llega la sync: al confirmar se guarda lo que
+  // la pantalla muestra en ese momento (p. ej. sin quien salió del grupo).
+  confirmarRestaurar.current = () => {
+    if (f.canSave && guardarEdicion(partesAGuardar(), true)) router.back();
+  };
 
   return useUnaSolaVez(guardar);
 }
