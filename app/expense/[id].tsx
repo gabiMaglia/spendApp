@@ -21,6 +21,7 @@ import { enDisputa, autoresVerificados } from '@/src/sync/confianza/autoriaTrust
 import { InlineWarningBanner } from '@/src/components/InlineWarningBanner';
 import { useContadorDeRenders } from '@/src/hooks/useContadorDeRenders';
 import { esGastoDeTraspaso } from '@/src/algorithms/traspaso';
+import { puestoPor } from '@/src/algorithms/payers';
 import { netoParaMi, permisosDeGasto } from '@/src/screens/expenseDetail/permisosDeGasto';
 import { useComentariosDelGasto } from '@/src/screens/expenseDetail/hooks/useComentariosDelGasto';
 import { useAccionesDeGasto } from '@/src/screens/expenseDetail/hooks/useAccionesDeGasto';
@@ -115,7 +116,9 @@ export default function ExpenseDetailScreen() {
 
   const myShare = splits.find(s => esYo(s.userId))?.amount ?? 0;
   const isPayer = esYo(expense.paidById);
-  const netForMe = netoParaMi({ amount: expense.amount, myShare, isPayer });
+  // T-322: con varios pagadores el neto sale de lo que puse yo, no del total.
+  const puse = puestoPor(expense, esYo);
+  const netForMe = netoParaMi({ amount: puse, myShare, isPayer: puse > 0 });
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.safe, { backgroundColor: c.bg }]}>

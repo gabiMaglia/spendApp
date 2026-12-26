@@ -13,6 +13,7 @@ import { toHex } from '@/src/sync/nucleo/hexBytes';
 import { signCore } from '@/src/sync/confianza/recordSign';
 import { rememberAuthorKey, forgetAuthorKeys } from '@/src/sync/confianza/authorKeys';
 import { mergeRecord } from '@/src/store/mergeLevels';
+import { formatMoney } from '@/src/constants/currencies';
 import type { Expense, ExpenseComment, Group, User } from '@/src/types/models';
 
 /**
@@ -294,5 +295,16 @@ describe('T-170 · D-3: la UI muestra quién abrió la disputa', () => {
 
     const { queryByText } = render(<ExpenseDetailScreen />);
     expect(queryByText(/authorship_disputed_title/)).toBeNull();
+  });
+});
+
+/** T-322: con varios pagadores, mi neto es lo que puse menos mi parte. */
+describe('mi balance con varios pagadores', () => {
+  it('pagado a medias: el neto es 0, no medio gasto', () => {
+    useExpenseStore.setState({ expenses: [gasto({
+      payers: [{ userId: 'ua', amount: 10000 }, { userId: 'ub', amount: 10000 }],
+    })] });
+    const { getByText } = render(<ExpenseDetailScreen />);
+    expect(getByText(`+${formatMoney(0, 'ARS')}`)).toBeTruthy();
   });
 });
