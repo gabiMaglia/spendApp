@@ -45,6 +45,10 @@ function abrir() {
       fireEvent.press(r.getByText('settle.from_label'));
       fireEvent.press(r.getAllByText(/^(common\.you|Yo)$/).at(-1)!);
     },
+    para: (nombre: string) => {
+      fireEvent.press(r.getByText('settle.to_label'));
+      fireEvent.press(r.getAllByText(nombre).at(-1)!);
+    },
     guardar: () => fireEvent.press(r.getByTestId('settle-save')),
   };
 }
@@ -52,13 +56,16 @@ function abrir() {
 beforeEach(() => {
   useAuthStore.setState({ currentUser: USUARIOS[0] });
   useUserStore.setState({ users: USUARIOS });
-  useGroupStore.setState({ groups: [grupo('g1', 'Viaje'), grupo('g2', 'Casa')] });
+  useGroupStore.setState({ groups: [grupo('g1', 'Viaje'), grupo('g2', 'Casa'), grupo('g3', 'Quinta')] });
   useExpenseStore.setState({ expenses: [
     gasto('e1', 'g1', 'ana', 'yo', 60000),
     gasto('e2', 'g1', 'beto', 'yo', 30000),
     gasto('e3', 'g1', 'beto', 'ana', 10000),
     // En «Casa» le debo sólo a Beto, y la pantalla arranca pagándole a Ana.
     gasto('e4', 'g2', 'beto', 'yo', 5000),
+    // En «Quinta» les debo a los dos.
+    gasto('e5', 'g3', 'ana', 'yo', 7000),
+    gasto('e6', 'g3', 'beto', 'yo', 2000),
   ] });
   usePaymentStore.setState({ payments: [] });
   useArchiveStore.setState({ archivedIds: [], reasons: {} });
@@ -100,5 +107,33 @@ describe('Saldar «Todo» con «De:» en otra persona', () => {
     p.guardar();
     // A Ana no le debo nada en «Casa»: no hay pago, y menos a Beto.
     expect(pagos()).toEqual([]);
+  });
+
+  it('cambiar de grupo a otro con dos acreedores arranca «de a uno»', () => {
+    const p = abrir();
+    p.todo();
+    fireEvent.press(p.r.getByText('Viaje'));
+    fireEvent.press(p.r.getByText('Quinta'));
+    expect(p.r.getByTestId('settle-mode-all')).toBeTruthy();
+    p.guardar();
+    expect(pagos().map(x => [x.toUserId, x.amount])).toEqual([['ana', 7000]]);
+  });
+
+  it('D-1: elegir «Para:» en modo «todo» paga sólo a quien se ve, lo que se ve', () => {
+    const p = abrir();
+    p.todo();
+    p.para('Beto');
+    expect(p.r.getByDisplayValue(/^300(,00)?$/)).toBeTruthy();
+    p.guardar();
+    expect(pagos().map(x => [x.toUserId, x.amount])).toEqual([['beto', 30000]]);
+  });
+
+  it('D-1: re-elegir en «Para:» a la misma persona también sale de «todo»', () => {
+    const p = abrir();
+    p.todo();
+    p.para('Ana');
+    expect(p.r.getByDisplayValue(/^600(,00)?$/)).toBeTruthy();
+    p.guardar();
+    expect(pagos().map(x => [x.toUserId, x.amount])).toEqual([['ana', 60000]]);
   });
 });

@@ -169,6 +169,17 @@ function SaldarEnGrupo() {
     setShowGroup(false);
   }
 
+  // Elegir a quién es pagarle a esa persona: se sale de «todo», y lo que se
+  // guarda es lo que se ve.
+  function handleToChange(id: string) {
+    hapticSeleccionar();
+    setToId(id);
+    // Con la misma persona el par no cambia y nadie repondría su monto.
+    if (modoTodo && id === toId) setAmountMinor(deudaTotal);
+    setModoTodo(false);
+    setShowTo(false);
+  }
+
   function handleFromChange(id: string) {
     hapticSeleccionar();
     setFromId(id);
@@ -252,7 +263,7 @@ function SaldarEnGrupo() {
         members={members} fromId={fromId} onFromChange={handleFromChange}
         showTo={showTo} onCloseTo={() => setShowTo(false)}
         toOptions={toOptions} toId={toId}
-        onToChange={uid => { hapticSeleccionar(); setToId(uid); setShowTo(false); }}
+        onToChange={handleToChange}
         showDate={showDate} onCloseDate={() => setShowDate(false)}
         date={date}
         onDateChange={d => { hapticSeleccionar(); setDate(d); }}
