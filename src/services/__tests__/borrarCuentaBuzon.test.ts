@@ -739,3 +739,75 @@ it('cuenta enlazada que figura sólo con su id viejo en un grupo saldado: sale d
   expect(g.memberIds).not.toContain(VIEJA);
   expect(g.miembros[VIEJA].estado).toBe('out');
 });
+
+describe('sin sesión del buzón, lo que sólo pide la prenda se purga igual', () => {
+  /** Una invitación de contacto publicada: no hay nada que reponer en ese topic. */
+  async function conInvitacion() {
+    await escenario(true);
+    const enviada = createContactInvite('Ana', ensureIdentity().publicKey, ensureWrapKeypair().publicKey);
+    saveContactInvite(enviada);
+    const topic = await deriveContactInviteTopic(enviada.token);
+    expect((await sendEnvelope(topic, 'tarjeta', 'dA')).ok).toBe(true);
+    const delGrupo = await topicDelGrupo();
+    return { topic, delGrupo, antesDelGrupo: mockBuzon.filter(f => f.topic === delGrupo).length };
+  }
+  const en = (t: string) => mockBuzon.filter(f => f.topic === t).length;
+
+  it('al borrar: la invitación se va; el topic del grupo, que hay que reponer, no se toca', async () => {
+    const { topic, delGrupo, antesDelGrupo } = await conInvitacion();
+    mockSesion = null;
+    await borrar();
+    expect(en(topic)).toBe(0);
+    expect(en(delGrupo)).toBe(antesDelGrupo);
+    expect(readJournal()?.pendientes).toEqual([delGrupo]);
+    expect(mockCuentasBorradas).toEqual([]);
+  });
+
+  it('al reanudar, con una sesión que no es la suya: igual', async () => {
+    const { topic, delGrupo, antesDelGrupo } = await conInvitacion();
+    mockRed = () => SIN_RED;
+    await borrar();
+    mockRed = () => null;
+    mockSesion = invitado('srv-beto', B);
+    await resumePendingDeletion();
+    expect(en(topic)).toBe(0);
+    expect(en(delGrupo)).toBe(antesDelGrupo);
+  });
+
+  it('a quien volvió a entrar no se le purga nada', async () => {
+    const { topic } = await conInvitacion();
+    mockRed = () => SIN_RED;
+    await borrar();
+    mockRed = () => null;
+    mockSesion = null;
+    useAuthStore.getState().setUser(yoAna);
+    await resumePendingDeletion();
+    expect(en(topic)).toBe(1);
+    expect(readJournal()).toBeNull();
+  });
+
+  it('cancelado con la purga de fondo en marcha: no sigue, aunque después vuelva a salir', async () => {
+    const { topic } = await conInvitacion();
+    mockSesion = null;
+    mockDemora = (fn) => (fn === 'delete_my_envelopes' ? 300 : 0);
+    mockOrden.length = 0;
+    await deleteAccount({ nombreAnonimo: 'Cuenta borrada', timeoutMs: 30 });
+    useAuthStore.getState().setUser(yoAna);
+    expect((await resumePendingDeletion())?.aviso).toBe('cancelado');
+    useAuthStore.setState({ currentUser: null });
+    await espera(2000);
+    expect(mockOrden.filter(o => o.startsWith('purga:')).length).toBeLessThanOrEqual(1);
+    expect(readJournal()).toBeNull();
+  });
+
+  it('invitado que nunca tuvo sesión: pasado el plazo se cierra sin hablarle de una sesión perdida', async () => {
+    await escenario(true);
+    mockSesion = null;
+    useAuthStore.setState({ currentUser: { ...yoAna, authProvider: 'guest' } });
+    await borrar();
+    envejecer();
+    const r = await resumePendingDeletion();
+    expect(r?.aviso).toBeUndefined();
+    expect(readJournal()).toBeNull();
+  });
+});

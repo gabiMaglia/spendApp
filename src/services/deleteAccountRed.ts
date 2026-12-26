@@ -4,7 +4,7 @@ import { permitirEnvio } from '@/src/sync/adaptadores/supabase/compuerta';
 import { olvidarCursor } from '@/src/sync/motor/relayEngine';
 import { recordError } from './errorLog';
 import { useAuthStore } from '@/src/store/authStore';
-import { duenioDeLaSesion } from './sesionDelBorrado';
+import { duenioDeLaSesion, entroDeNuevo } from './sesionDelBorrado';
 import { darDeBajaPush } from './push/iniciarPush';
 import { isRelayConfigured } from '@/src/sync/adaptadores/supabase/relayClient';
 import { signOutOfDirectory } from '@/src/sync/sesion/directoryAuth';
@@ -46,8 +46,12 @@ export function purgaEnCurso(diario: DeleteJournal): boolean {
 
 async function purgarPendientes(diario: DeleteJournal, puedeSeguir: () => Promise<boolean>): Promise<void> {
   for (const topic of [...diario.pendientes]) {
-    // Entre un topic y otro pudo entrar alguien.
-    if (!(await puedeSeguir())) break;
+    // Entre un topic y otro pudo cancelarse o entrar alguien.
+    if (cancelados.has(claveDe(diario))) return;
+    // Lo que hay que reponer pide la sesión de quien borró. Lo demás se prueba
+    // con la prenda del aparato. Los diarios de 1.0.9 no dicen cuál es cuál.
+    const conSesion = !!diario.finales?.[topic] || diario.preparado === undefined;
+    if (!(conSesion ? await puedeSeguir() : nadieMas(diario))) continue;
     let r;
     try {
       r = await deleteMyEnvelopes(topic);
@@ -101,6 +105,19 @@ function quitar(diario: DeleteJournal, topic: string): void {
   // Es el único momento en que se tiene el topic derivado: el cursor de
   // relectura que quedaría apuntando a un grupo sin clave se va con él.
   try { olvidarCursor(topic); } catch { /* basura, no un defecto */ }
+}
+
+const cancelados = new Set<string>();
+
+/** La cuenta volvió a entrar: ninguna corrida en marcha sigue con este diario. */
+export function cancelar(diario: DeleteJournal): void {
+  cancelados.add(claveDe(diario));
+}
+
+/** Sin otra persona adentro (ni la misma, de vuelta). */
+function nadieMas(diario: DeleteJournal): boolean {
+  const u = useAuthStore.getState().currentUser;
+  return !u || (u.id === diario.accountId && !entroDeNuevo(diario));
 }
 
 /** Sólo si sigue siendo el diario vigente: cancelado o terminado, no revive. */
@@ -175,13 +192,13 @@ export const PLAZO_BORRADO_MS = 7 * 24 * 60 * 60 * 1000;
 export async function completarEnServidor(diario: DeleteJournal, presupuestoMs: number): Promise<void> {
   const esSuya = async () => (await duenioDeLaSesion(diario)) === 'propia';
   const vencido = Date.now() - diario.startedAt >= PLAZO_BORRADO_MS;
+  if (diario.pendientes.length > 0) await purgar(diario, esSuya);
   const duenio = await duenioDeLaSesion(diario);
 
   if (duenio !== 'propia') {
     if (duenio === 'ajena' && vencido) abandonar(diario, 'plazo vencido sin su sesión');
     return;
   }
-  if (diario.pendientes.length > 0) await purgar(diario, esSuya);
   if (diario.cuentaEnServidor !== 'pendiente') return;
 
   await bajaDePushAntesDeBorrar(presupuestoMs);

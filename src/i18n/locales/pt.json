@@ -809,7 +809,7 @@
     "anon_name": "Conta excluída",
     "partial": "Seus dados já foram apagados deste telefone, mas falta terminar na caixa de correio. O app tenta de novo sozinho quando você o abre com conexão. Até lá, não entre de novo: com a mesma conta a exclusão é cancelada, e com outra pode não se completar.",
     "web": "Ver esta informação na web",
-    "cancelado": "A exclusão foi cancelada porque você entrou de novo: sua conta continua. Os dados deste telefone e seu nome nos seus grupos já tinham sido apagados.",
+    "cancelado": "A exclusão foi cancelada porque você entrou de novo: sua conta continua. Os dados deste telefone já tinham sido apagados; nos seus grupos pode ser que você já apareça como “Conta excluída”.",
     "abandonado": "Não conseguimos apagar sua conta da caixa de correio porque a sessão foi perdida. Se você usava Google ou Apple, entre de novo e apague outra vez."
   },
   "captcha": {

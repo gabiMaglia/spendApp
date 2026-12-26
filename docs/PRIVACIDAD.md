@@ -24,7 +24,8 @@ base de datos nuestra: viajan **cifrados de punta a punta** entre los teléfonos
 través de un buzón que no los puede abrir. La llave la tienen los teléfonos, nunca el servidor.
 
 Del lado del servidor guardamos sólo lo necesario para que el buzón reconozca tu cuenta: si entrás
-con Google o Apple, **tu mail y tu identificador de cuenta**. Si entrás como invitado, ni eso.
+con Google o Apple, **tu mail y tu identificador de cuenta**. Si entrás como invitado, ni mail ni nombre:
+sólo un identificador al azar que genera la app, para poder suspender cuentas denunciadas.
 (Corregido el 2026-09-29, auditoría pre-tiendas: este párrafo decía que no teníamos tu mail, y
 desde T-147-b la sesión del buzón con Google o Apple lo guarda en Supabase Auth.)
 
@@ -69,7 +70,8 @@ temporal. De cada paquete se guarda:
 ### Tu cuenta en el buzón (Supabase Auth)
 - Con **Google o Apple**: tu mail, tu identificador en ese proveedor y lo que el proveedor incluye
   en el token (con Google, nombre y dirección de la foto).
-- Como **invitado**: una cuenta anónima, sin mail ni nombre.
+- Como **invitado**: una cuenta anónima, sin mail ni nombre, con un identificador al azar que
+  genera la app, para poder suspender cuentas denunciadas.
 - En los dos casos: la **clave pública** del dispositivo (`device_keys`), para que los grupos
   verifiquen la autoría, y **contadores de uso** por cuenta (`relay_quota*`) para frenar abusos,
   que se borran solos en un día como máximo.

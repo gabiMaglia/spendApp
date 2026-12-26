@@ -19,7 +19,7 @@ import { vaciarCola } from '@/src/sync/motor/relayQueue';
 import { deviceId } from '@/src/sync/motor/cursor';
 import { esYo } from '@/src/store/identityAlias';
 import {
-  purgar, purgaEnCurso, completarEnServidor, borrarCuentaSiToca, bajaDePushAntesDeBorrar, conTimeout, terminado, guardar,
+  purgar, purgaEnCurso, cancelar, completarEnServidor, borrarCuentaSiToca, bajaDePushAntesDeBorrar, conTimeout, terminado, guardar,
 } from './deleteAccountRed';
 import { uidDeQuienBorra, uidGuardado, entroDeNuevo, duenioDeLaSesion } from './sesionDelBorrado';
 
@@ -131,6 +131,7 @@ async function borrarConEnviosCerrados(
   const diario: DeleteJournal = {
     accountId,
     uidServidor: uidGuardado(accountId),
+    invitado: useAuthStore.getState().currentUser?.authProvider === 'guest',
     // Desde el arranque: la sesión del buzón se conserva hasta que termine.
     cuentaEnServidor: 'pendiente',
     preparado: false,
@@ -213,14 +214,16 @@ export function resumePendingDeletion(opts: { timeoutMs?: number } = {}): Promis
 
 async function reanudar(opts: { timeoutMs?: number }): Promise<DeleteOutcome | null> {
   const diario = readJournal();
-  if (borrando || !diario || purgaEnCurso(diario)) return null;
+  if (borrando || !diario) return null;
 
   // Seguir sería borrarle la cuenta que está usando.
   if (entroDeNuevo(diario)) {
+    cancelar(diario);
     recordError({ message: 'borrado de cuenta: cancelado, la cuenta volvió a entrar', fatal: false });
     try { clearJournal(); } catch { /* … */ }
     return { ...SIN_CUENTA, aviso: 'cancelado' };
   }
+  if (purgaEnCurso(diario)) return null;
 
   // T-265: si la app murió antes de salir, se termina lo local antes de tocar la red.
   const sinSalir = !diario.salio;
@@ -250,7 +253,9 @@ async function reanudar(opts: { timeoutMs?: number }): Promise<DeleteOutcome | n
     try { destruirIdentidadDelAparato(); } catch { /* … */ }
   }
   const r = resultado(diario, puedeDestruir);
-  return diario.cuentaEnServidor === 'abandonada' ? { ...r, aviso: 'abandonado' } : r;
+  // Un invitado sin sesión nunca tuvo cuenta en el servidor: no hay qué avisar.
+  const habiaCuenta = !diario.invitado || !!diario.uidServidor;
+  return diario.cuentaEnServidor === 'abandonada' && habiaCuenta ? { ...r, aviso: 'abandonado' } : r;
 }
 
 /**
