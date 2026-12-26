@@ -70,10 +70,17 @@ const publicar = (c: SupabaseClient, extra: Record<string, string> = {}) =>
     expect(error?.message).toContain(restriccion);
   });
 
-  it('el tope es en bytes y también corre sobre el insert directo', async () => {
+  it('el tope es en bytes, no en caracteres', async () => {
     const { c } = await anonimo();
-    const { error } = await c.from('envelopes').insert({ topic: hex(), payload: 'x', sender: 'ñ'.repeat(65) });
+    expect((await publicar(c, { p_sender: 'ñ'.repeat(64) })).error).toBeNull(); // 128 bytes
+    const { error } = await publicar(c, { p_sender: 'ñ'.repeat(65) }); // 130 bytes
     expect(error?.message).toContain('envelopes_sender_max');
+  });
+
+  it('el insert directo, que saltearía la función, sigue cerrado', async () => {
+    const { c } = await anonimo();
+    const { error } = await c.from('envelopes').insert({ topic: hex(), payload: 'x', sender: 'd_abc' });
+    expect(error?.message).toContain('permission denied');
   });
 
   it('la cuota por hora cuenta payload, topic, sender y ckey', async () => {

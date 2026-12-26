@@ -27,6 +27,8 @@ select has_function_privilege('anon', 'public.fetch_since(text,bigint,text,integ
        has_function_privilege('authenticated', 'public.fetch_since(text,bigint,text,integer)', 'execute') as autenticado;
 ```
 
+Esperado: `anon` = `false`, `autenticado` = `true`.
+
 ## 2. El paso
 
 Pegar entero `014_buzon_topes.sql` y ejecutar. Si corta por `lock_timeout`, no quedó nada
@@ -84,9 +86,21 @@ alter table public.envelopes validate constraint envelopes_ckey_max;
 Pegar `014_rollback.sql`: saca los tres topes y devuelve las dos funciones a la versión de 011a.
 No re-correr 011a para esto (le devolvería permisos a `anon`). No se borra ningún dato.
 
-## Pendiente de probar
+Para comprobar que volvió:
 
-No se ejecutó contra ningún Postgres (Docker no estaba corriendo). Con Docker levantado:
+```sql
+select count(*) as topes
+  from pg_constraint
+ where conrelid = 'public.envelopes'::regclass and conname like 'envelopes\_%\_max';
+```
+
+Esperado: `topes` = 0. La consulta de permisos del paso 1 tiene que dar `false` y `true`.
+
+## Qué se probó
+
+Contra un Supabase local en Docker, el 2026-12-26: aplicarla, aplicarla dos veces,
+deshacerla y volver a aplicarla, más los tests de integración. **No se probó contra
+producción.** Para repetirlo:
 
 ```sh
 scripts/supabase-int.sh 014 && npm run test:int
