@@ -65,7 +65,13 @@ export const ContactRow = React.memo(function ContactRow({
           </Text>
         </Pressable>
       )}
-      <Pressable onPress={() => onRemove(userId, name)} hitSlop={8}>
+      <Pressable
+        onPress={() => onRemove(userId, name)}
+        // Ícono de 16: llega a 44 sin pisar «Saldar» (a 13 de distancia).
+        hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }}
+        accessibilityRole="button"
+        accessibilityLabel={t('friends.remove_a11y', { name })}
+      >
         <Ionicons name="trash-outline" size={16} color={c.textTertiary} />
       </Pressable>
     </BandRow>

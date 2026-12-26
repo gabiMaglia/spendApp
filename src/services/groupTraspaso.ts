@@ -5,14 +5,15 @@ import { buildCarryOverExpenses } from '@/src/algorithms/groupCarryOver';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
-import { useArchiveStore } from '@/src/store/archiveStore';
+import { anotarSucesorVisto, useArchiveStore } from '@/src/store/archiveStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { announceGroupToContacts } from '@/src/sync/motor/relayEngine';
 import { syncedNow } from '@/src/utils/syncedClock';
-import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
+import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { truncar, MAX_TEXTO_CORTO } from '@/src/sync/nucleo/topes';
 import { announceRecurringTraspasoBlocked } from './notifications';
+import { schedulePublish } from '@/src/store/publicarGrupo';
 import { conAlta, rosterDe } from '@/src/algorithms/roster';
 
 /**
@@ -76,10 +77,9 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   const descripcionAcotada = truncar(description, MAX_TEXTO_CORTO);
   const { expenses } = useExpenseStore.getState();
   const { payments } = usePaymentStore.getState();
-  const gastosDelGrupo = expenses.filter(e => e.groupId === grupoViejo.id);
-  const pagosDelGrupo = pagosQueCuentan(payments, grupoViejo);
-
-  const balances = calculateBalancesByCurrency(gastosDelGrupo, pagosDelGrupo, grupoViejo.memberIds);
+  // Con el saldo pendiente de un traspaso anterior, si lo hubiera.
+  const libro = libroDeDeudas(grupoViejo, { groups: useGroupStore.getState().groups, expenses, payments });
+  const balances = calculateBalancesByCurrency(libro.expenses, libro.payments, grupoViejo.memberIds);
 
   const ahora = syncedNow();
   const nombresExistentes = useGroupStore.getState().groups
@@ -112,7 +112,9 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
 
   const carryOvers = buildCarryOverExpenses(balances, grupoNuevo.id, descripcionAcotada, createdById);
 
-  useGroupStore.getState().addGroup(grupoNuevo);
+  // Sin timbre: al grupo nuevo todavía no está suscripto nadie más. Suena una
+  // sola vez, con la publicación del viejo.
+  useGroupStore.getState().addGroup(grupoNuevo, { silenciosa: true });
   for (const gasto of carryOvers) {
     useExpenseStore.getState().addExpense(gasto);
   }
@@ -121,10 +123,14 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   // clave no entra en `syncableGroupIds()` (no sincroniza) y sin anuncio nadie
   // más recibe esa clave ni se entera de que el grupo existe.
   useGroupKeyStore.getState().ensureKey(grupoNuevo.id);
-  void announceGroupToContacts(grupoNuevo.id);
+  void announceGroupToContacts(grupoNuevo.id, { notificar: false });
 
   useGroupStore.getState().updateGroup(grupoViejo.id, { supersededByGroupId: grupoNuevo.id });
   useArchiveStore.getState().setArchived(grupoViejo.id, true, 'limit');
+  anotarSucesorVisto(grupoViejo.id);
+  // `updateGroup` no publica: sin esto los demás no se enteran del traspaso y
+  // cuentan la deuda en los dos grupos (T-311).
+  schedulePublish(grupoViejo.id);
 
   // El grupo viejo queda archivado por límite (irrevocable) y sus recurrentes
   // dejan de materializar ahí (guard de `session.ts`). Sin esto, "alquiler",

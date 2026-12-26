@@ -1,7 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped } from '@/src/store/userScope';
-import { avatarCabe } from '@/src/services/avatarSize';
+import { avatarValido } from '@/src/services/avatarSize';
 import { useAuthStore } from '@/src/store/authStore';
 import { useUserStore } from '@/src/store/userStore';
 import { sealEnvelope, openEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
@@ -141,9 +141,9 @@ export function myContactCard(): ContactCard | null {
     kind: 'contact',
     userId: me.id,
     name: me.name,
-    // Se revalida el tope acá y no solo al guardar: es el último punto antes
+    // Se revalida acá y no solo al guardar: es el último punto antes
     // de que la foto salga al aire.
-    avatar: me.avatar && avatarCabe(me.avatar) ? me.avatar : undefined,
+    avatar: avatarValido(me.avatar) ? me.avatar : undefined,
     contactSecret: secret,
     wrapPublicKey: ensureWrapKeypair().publicKey,
     identityPublicKey: ensureIdentity().publicKey,

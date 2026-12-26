@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { CurrencyCode } from '@/src/constants/currencies';
 import type { Expense, Payment, PersonalEntry } from '@/src/types/models';
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
-import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
+import { familiaDeTraspaso, libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { contactosConHistorial } from '@/src/algorithms/historialConContacto';
 import { idCanonico, mismaPersona } from './identityAlias';
 import { useGroupStore } from './groupStore';
@@ -21,6 +21,14 @@ export interface GroupBalanceEntry {
 
 export function useGroupBalance(groupId: string, userId: string): GroupBalanceEntry[] {
   const group = useGroupStore(s => s.groups.find(g => g.id === groupId));
+  // El grupo, sus anteriores y su sucesor (T-311). Sin traspaso es sólo el
+  // grupo, y `useShallow` no re-renderiza la fila por cambios ajenos.
+  const familia = useGroupStore(useShallow(s => {
+    const g = s.groups.find(x => x.id === groupId);
+    if (!g) return [];
+    const sucesor = g.supersededByGroupId ? s.groups.find(x => x.id === g.supersededByGroupId) : undefined;
+    return sucesor ? [...familiaDeTraspaso(g, s.groups), sucesor] : familiaDeTraspaso(g, s.groups);
+  }));
   // `useShallow` (PO 2026-09-22, rendimiento en gama baja): esto se llama UNA
   // VEZ POR FILA en una lista de grupos. Antes traía `s.expenses` ENTERO, así
   // que agregar un gasto en CUALQUIER grupo recalculaba
@@ -38,18 +46,20 @@ export function useGroupBalance(groupId: string, userId: string): GroupBalanceEn
   // permitida — guard en `settlementStatus.test.ts`, "el filtro por groupId
   // sobre pagos vive en un solo archivo"), que además excluye los
   // rechazados — un filtro liviano acá los dejaría adentro por error.
-  const expenses = useExpenseStore(useShallow(s => s.expenses.filter(e => e.groupId === groupId)));
+  const expenses = useExpenseStore(useShallow(
+    s => s.expenses.filter(e => e.groupId === groupId || familia.some(g => g.id === e.groupId)),
+  ));
   const allPayments = usePaymentStore(s => s.payments);
 
   return useMemo(() => {
     if (!group) return [];
-    const pagos = pagosQueCuentan(allPayments, group);
-    const balances = calculateBalancesByCurrency(expenses, pagos, group.memberIds);
+    const libro = libroDeDeudas(group, { groups: familia, expenses, payments: allPayments });
+    const balances = calculateBalancesByCurrency(libro.expenses, libro.payments, group.memberIds);
     // Los balances salen con el id canónico (T-048 · D-3), así que la búsqueda
     // también pregunta por el canónico: si no, quien enlazó cuentas no se
     // encontraría a sí mismo en el grupo que heredó.
     return balances.find(b => b.userId === idCanonico(userId))?.balances ?? [];
-  }, [group, expenses, allPayments, userId]);
+  }, [group, familia, expenses, allPayments, userId]);
 }
 
 // ── Conteo de gastos activos de un grupo (para subtítulo) ────────────────────
@@ -89,9 +99,8 @@ export function useGroupsNetBalanceFor(userId: string, groupIds: ReadonlySet<str
 
     for (const group of groups) {
       if (group.isDeleted || !groupIds.has(group.id)) continue;
-      const gExpenses = expenses.filter(e => e.groupId === group.id);
-      const gPayments = pagosQueCuentan(payments, group);
-      const balances  = calculateBalancesByCurrency(gExpenses, gPayments, group.memberIds);
+      const libro = libroDeDeudas(group, { groups, expenses, payments });
+      const balances = calculateBalancesByCurrency(libro.expenses, libro.payments, group.memberIds);
       const entry     = balances.find(b => b.userId === idCanonico(userId));
       if (!entry) continue;
 

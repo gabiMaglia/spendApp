@@ -72,7 +72,7 @@ const casoDelPO = (): Expense[] => [
 
 describe('cuentasPorPersona', () => {
   it('caso del PO: Ana me debe 200 y yo le debo 60, sin compensar', () => {
-    const deudas = deudasDeGrupo(casoDelPO(), [], grupo(['yo', 'ana']));
+    const deudas = deudasDeGrupo(casoDelPO(), [], grupo(['yo', 'ana']), []);
     expect(cuentasPorPersona(deudas, 'yo')).toEqual([{
       userId: 'ana',
       meDebe: [{ currency: 'ARS', amount: 20_000 }],
@@ -84,13 +84,13 @@ describe('cuentasPorPersona', () => {
     const entreOtros = gasto({
       paidById: 'ana', splits: [{ userId: 'ana', amount: 500 }, { userId: 'beto', amount: 500 }],
     } as Partial<Expense>);
-    const deudas = deudasDeGrupo([entreOtros], [], grupo(['yo', 'ana', 'beto']));
+    const deudas = deudasDeGrupo([entreOtros], [], grupo(['yo', 'ana', 'beto']), []);
     expect(cuentasPorPersona(deudas, 'yo')).toEqual([]);
   });
 
   it('cada dirección baja sólo con su propio pago', () => {
     const pagoMio = pago({ fromUserId: 'yo', toUserId: 'ana', amount: 6_000 });
-    const deudas = deudasDeGrupo(casoDelPO(), [pagoMio], grupo(['yo', 'ana']));
+    const deudas = deudasDeGrupo(casoDelPO(), [pagoMio], grupo(['yo', 'ana']), []);
     expect(cuentasPorPersona(deudas, 'yo')).toEqual([{
       userId: 'ana', meDebe: [{ currency: 'ARS', amount: 20_000 }], leDebo: [],
     }]);

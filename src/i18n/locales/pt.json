@@ -161,6 +161,9 @@
     "unnamed_group": "um grupo"
   },
   "group_detail": {
+    "pending_balance_title": "Saldo pendente de {{group}}",
+    "leave_superseded_title": "Este grupo foi transferido",
+    "leave_superseded_body": "Suas contas continuam em “{{group}}”. Saia por lá.",
     "settle_debts": "Acertar contas",
     "member_added_title": "Membro adicionado",
     "not_found": "Grupo não encontrado",
@@ -207,6 +210,8 @@
     "groups_in_common_other": "{{count}} grupos em comum"
   },
   "expense": {
+    "carry_over_title": "Saldo transferido",
+    "carry_over_body": "Vem de uma transferência de grupo e não pode ser editado.",
     "category_selector_label": "Categoria",
     "new_title": "Nova despesa",
     "edit_title": "Editar despesa",
@@ -236,6 +241,8 @@
     "split_mode_percentage": "Porcentagem",
     "split_mode_custom": "Valores",
     "split_mode_shares": "Cotas",
+    "split_add_member": "Incluir {{name}} na despesa",
+    "split_remove_member": "Remover {{name}}",
     "percent_same": "Todos iguais",
     "percent_custom": "Por pessoa",
     "percent_same_hint": "para você e cada pessoa · o último da lista recebe o resto",
@@ -307,6 +314,7 @@
     "done_to_many": "para {{count}} pessoas"
   },
   "activity": {
+    "clear_search": "Limpar busca",
     "see_more": "Ver mais ({{count}})",
     "title": "Atividade",
     "filter_all": "Todos",
@@ -516,6 +524,7 @@
     "activity": "Atividade"
   },
   "personal": {
+    "remove_a11y": "Excluir lançamento {{name}}",
     "spent": "Gasto",
     "available": "Disponível",
     "exceeded": "Excedido",
@@ -605,10 +614,14 @@
       "added_title": "Contato adicionado",
       "added_body": "Agora você tem {{name}} nos seus contatos.",
       "pending_title": "Seu pedido foi enviado",
-      "pending_body": "Falta {{name}} abrir o app para confirmar. Quando isso acontecer, o contato vai aparecer sozinho."
+      "pending_body": "Falta {{name}} abrir o app para confirmar. Quando isso acontecer, o contato vai aparecer sozinho.",
+      "unsent_title": "Seu pedido ainda não foi enviado",
+      "unsent_body": "Ele será enviado quando você tiver conexão. Fica salvo mesmo que você feche o app e, se o link vencer antes (48 horas), avisamos você.",
+      "unsent_no_session_body": "Este celular ainda não pôde ser verificado, então não consegue enviar seu pedido. Confira sua conexão ou verifique-o nos ajustes da sua conta (a engrenagem), em «Este celular não conseguiu se conectar». Ele fica salvo e, se o link vencer antes (48 horas), avisamos você."
     }
   },
   "friends": {
+    "remove_a11y": "Remover contato {{name}}",
     "add_by_qr": "Adicionar por QR",
     "title": "Amigos",
     "empty_title": "Sem contatos ainda",
@@ -679,6 +692,9 @@
     "open_group": "Ver o grupo",
     "pending_title": "Seu pedido foi enviado",
     "pending_body": "Falta quem te convidou abrir o app para liberar seu acesso. Quando isso acontecer, o grupo aparece sozinho — você não precisa fazer mais nada.",
+    "unsent_title": "Seu pedido ainda não foi enviado",
+    "unsent_body": "Ele será enviado quando você tiver conexão. Fica salvo mesmo que você feche o app e, se o link vencer antes (48 horas), avisamos você.",
+    "unsent_no_session_body": "Este celular ainda não pôde ser verificado, então não consegue enviar seu pedido. Confira sua conexão ou verifique-o nos ajustes da sua conta (a engrenagem), em «Este celular não conseguiu se conectar». Ele fica salvo e, se o link vencer antes (48 horas), avisamos você.",
     "inviter_fingerprint": "Convite de alguém com impressão {{fingerprint}}"
   },
   "notifications": {
@@ -711,6 +727,9 @@
     "group_replaced_body": "Passou para um grupo novo: «{{newGroup}}». O anterior fica arquivado, somente leitura.",
     "invite_full_title": "Seu link de «{{group}}» teve uma tentativa a mais",
     "invite_full_body": "Alguém tentou entrar com seu link, mas o grupo já chegou ao máximo de {{max}} membros. Ninguém foi adicionado.",
+    "claim_unsent_title": "Não foi possível enviar seu pedido",
+    "claim_unsent_group_body": "O link de «{{group}}» venceu antes de conseguirmos enviá-lo. Peça um novo a quem convidou você.",
+    "claim_unsent_contact_body": "O link de {{name}} venceu antes de conseguirmos enviar seu pedido. Peça que compartilhe um novo.",
     "join_stalled_title": "Não conseguimos concluir sua entrada",
     "join_stalled_body": "Sua entrada em «{{group}}» não foi concluída. Peça a quem te convidou um link novo.",
     "traspaso_recurring_blocked_title": "Uma despesa recorrente de «{{group}}» não foi movida",

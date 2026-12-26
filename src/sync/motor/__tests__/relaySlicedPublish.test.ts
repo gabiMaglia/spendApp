@@ -94,7 +94,7 @@ describe('publishToGroup publica rebanadas + manifiesto', () => {
 
   it('no reenvía los bytes de la foto en la rebanada de users, pero sí los publica aparte', async () => {
     useAuthStore.setState({ user: { id: 'u1' } } as never);
-    const fotoOriginal = 'foto-base64-larga'.repeat(500);
+    const fotoOriginal = `data:image/jpeg;base64,${'Zm90byBsYXJnYSAx'.repeat(500)}`;
     const conFoto = { id: 'u1', name: 'Uno', email: '', authProvider: 'google', createdAt: 1, avatar: fotoOriginal, updatedAt: 1, isDeleted: false } as never;
     useUserStore.setState({ users: [conFoto] });
     useGroupStore.setState({ groups: [{ ...grupo(), memberIds: ['u1'] }] } as never);

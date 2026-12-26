@@ -34,7 +34,7 @@ export function EscanerDeContacto({
             onPress={onPedirPermiso}
             style={[styles.permBtn, { backgroundColor: c.brand.primary }]}
           >
-            <Text style={[Typography.bodyM, { color: '#fff', fontWeight: '700' }]}>
+            <Text style={[Typography.bodyM, { color: c.textOnBrand, fontWeight: '700' }]}>
               {t('contact.grant_permission')}
             </Text>
           </Pressable>
@@ -59,7 +59,7 @@ export function EscanerDeContacto({
               onPress={onReescanear}
               style={[styles.rescanBtn, { backgroundColor: c.brand.primary }]}
             >
-              <Text style={[Typography.bodyM, { color: '#fff', fontWeight: '700' }]}>
+              <Text style={[Typography.bodyM, { color: c.textOnBrand, fontWeight: '700' }]}>
                 {t('contact.rescan')}
               </Text>
             </Pressable>

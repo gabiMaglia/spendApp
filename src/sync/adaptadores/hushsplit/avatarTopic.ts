@@ -10,6 +10,7 @@ import { useUserStore } from '@/src/store/userStore';
 import { leerCubo, registrarCubo } from '@/src/sync/nucleo/sliceLedger';
 import { almacen } from './almacen';
 import { digestOfJson } from '@/src/sync/nucleo/manifest';
+import { avatarValido } from '@/src/services/avatarSize';
 import { TIMEOUT_ENVIO_MS, RENEWAL_WINDOW_MS } from '@/src/sync/nucleo/limites';
 
 /**
@@ -108,7 +109,9 @@ export async function publishAvatarIfOwn(
   if (!key) return;
 
   const propio = useUserStore.getState().getUserById(currentUserId);
-  if (!propio?.avatar) return; // sin foto propia, nada que referenciar
+  // Sin foto propia, nada que referenciar. Una inválida (una URL que quedó
+  // guardada de antes de T-319) no se publica: 1.0.7 y 1.0.9 la dibujarían.
+  if (!avatarValido(propio?.avatar)) return;
 
   const digest = await digestOfJson(propio.avatar);
   const topic = await deriveAvatarTopic(key, currentUserId, digest);

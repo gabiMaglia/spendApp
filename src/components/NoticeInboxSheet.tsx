@@ -177,7 +177,7 @@ export function NoticeInboxSheet({
                       }]}>
                         {title}
                       </Text>
-                      <Text style={[Typography.bodyS, { color: c.textTertiary }]}>{body}</Text>
+                      <Text style={[Typography.bodyS, { color: sinLeer ? c.textSecondary : c.textTertiary }]}>{body}</Text>
                     </View>
                     <Ionicons name="chevron-forward" size={15} color={c.textTertiary} />
                   </Pressable>

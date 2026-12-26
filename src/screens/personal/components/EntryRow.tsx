@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { router } from 'expo-router';
 
+import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { useSkinTokens } from '@/src/skins/useSkin';
 import { BandRow } from '@/src/components/Band';
@@ -72,14 +73,21 @@ export const EntryRow = React.memo(function EntryRow({
           {' · '}{dateLabel}
         </Text>
       </View>
-      <View style={{ alignItems: 'flex-end', gap: 5 }}>
+      <View style={styles.lado}>
         <Text style={[Typography.amountS, { color: amountColor }]}>
           {isPositive ? '+' : '-'}{formatMoney(entry.amount, entry.currency)}
         </Text>
         {isReadOnly
           ? <Ionicons name="lock-closed-outline" size={12} color={c.textTertiary} />
           : (
-            <Pressable onPress={() => onRemove(entry)} hitSlop={8}>
+            <Pressable
+              onPress={() => onRemove(entry)}
+              // Ícono de 14: 44 de alto y ancho. Hacia abajo de más, para no
+              // tapar el monto, que abre la edición.
+              hitSlop={{ top: 12, bottom: 18, left: 24, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel={t('personal.remove_a11y', { name: entry.description })}
+            >
               <Ionicons name="trash-outline" size={14} color={c.textTertiary} />
             </Pressable>
           )}
@@ -89,5 +97,8 @@ export const EntryRow = React.memo(function EntryRow({
 });
 
 const styles = StyleSheet.create({
+  // El relleno negativo no mueve nada: agranda el padre hasta el borde de la
+  // fila para que el `hitSlop` del tacho no quede recortado (Android).
+  lado: { alignItems: 'flex-end', gap: 5, paddingVertical: Spacing.rowPadV, marginVertical: -Spacing.rowPadV },
   entryIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
 });

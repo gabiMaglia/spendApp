@@ -29,13 +29,16 @@ export function useRepartoDeGasto(original: Expense | undefined, amount: number,
     ? estadoInicialDeReparto(original, conNuevos)
     : { splitMode: 'equal' as const, percentSub: 'same' as const, samePercent: '', customPercents: [] as string[] });
   const [tocado,         setTocado]         = useState(false);
+  /** Miembros que no estaban en el gasto y se incluyen a mano en «Partes iguales» (T-328). */
+  const [sumados,        setSumados]        = useState<string[]>([]);
   const [splitMode,      setSplitMode]      = useState<SplitMode>(inicial.splitMode);
   const [percentSub,     setPercentSub]     = useState<PercentSub>(inicial.percentSub);
   const [samePercent,    setSamePercent]    = useState(inicial.samePercent);
   const [customPercents, setCustomPercents] = useState<string[]>(inicial.customPercents);
   const intacto = original !== undefined && !tocado;
 
-  const filas = !original ? members : splitMode === 'percentage' ? conNuevos : participantes;
+  const enIguales = useMemo(() => [...participantes, ...sumados], [participantes, sumados]);
+  const filas = !original ? members : splitMode === 'percentage' ? conNuevos : enIguales;
   const conservadas = useMemo(
     () => (intacto ? repartirConservando(original, amount) : []),
     [intacto, original, amount],
@@ -84,6 +87,7 @@ export function useRepartoDeGasto(original: Expense | undefined, amount: number,
       if (mode === splitMode) return;
       // Volver al modo guardado es volver a lo guardado.
       const vuelve = mode === original.splitMode;
+      setSumados([]);
       setTocado(!vuelve);
       setSplitMode(mode);
       if (vuelve || mode === 'percentage') {
@@ -105,6 +109,19 @@ export function useRepartoDeGasto(original: Expense | undefined, amount: number,
     repartirParejo();
   }
 
+  /** Sumar o quitar a un miembro nuevo; sin ninguno, vuelve lo guardado. */
+  function cambiarSumados(ids: string[]) {
+    setSumados(ids);
+    setTocado(ids.length > 0 || splitMode !== original?.splitMode);
+  }
+
+  const nuevos = original && splitMode === 'equal' ? {
+    porSumar: conNuevos.slice(participantes.length).filter(id => !sumados.includes(id)),
+    sumados,
+    sumar: (id: string) => cambiarSumados([...sumados, id]),
+    quitar: (id: string) => cambiarSumados(sumados.filter(x => x !== id)),
+  } : undefined;
+
   /** Al cambiar de grupo: los % personalizados se vacían para los miembros nuevos. */
   function reiniciarParaMiembros(nuevos: string[]) {
     setCustomPercents(nuevos.slice(0, -1).map(() => ''));
@@ -112,7 +129,7 @@ export function useRepartoDeGasto(original: Expense | undefined, amount: number,
 
   return {
     splitMode, percentSub, samePercent, customPercents, splits, lastPercent, percentError,
-    paraGuardar, intacto, modoGuardado: original?.splitMode,
+    paraGuardar, intacto, modoGuardado: original?.splitMode, nuevos,
     setSamePercent: (v: string) => { setTocado(true); setSamePercent(v); },
     setCustomPercents: (v: string[]) => { setTocado(true); setCustomPercents(v); },
     cambiarModo, cambiarSubModo, reiniciarParaMiembros,

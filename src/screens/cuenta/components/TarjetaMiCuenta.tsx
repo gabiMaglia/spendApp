@@ -44,7 +44,13 @@ export function TarjetaMiCuenta({ currentUser, onCambiarFoto, onEditar }: {
             {currentUser?.email || t('profile.no_email')}
           </Text>
         </View>
-        <Pressable testID="edit-profile-btn" hitSlop={10} onPress={onEditar}>
+        <Pressable
+          testID="edit-profile-btn"
+          hitSlop={14}
+          onPress={onEditar}
+          accessibilityRole="button"
+          accessibilityLabel={t('profile.edit_profile_title')}
+        >
           <Ionicons name="pencil-outline" size={17} color={c.textTertiary} />
         </Pressable>
       </BandRow>

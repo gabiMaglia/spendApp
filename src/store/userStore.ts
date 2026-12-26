@@ -5,6 +5,7 @@ import { leerBlobArreglo } from './leerBlob';
 import { mergeUsersPure } from './mergeUsersPure';
 import i18n from '@/src/i18n';
 import { preservarAvatar } from './userAvatar';
+import { sinFotoInvalida } from '@/src/services/avatarSize';
 import type { User } from '@/src/types/models';
 import { syncedNow } from '@/src/utils/syncedClock';
 
@@ -55,7 +56,8 @@ export const useUserStore = create<UserStoreState>((set, get) => ({
     set({ users });
   },
 
-  addOrUpdateUser: (user) => {
+  addOrUpdateUser: (entrante) => {
+    const user = sinFotoInvalida(entrante); // SEG-1
     const current = get().users;
     const idx = current.findIndex(u => u.id === user.id);
     const users = idx === -1
@@ -104,7 +106,7 @@ export const useUserStore = create<UserStoreState>((set, get) => ({
    * este default.
    */
   mergeUsers: (incoming, now = syncedNow()) => {
-    const merged = mergeUsersPure(get().users, incoming, now);
+    const merged = mergeUsersPure(get().users, incoming.map(sinFotoInvalida), now);
     persist(merged);
     set({ users: merged });
   },

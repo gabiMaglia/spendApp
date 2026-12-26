@@ -1,7 +1,7 @@
-import { v4 as uuidv4 } from 'uuid';
 import type { BalanceByCurrency, Expense, Payer, Split } from '@/src/types/models';
 import type { CurrencyCode } from '@/src/constants/currencies';
 import { syncedNow } from '@/src/utils/syncedClock';
+import { idDeTraspaso } from './traspaso';
 
 /**
  * El traspaso de un grupo (T-058, PO 2026-09-20) no copia sus gastos — arma
@@ -37,32 +37,44 @@ export function buildCarryOverExpenses(
   const expenses: Expense[] = [];
 
   for (const [currency, entradas] of porMoneda) {
-    const acreedores = entradas.filter(e => e.amount > 0);
-    const deudores = entradas.filter(e => e.amount < 0);
-    if (acreedores.length === 0 || deudores.length === 0) continue;
-
-    const payers: Payer[] = acreedores.map(a => ({ userId: a.userId, amount: a.amount }));
-    const splits: Split[] = deudores.map(d => ({ userId: d.userId, amount: -d.amount, isPaid: false }));
-    const total = payers.reduce((s, p) => s + p.amount, 0);
-
-    expenses.push({
-      id: uuidv4(),
-      groupId,
-      description,
-      amount: total,
-      currency,
-      paidById: payers[0].userId,
-      payers,
-      splits,
-      splitMode: 'custom',
-      category: 'other',
-      date: ahora,
-      createdAt: ahora,
-      createdById,
-      updatedAt: ahora,
-      isDeleted: false,
+    const gasto = gastoDeSaldos(entradas, {
+      id: idDeTraspaso(groupId, currency), groupId, currency, description, at: ahora, createdById,
     });
+    if (gasto) expenses.push(gasto);
   }
 
   return expenses;
+}
+
+/**
+ * Un juego de saldos de una moneda convertido en gasto: quien tiene a favor es
+ * pagador de su crédito y quien debe va en `splits`. `null` si no hay nada que
+ * trasladar.
+ */
+export function gastoDeSaldos(
+  entradas: { userId: string; amount: number }[],
+  datos: { id: string; groupId: string; currency: CurrencyCode; description: string; at: number; createdById: string },
+): Expense | null {
+  const payers: Payer[] = entradas.filter(e => e.amount > 0).map(a => ({ userId: a.userId, amount: a.amount }));
+  const splits: Split[] = entradas.filter(e => e.amount < 0)
+    .map(d => ({ userId: d.userId, amount: -d.amount, isPaid: false }));
+  if (payers.length === 0 || splits.length === 0) return null;
+
+  return {
+    id: datos.id,
+    groupId: datos.groupId,
+    description: datos.description,
+    amount: payers.reduce((s, p) => s + p.amount, 0),
+    currency: datos.currency,
+    paidById: payers[0]!.userId,
+    payers,
+    splits,
+    splitMode: 'custom',
+    category: 'other',
+    date: datos.at,
+    createdAt: datos.at,
+    createdById: datos.createdById,
+    updatedAt: datos.at,
+    isDeleted: false,
+  };
 }

@@ -48,7 +48,7 @@ export function HojaDeTraspaso({
         }}
         style={[styles.confirmBtn, { backgroundColor: c.brand.primary }]}
       >
-        <Text style={{ color: '#fff', fontWeight: '700' }}>{t('groups.traspaso_confirm_action')}</Text>
+        <Text style={{ color: c.textOnBrand, fontWeight: '700' }}>{t('groups.traspaso_confirm_action')}</Text>
       </Pressable>
     </BottomSheet>
   );

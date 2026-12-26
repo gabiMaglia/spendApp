@@ -1,8 +1,9 @@
 import { useAuthStore } from '@/src/store/authStore';
+import type { User } from '@/src/types/models';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import {
   ensureIdentity, ensureWrapKeypair,
-  savePendingJoin, removePendingJoin, listInvites, listPendingJoins,
+  savePendingJoin, removePendingJoin, listInvites, listPendingJoins, marcarJoinEnviado,
   msDesdePrimerReclamo,
 } from '@/src/store/identityStore';
 import { sendEnvelope, fetchSince } from '@/src/sync/adaptadores/supabase/relay';
@@ -18,6 +19,7 @@ import {
 } from './groupKeyOffers';
 import { avisarConflictoDeClave } from './keyConflictNotice';
 import { admit } from './inviteAdmit';
+import { enviarUnaVez, anotarFrenoPorRitmo } from './enviarUnaVez';
 
 /** T-138-bis: ver `processAllInvites`. */
 const INVITE_TIMEOUT_MS = 8_000;
@@ -74,10 +76,19 @@ export const JOIN_STALL_NOTICE_AFTER_MS = 24 * 60 * 60 * 1000;
 /** Sobres que se leen de un buzón de invitación. Alcanza y sobra. */
 const MAX_ENVELOPES = 50;
 
-/** Publica el reclamo: "soy esta persona, entregame la clave a esta pública". */
-export async function publishClaim(invite: GroupInvite, deviceId: string): Promise<boolean> {
+/**
+ * Publica el reclamo: "soy esta persona, entregame la clave a esta pública".
+ * `true` si está en el buzón. Con `false`, o quedó pendiente (lo reintenta
+ * `reclamosPendientes`) o no puede salir nunca y no queda guardado.
+ */
+export function publishClaim(invite: GroupInvite, deviceId: string): Promise<boolean> {
   const me = useAuthStore.getState().currentUser;
-  if (!me || isInviteExpired(invite)) return false;
+  if (!me || isInviteExpired(invite)) return Promise.resolve(false);
+  return enviarUnaVez(`g:${me.id}:${invite.token}`, () => enviarReclamo(invite, me, deviceId));
+}
+
+async function enviarReclamo(invite: GroupInvite, me: User, deviceId: string): Promise<boolean> {
+  if (listPendingJoins().some(i => i.token === invite.token && i.claimSentBy === me.id)) return true;
 
   const identity = ensureIdentity();
   const wrap = ensureWrapKeypair();
@@ -93,13 +104,21 @@ export async function publishClaim(invite: GroupInvite, deviceId: string): Promi
   };
 
   // Se guarda ANTES de mandar: si el envío falla por red, el ingreso sigue
-  // pendiente y se reintenta al próximo arranque. Guardarlo después perdería
-  // exactamente el caso en el que hace falta.
+  // pendiente y se reintenta. Guardarlo después perdería exactamente el caso
+  // en el que hace falta.
   savePendingJoin(invite);
+  // Los pendientes son por cuenta: con otra activa no se toca nada más.
+  const sigoSiendoYo = () => useAuthStore.getState().currentUser?.id === me.id;
 
   try {
     const topic = await deriveInviteTopic(invite.token);
-    const r = await sendEnvelope(topic, await sealClaim(invite.token, claim), deviceId);
+    const sobre = await sealClaim(invite.token, claim);
+    if (!sigoSiendoYo()) return false;
+    const r = await sendEnvelope(topic, sobre, deviceId);
+    if (!sigoSiendoYo()) return r.ok;
+    if (r.ok) marcarJoinEnviado(invite.token, me.id);
+    else if (r.reason === 'too_large') removePendingJoin(invite.token);
+    else if (r.reason === 'rate_limited') anotarFrenoPorRitmo();
     return r.ok;
   } catch {
     return false;

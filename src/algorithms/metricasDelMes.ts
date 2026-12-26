@@ -1,4 +1,5 @@
-import { gruposQueCuentan } from '@/src/algorithms/gruposQueCuentan';
+import { gruposDeConsumo } from '@/src/algorithms/gruposQueCuentan';
+import { esGastoDeTraspaso } from '@/src/algorithms/traspaso';
 import { mismaPersona } from '@/src/store/identityAlias';
 import { toMonthKey } from '@/src/store/personalStore';
 import type { CurrencyCode } from '@/src/constants/currencies';
@@ -35,9 +36,9 @@ type Aporte = { monto: number; categoria: PersonalCategory; date: number; curren
 
 /** Cada cosa que «me tocó», sin filtrar por mes ni moneda. */
 function aportes(f: FuentesMetricas): Aporte[] {
-  const grupos = new Set(gruposQueCuentan(f.groups, f.archivedIds, f.me).map(g => g.id));
+  const grupos = new Set(gruposDeConsumo(f.groups, f.archivedIds, f.me).map(g => g.id));
   const deGrupo = f.expenses
-    .filter(e => !e.isDeleted && grupos.has(e.groupId))
+    .filter(e => !e.isDeleted && grupos.has(e.groupId) && !esGastoDeTraspaso(e, f.groups))
     .map(e => ({
       monto: e.splits.filter(s => mismaPersona(s.userId, f.me)).reduce((t, s) => t + s.amount, 0),
       categoria: e.category, date: e.date, currency: e.currency,

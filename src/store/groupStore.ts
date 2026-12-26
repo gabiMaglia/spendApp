@@ -18,7 +18,7 @@ interface GroupStoreState {
   groups: Group[];
   isLoading: boolean;
   getById: (id: string) => Group | undefined;
-  addGroup: (group: Group) => void;
+  addGroup: (group: Group, opts?: { silenciosa?: boolean }) => void;
   /** `false` = la edición NO se guardó (T-152 · D2). Ver `expenseStore.updateExpense`. */
   updateGroup: (id: string, patch: Partial<Group>) => boolean;
   /** Borra el grupo para TODOS (tombstone). Sólo debería ofrecerlo el creador. */
@@ -44,12 +44,13 @@ export const useGroupStore = create<GroupStoreState>((set, get) => ({
 
   getById: (id) => get().groups.find(g => g.id === id),
 
-  addGroup: (group) => {
+  addGroup: (group, opts) => {
     const groups = [...get().groups, signOnCreate('group', group)];
     persist(groups);
     set({ groups });
 
-    schedulePublish(group.id);
+    if (opts) schedulePublish(group.id, undefined, opts);
+    else schedulePublish(group.id);
   },
 
   updateGroup: (id, patch) => {

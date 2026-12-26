@@ -97,6 +97,10 @@ export type GroupInvite = {
    * interactivo de `join.tsx` sondeó varias veces en pocos segundos".
    */
   firstAttemptAt?: number;
+  /** T-316, sólo en la copia pendiente: el reclamo todavía no salió. */
+  claimUnsent?: boolean;
+  /** T-316: cuenta con la que salió. Mientras coincida no se vuelve a mandar. */
+  claimSentBy?: string;
 };
 
 export function createInvite(

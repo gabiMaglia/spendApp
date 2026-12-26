@@ -295,3 +295,18 @@ describe('group_replaced navega al grupo NUEVO, no al archivado (revisión final
     expect(router.push).not.toHaveBeenCalled();
   });
 });
+
+describe('pedido que venció sin salir (T-316)', () => {
+  it('tocarlo lo marca leído y no busca un grupo que nunca llegó', () => {
+    (global as any).alert = jest.fn();
+    useNoticeInboxStore.setState({ items: [{
+      id: 'n1', createdAt: 1, readAt: null,
+      notice: { kind: 'join_claim_stalled' as const, groupId: 'g1', groupName: 'Viaje', inviteToken: 't', sinEnviar: 'grupo' as const },
+    }] });
+    const r = montar();
+    fireEvent.press(r.getByTestId('notice-bell'));
+    fireEvent.press(r.getByTestId('notice-n1'));
+    expect(useNoticeInboxStore.getState().items[0]!.readAt).not.toBeNull();
+    expect((global as any).alert).not.toHaveBeenCalled();
+  });
+});
