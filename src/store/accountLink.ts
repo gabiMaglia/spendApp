@@ -8,7 +8,8 @@ import { mergeExpensesPure } from './mergeExpensesPure';
 import { mergeRecurringPure } from './fusionarRecurrentes';
 import { mergeGroupsPure } from './mergeGroupsPure';
 import { mergeUsersPure } from './mergeUsersPure';
-import { mergePersonalPure } from './mergePersonalPure';
+import { fusionarPersonalesDeCuenta } from './mergePersonalPure';
+import { SETTINGS_BOOLEANAS, SETTINGS_DE_TEXTO } from './settingsKeys';
 import { K_INVITES, K_PENDING, K_CONTACT_INVITES, K_CONTACT_PENDING } from './identityStore';
 import { flushScopedWrites } from './userScope';
 import type { User } from '@/src/types/models';
@@ -464,17 +465,12 @@ export function purgeMergedScopes(now: number = Date.now()): string[] {
   return aPurgar.map(e => e.scope);
 }
 
-/** Preferencias por cuenta (toggles de notificación). */
-const SETTINGS_KEYS = ['notif_expenses', 'notif_deletions', 'notif_invites', 'notif_settlements'] as const;
 /**
- * Preferencias de settings que NO son booleanas.
- *
- * Van aparte porque `mergeSettings` recorría todo con `getBoolean`, así que al
- * agregar `display_currency` (un string) la moneda maestra elegida se perdía en
- * silencio al enlazar cuentas. Es la MISMA clase que T-047 — una clave nueva
- * que no encaja en la forma que el merge asumía — reaparecida el día después.
+ * Preferencias por cuenta. Las dos listas salen de `settingsKeys`: una clave
+ * nueva se fusiona sola. Van separadas porque se leen con getters distintos.
  */
-const SETTINGS_STRING_KEYS = ['display_currency'] as const;
+const SETTINGS_KEYS = Object.values(SETTINGS_BOOLEANAS);
+const SETTINGS_STRING_KEYS = Object.values(SETTINGS_DE_TEXTO);
 
 /**
  * Las preferencias viven EN CLARO (`createStorage`), no en el bucket cifrado:
@@ -734,7 +730,7 @@ function mergePersonal(fromAccountId: string, toAccountId: string, report: Merge
   const storage = createSecureStorage('personal');
 
   const sub = mergeAccountData(
-    [[storage, 'entries_v1', mergePersonalPure as unknown as ReglaDeFusion]],
+    [[storage, 'entries_v1', fusionarPersonalesDeCuenta as unknown as ReglaDeFusion]],
     fromAccountId, toAccountId, now,
   );
   report.counts.personal = sub.counts['entries_v1'] ?? 0;

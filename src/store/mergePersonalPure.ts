@@ -1,4 +1,5 @@
 import { mergeByIdLWW } from './lww';
+import { toMonthKey } from '@/src/utils/toMonthKey';
 import type { PersonalEntry } from '@/src/types/models';
 
 /**
@@ -30,5 +31,29 @@ import type { PersonalEntry } from '@/src/types/models';
  * deja la opción en su default (`false`) a propósito: no debe cambiar.
  */
 export function mergePersonalPure(current: PersonalEntry[], incoming: PersonalEntry[], now: number): PersonalEntry[] {
-  return mergeByIdLWW(current, incoming, now, { agregarNuevosEnvenenados: true });
+  // T-326: un mes tiene un solo arrastre. Si acá ya está (vivo o borrado), el
+  // de otro id no entra. Hace falta por los guardados con id al azar.
+  const meses = mesesConArrastre(current);
+  const ids = new Set(current.map(e => e.id));
+  const entrantes = incoming.filter(e =>
+    e.kind !== 'carryover' || ids.has(e.id) || !meses.has(toMonthKey(e.date)));
+  return mergeByIdLWW(current, entrantes, now, { agregarNuevosEnvenenados: true });
+}
+
+/**
+ * Al enlazar cuentas, el arrastre de un mes que la cuenta destino ya tiene es
+ * el suyo, sin mirar cuál es más nuevo: salió de su presupuesto, que es el que
+ * queda. El del invitado sólo entra en los meses que a ella le faltan.
+ */
+export function fusionarPersonalesDeCuenta(
+  current: PersonalEntry[], incoming: PersonalEntry[], now: number,
+): PersonalEntry[] {
+  const meses = mesesConArrastre(current);
+  return mergePersonalPure(
+    current, incoming.filter(e => e.kind !== 'carryover' || !meses.has(toMonthKey(e.date))), now,
+  );
+}
+
+function mesesConArrastre(entries: readonly PersonalEntry[]): Set<string> {
+  return new Set(entries.filter(e => e.kind === 'carryover').map(e => toMonthKey(e.date)));
 }

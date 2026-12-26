@@ -7,6 +7,9 @@ import { migratePersonalBudgetAmount, migratePersonalEntryAmounts } from './mone
 import type { PersonalEntry, PersonalBudget } from '@/src/types/models';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { isEditable } from '@/src/algorithms/entryOrigin';
+import { toMonthKey } from '@/src/utils/toMonthKey';
+
+export { toMonthKey };
 
 const storage = createSecureStorage('personal');
 const ENTRIES_KEY   = 'entries_v1';
@@ -47,12 +50,6 @@ function persistBudget(budget: PersonalBudget) {
 }
 function persistLastSeen(month: string) {
   writeScopedLazy(storage, LAST_SEEN_KEY, () => month);
-}
-
-/** "YYYY-MM" del timestamp dado, en hora local. */
-export function toMonthKey(ts: number): string {
-  const d = new Date(ts);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
 /** "YYYY-MM" del mes actual. */

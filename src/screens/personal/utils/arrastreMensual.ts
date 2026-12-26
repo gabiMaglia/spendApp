@@ -71,8 +71,9 @@ export type Cierre = {
   faltan: CurrencyCode[];
 };
 
+// Uno borrado cuenta: volver a cerrarlo lo resucitaría (T-326).
 const yaArrastrado = (entries: readonly PersonalEntry[], month: string) =>
-  entries.some(e => !e.isDeleted && e.kind === 'carryover' && toMonthKey(e.date) === month);
+  entries.some(e => e.kind === 'carryover' && toMonthKey(e.date) === month);
 
 /**
  * Cierra mes por mes desde `desde` hasta el anterior a `hasta`, acumulando: el

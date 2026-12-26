@@ -112,3 +112,23 @@ describe('useMonthRollover con varios meses sin abrir (T-313)', () => {
     expect(usePersonalStore.getState().lastSeenMonth).toBe(currentMonthKey());
   });
 });
+
+describe('useMonthRollover: un arrastre por mes (T-326)', () => {
+  it('el id sale del mes, igual en cualquier teléfono', async () => {
+    mockCache = fx;
+    renderHook(() => useMonthRollover(prevKey, [gastoUsd]));
+    await act(async () => {});
+    expect(carryovers().map(c => c.id)).toEqual([`carry_${currentMonthKey()}`]);
+  });
+
+  it('el que se borró no se vuelve a crear', async () => {
+    mockCache = fx;
+    const borrado = {
+      ...gastoUsd, id: `carry_${currentMonthKey()}`, kind: 'carryover', date: Date.now(), isDeleted: true,
+    } as PersonalEntry;
+    usePersonalStore.setState({ entries: [gastoUsd, borrado] });
+    renderHook(() => useMonthRollover(prevKey, [gastoUsd, borrado]));
+    await act(async () => {});
+    expect(carryovers()).toEqual([borrado]);
+  });
+});
