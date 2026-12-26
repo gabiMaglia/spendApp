@@ -110,7 +110,7 @@ export function cargarDatosDeDemo(yoId: string, ahora: number, isDev: boolean = 
   cargarGruposExtra(yoId, ahora);
 
   const personal = usePersonalStore.getState();
-  personal.setBudget({ currency: 'ARS', monthlyAmount: centavos(600000), includeOwedToMe: false });
+  personal.setBudget({ currency: 'ARS', monthlyAmount: centavos(600000), includeOwedToMe: false, currencyChosen: true });
   PERSONALES.forEach((p, i) => {
     if (usePersonalStore.getState().entries.some(e => e.id === p.id)) return;
     personal.addEntry({

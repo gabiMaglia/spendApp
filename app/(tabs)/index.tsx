@@ -61,13 +61,22 @@ export default function PersonalScreen() {
   const barra = useRellenoBarraPestanas();
 
   const { cur, monthEntries, entriesOrdenadas, totalIncome, totalExpense, totalGroup,
-    totalSpent, positiveCarryover, pendientes, personalPending } = usePersonalMonthTotals(activeMonth);
-  const { currentUser, owedToMe, youOwe, misGrupos } = usePersonalDebtsAndGroups(cur);
+    totalSpent, positiveCarryover, pendientes, pendientesAFavor, personalPending } = usePersonalMonthTotals(activeMonth);
+  const { currentUser, owedToMe, youOwe, misGrupos, sinConvertirAFavor, sinConvertirEnContra,
+    deudasPendientes } = usePersonalDebtsAndGroups();
   const movimientos = useMovimientosPersonales();
-  useMonthRollover(usePersonalStore(s => s.lastSeenMonth), owedToMe, movimientos);
-  const { budget, effectiveBudget, remaining, pct, hasBudget, disponibleTrasSaldar } = useBudgetSummary({
+  useMonthRollover(usePersonalStore(s => s.lastSeenMonth), movimientos);
+  const { budget, effectiveBudget, remaining, pct, hasBudget, owedInBudget, budgetUnavailable,
+    budgetPending, disponibleTrasSaldar } = useBudgetSummary({
     totalIncome, positiveCarryover, totalSpent, owedToMe, youOwe,
+    esMesActual: activeMonth === today,
   });
+  const presupuestoSinConvertir = budgetUnavailable && !budgetPending
+    ? [{ currency: budget.currency, minor: budget.monthlyAmount }] : [];
+  const aFavorSinConvertir = [...pendientesAFavor, ...(deudasPendientes ? [] : sinConvertirAFavor)];
+  const enContraSinConvertir = deudasPendientes ? [] : sinConvertirEnContra;
+  const hayAviso = pendientes.length + aFavorSinConvertir.length
+    + enContraSinConvertir.length + presupuestoSinConvertir.length > 0;
   const handleRemove = useRemoveEntry();
 
   useContadorDeRenders('Inicio', {
@@ -128,7 +137,10 @@ export default function PersonalScreen() {
           {/* T-121: migrado de Inicio — reusa owedToMe/youOwe, ya derivados
               de useDirectedDebts (no se duplica el cálculo). PO 2026-11-06
               (opción A): el neto grande, Te deben / Debés como desglose. */}
-          <SaldoNeto noTop owedToYou={owedToMe} youOwe={youOwe} code={cur} />
+          <SaldoNeto
+            noTop owedToYou={owedToMe} youOwe={youOwe} code={cur}
+            pending={deudasPendientes} pendingLabel={t('fx.calculating')}
+          />
 
           <NavegadorDeMes
             activeMonth={activeMonth}
@@ -145,8 +157,8 @@ export default function PersonalScreen() {
               effectiveBudget={effectiveBudget}
               cur={cur}
               personalPending={!!personalPending}
-              includeOwedToMe={budget.includeOwedToMe}
-              owedToMe={owedToMe}
+              owedInBudget={owedInBudget}
+              sinCotizacion={budgetUnavailable ? formatMoney(budget.monthlyAmount, budget.currency) : undefined}
               onOpenBudgetSheet={() => setShowBudgetSheet(true)}
             />
           </Panel>
@@ -170,7 +182,7 @@ export default function PersonalScreen() {
               acá NO se repiten, sólo el número que ese bloque no tiene: cuánto
               queda disponible DESPUÉS de saldar TODO. Sin `youOwe` no hay nada
               propio que saldar y por lo tanto nada nuevo que agregar acá. */}
-          {youOwe > 0 && (
+          {disponibleTrasSaldar !== null && (
             <SplitStat
               noTop
               items={[{
@@ -188,11 +200,14 @@ export default function PersonalScreen() {
 
           <FilaRecurrentes />
 
-          {pendientes.length > 0 && (
+          {hayAviso && (
             <UnconvertedNotice
               visible={!avisoVisto}
               display={cur}
               unconverted={pendientes}
+              owed={aFavorSinConvertir}
+              owing={enContraSinConvertir}
+              budget={presupuestoSinConvertir}
               onClose={() => setAvisoVisto(true)}
             />
           )}

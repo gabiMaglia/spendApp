@@ -139,9 +139,13 @@ Plantillas con `frequency` semanal/quincenal/mensual/anual ancladas a `startDate
 
 ## 10 · Personal y presupuesto — `personalMonth.ts`, `entryOrigin.ts`
 
-Movimientos `expense` / `income` (manuales, editables), `group_replicated` (derivado de un gasto de grupo que pagué yo: **lo que salió de mi bolsillo**, ADR-006 d3) y `carryover` (sobrante o excedido del mes anterior, generado al cruzar de mes). Gastado = `expense + group + carryover negativo`; disponible = `presupuesto + income + carryover positivo (+ lo que me deben si el usuario lo prende)`. Los derivados no se editan. El gasto de traspaso (§8) no genera movimiento: la plata ya salió cuando se pagaron los gastos originales.
+Movimientos `expense` / `income` (manuales, editables), `group_replicated` (derivado de un gasto de grupo que pagué yo: **lo que salió de mi bolsillo**, ADR-006 d3) y `carryover` (sobrante o excedido del mes anterior, generado al cruzar de mes). Gastado = `expense + group + carryover negativo`; disponible = `presupuesto + income + carryover positivo (+ lo que me deben si el usuario lo prende, sólo en el mes actual)`. Los derivados no se editan. El gasto de traspaso (§8) no genera movimiento: la plata ya salió cuando se pagaron los gastos originales.
 
 Desde T-229 los movimientos de grupo **no se guardan**: `movimientosDerivados` los calcula de gastos y pagos —lo que puse en cada gasto (`group_replicated`, id `rep_<gasto>`), lo que pagué al saldar (`payment_out`, gastado) y lo que me pagaron (`payment_in`, ingreso), ids `pay_<pago>`— sin mirar el estado del grupo. `useMovimientosPersonales` los une con los guardados (dedupe por id, gana el derivado). Salir de un grupo congela sus derivados en `personalStore` antes de purgar (`purgarGrupoLocalmente`).
+
+**Moneda del presupuesto** (T-313). `PersonalBudget` guarda su moneda: la de pantalla al crearlo o editar el monto. Cambiar la moneda de pantalla no lo reescribe, se convierte para mostrarlo; sin cotización se avisa y no hay «disponible». Los guardados hasta la 1.0.9 decían ARS siempre: `presupuestoConMoneda` los pasa una vez (marca `currencyChosen`) a la moneda de pantalla conservando el número tipeado (en CLP/PYG divide por 100), al hidratar la cuenta y al restaurar un respaldo.
+
+**Arrastre** (`cerrarMeses`). Cierra mes por mes desde el último visto (`lastSeen_v1`, que se guarda desde la primera apertura) hasta el anterior al actual, con un `carryover` por mes: el sobrante de uno entra en el siguiente. Se calcula en la moneda del presupuesto, con la cotización del cierre (excepción a la regla 7) y el presupuesto de hoy. Lo que me deben no entra. Un mes que ya tiene arrastre no se reabre; si falta una cotización se frena en ese mes y se retoma desde ahí; sin presupuesto configurado no se arrastra. No hay tope de meses. El texto «Saldo de …» se traduce al mostrar (`descripcionDeEntrada`).
 
 ## 11 · Conversión para mostrar — `services/fx.ts`
 
