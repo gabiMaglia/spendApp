@@ -87,8 +87,10 @@ function participantes({ expenses, payments }: Libro): string[] {
 
 type Saldos = Map<CurrencyCode, Map<string, number>>;
 
-function sumarSaldos(saldos: Saldos, libro: Libro, ids: string[], signo: 1 | -1): void {
-  for (const u of calculateBalancesByCurrency(libro.expenses, libro.payments, ids)) {
+type Canon = ((id: string) => string) | undefined;
+
+function sumarSaldos(saldos: Saldos, libro: Libro, ids: string[], signo: 1 | -1, canon: Canon): void {
+  for (const u of calculateBalancesByCurrency(libro.expenses, libro.payments, ids, canon)) {
     for (const { currency, amount } of u.balances) {
       const porUsuario = saldos.get(currency) ?? new Map<string, number>();
       porUsuario.set(u.userId, (porUsuario.get(u.userId) ?? 0) + signo * amount);
@@ -99,7 +101,7 @@ function sumarSaldos(saldos: Saldos, libro: Libro, ids: string[], signo: 1 | -1)
 
 type Armado = Libro & { pendientes: { grupoAnterior: Group; virtual: Expense[]; pagos: Payment[] } | null };
 
-function armar(group: Group, datos: DatosDeDeuda, vistos: Set<string>): Armado {
+function armar(group: Group, datos: DatosDeDeuda, vistos: Set<string>, canon?: Canon): Armado {
   const base: Armado = {
     expenses: datos.expenses.filter(e => e.groupId === group.id),
     payments: pagosQueCuentan(datos.payments, group),
@@ -109,7 +111,7 @@ function armar(group: Group, datos: DatosDeDeuda, vistos: Set<string>): Armado {
   const anteriores: { grupo: Group; libro: Libro }[] = [];
   for (const grupo of predecesores(group, datos.groups)) {
     if (vistos.has(grupo.id)) continue;
-    const libro = armar(grupo, datos, new Set([...vistos, group.id]));
+    const libro = armar(grupo, datos, new Set([...vistos, group.id]), canon);
     // Sin ningún registro del anterior (todavía no bajó, o no soy de ese grupo)
     // no hay contra qué comparar: el residuo anularía lo trasladado.
     if (libro.expenses.length > 0 || libro.payments.length > 0) anteriores.push({ grupo, libro });
@@ -128,8 +130,8 @@ function armar(group: Group, datos: DatosDeDeuda, vistos: Set<string>): Armado {
   const ids = [...new Set([...participantes(viejo), ...participantes(traslado)])];
 
   const residuo: Saldos = new Map();
-  sumarSaldos(residuo, viejo, ids, 1);
-  sumarSaldos(residuo, traslado, ids, -1);
+  sumarSaldos(residuo, viejo, ids, 1, canon);
+  sumarSaldos(residuo, traslado, ids, -1, canon);
 
   const [primero] = anteriores;
   const virtual: Expense[] = [];
@@ -144,7 +146,7 @@ function armar(group: Group, datos: DatosDeDeuda, vistos: Set<string>): Armado {
   if (virtual.length === 0) return base;
 
   const trasladoVivo = base.expenses.filter(e => !e.isDeleted && esGastoDeTraspaso(e, datos.groups));
-  const pagos = cancelaciones(group, ids, viejo, trasladoVivo, virtual);
+  const pagos = cancelaciones(group, ids, viejo, trasladoVivo, virtual, canon);
   return {
     expenses: [...base.expenses, ...virtual],
     // Van primero: tienen que caer sobre lo trasladado antes que un pago real.
@@ -160,17 +162,17 @@ function armar(group: Group, datos: DatosDeDeuda, vistos: Set<string>): Armado {
  * virtuales opuestos: el neto de nadie cambia.
  */
 function cancelaciones(
-  group: Group, ids: string[], viejo: Libro, traslado: Expense[], virtual: Expense[],
+  group: Group, ids: string[], viejo: Libro, traslado: Expense[], virtual: Expense[], canon: Canon,
 ): Payment[] {
-  const respaldado = deudasDelGrupo(viejo.expenses, viejo.payments, ids);
-  const trasladadas = deudasDelGrupo(traslado, [], ids);
-  const pendientes = deudasDelGrupo(virtual, [], ids);
+  const respaldado = deudasDelGrupo(viejo.expenses, viejo.payments, ids, canon);
+  const trasladadas = deudasDelGrupo(traslado, [], ids, canon);
+  const pendientes = deudasDelGrupo(virtual, [], ids, canon);
 
   const pagos: Payment[] = [];
   for (const t of trasladadas) {
-    const sobraTraslado = t.monto - deudaEntre(respaldado, t.deudor, t.acreedor, t.currency);
-    const sobraResiduo = deudaEntre(pendientes, t.acreedor, t.deudor, t.currency)
-      - deudaEntre(respaldado, t.acreedor, t.deudor, t.currency);
+    const sobraTraslado = t.monto - deudaEntre(respaldado, t.deudor, t.acreedor, t.currency, canon);
+    const sobraResiduo = deudaEntre(pendientes, t.acreedor, t.deudor, t.currency, canon)
+      - deudaEntre(respaldado, t.acreedor, t.deudor, t.currency, canon);
     const amount = Math.min(sobraTraslado, sobraResiduo);
     if (amount <= 0) continue;
     for (const [fromUserId, toUserId] of [[t.deudor, t.acreedor], [t.acreedor, t.deudor]] as const) {
@@ -184,9 +186,11 @@ function cancelaciones(
   return pagos;
 }
 
-export function libroDeDeudas(group: Group | undefined, datos: DatosDeDeuda): Libro {
+export function libroDeDeudas(
+  group: Group | undefined, datos: DatosDeDeuda, canon?: (id: string) => string,
+): Libro {
   if (!group || estaTraspasado(group, datos.groups) || quedoAtras(group, datos.groups)) return VACIO;
-  const { expenses, payments } = armar(group, datos, new Set());
+  const { expenses, payments } = armar(group, datos, new Set(), canon);
   return { expenses, payments };
 }
 

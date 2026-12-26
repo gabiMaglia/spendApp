@@ -83,15 +83,17 @@ export function calculateBalancesByCurrency(
   expenses: Expense[],
   payments: Payment[],
   memberIds: string[],
+  /** Con qué id entra cada uno. `libroDeDeudas` pasa otro para calcular sin alias. */
+  canon: (id: string) => string = idCanonico,
 ): BalanceByCurrency[] {
   // mapa: userId → currency → net amount (entero, menor unidad)
   const totals = new Map<string, Map<CurrencyCode, number>>(
-    rosterCanonico(memberIds).map(id => [id, new Map()]),
+    memberIds.map(id => [canon(id), new Map()]),
   );
 
   // Mismo criterio que arriba: el id se traduce al ENTRAR (T-048 · D-3).
   const addTo = (rawUserId: string, currency: CurrencyCode, delta: number) => {
-    const userMap = totals.get(idCanonico(rawUserId));
+    const userMap = totals.get(canon(rawUserId));
     if (!userMap) return;
     userMap.set(currency, (userMap.get(currency) ?? 0) + delta);
   };
