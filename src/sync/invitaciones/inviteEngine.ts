@@ -19,7 +19,7 @@ import {
   claveLocalVinoDeContacto, idDeOfertaDeInvitacion, olvidarOfertas, registrarOferta,
 } from './groupKeyOffers';
 import { avisarConflictoDeClave } from './keyConflictNotice';
-import { admit } from './inviteAdmit';
+import { admit, entregasDiferidas } from './inviteAdmit';
 import { enviarUnaVez, anotarFrenoPorRitmo } from './enviarUnaVez';
 
 /** T-138-bis: ver `processAllInvites`. */
@@ -280,4 +280,14 @@ export async function processAllInvites(deviceId: string): Promise<string[]> {
     adoptados.push(...await withTimeout(processInvite(invite, deviceId), INVITE_TIMEOUT_MS, []));
   }
   return adoptados;
+}
+
+/**
+ * T-347: reclamos admitidos sin entregar la clave. Se reprocesan en cada vuelta
+ * del poll; el propio `admit` los saca de la lista cuando salen.
+ */
+export async function reintentarEntregas(deviceId: string): Promise<void> {
+  for (const invite of entregasDiferidas()) {
+    await withTimeout(processInvite(invite, deviceId), INVITE_TIMEOUT_MS, []);
+  }
 }

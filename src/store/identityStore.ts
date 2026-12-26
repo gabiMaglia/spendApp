@@ -145,6 +145,17 @@ export function listInvites(): GroupInvite[] {
   return readScopedJson<GroupInvite[]>(K_INVITES, []).filter(i => i.expiresAt > Date.now());
 }
 
+/** T-314: una invitación vence antes que sus sobres, que viven 30 días en el buzón. */
+function tokensConSobreVivo(keys: string[]): string[] {
+  const limite = Date.now() - 30 * 24 * 60 * 60_000;
+  return keys.flatMap(k => readScopedJson<{ token: string; expiresAt: number }[]>(k, [])
+    .filter(i => i.expiresAt > limite).map(i => i.token));
+}
+
+export function tokensDeInvitacionGuardados(): string[] {
+  return tokensConSobreVivo([K_INVITES, K_PENDING]);
+}
+
 /** Recupera el token de una invitación emitida, para abrir el reclamo. */
 export function findInviteToken(groupId: string, token: string): GroupInvite | undefined {
   return listInvites().find(i => i.groupId === groupId && i.token === token);
@@ -254,6 +265,10 @@ export function saveContactInvite(invite: ContactInvite): void {
 
 export function listContactInvites(): ContactInvite[] {
   return readScopedJson<ContactInvite[]>(K_CONTACT_INVITES, []).filter(i => i.expiresAt > Date.now());
+}
+
+export function tokensDeContactoGuardados(): string[] {
+  return tokensConSobreVivo([K_CONTACT_INVITES, K_CONTACT_PENDING]);
 }
 
 export function findContactInviteToken(token: string): ContactInvite | undefined {

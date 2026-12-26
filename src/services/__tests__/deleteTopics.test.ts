@@ -7,6 +7,7 @@ import { saveInvite } from '@/src/store/identityStore';
 import { useAuthStore } from '@/src/store/authStore';
 import { useUserStore } from '@/src/store/userStore';
 import { deriveAvatarTopic } from '@/src/sync/adaptadores/hushsplit/avatarTopic';
+import { digestOfJson } from '@/src/sync/nucleo/manifest';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import type { User } from '@/src/types/models';
 
@@ -99,6 +100,23 @@ describe('los topics de una cuenta', () => {
 
     expect(topics).toContain(await deriveAvatarTopic(groupKeyBytes('g1')!, 'u1', 'digest1'));
     expect(topics).toHaveLength(2); // el del grupo + el de la foto en ese grupo
+  });
+
+  it('la foto propia se purga aunque no haya avatarDigest guardado (T-314)', async () => {
+    const foto = 'data:image/jpeg;base64,QUFBQQ==';
+    useGroupKeyStore.getState().ensureKey('g1');
+    useAuthStore.setState({ currentUser: { ...YO, avatar: foto } });
+    useUserStore.setState({ users: [{ ...YO, avatar: foto }] });
+
+    expect(await topicsDeLaCuenta()).toContain(
+      await deriveAvatarTopic(groupKeyBytes('g1')!, 'u1', await digestOfJson(foto)),
+    );
+  });
+
+  it('una invitación vencida hace poco sí aporta: su sobre sigue en el buzón (T-314)', async () => {
+    const reciente = createInvite('g1', 'Viaje', 'cc'.repeat(32), Date.now() - 5 * 24 * 3600_000);
+    saveInvite(reciente);
+    expect(await topicsDeLaCuenta()).toContain(await deriveInviteTopic(reciente.token));
   });
 
   it('sin avatarDigest propio no aporta topic de foto', async () => {

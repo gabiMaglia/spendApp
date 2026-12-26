@@ -36,6 +36,23 @@ export function forceClearPersistedSession(): void {
   storage.clearAll();
 }
 
+type UsuarioGuardado = { id: string; is_anonymous?: boolean; user_metadata?: { app_id?: unknown } };
+
+/**
+ * El usuario de la sesión persistida, sin red. `getSession()` con el token
+ * vencido y sin señal tarda 25 s antes de rendirse, y el borrado de cuenta
+ * necesita saber de quién es antes de esperar nada (T-314).
+ */
+export function usuarioGuardado(): UsuarioGuardado | null {
+  for (const k of storage.getAllKeys()) {
+    try {
+      const v = JSON.parse(storage.getString(k) ?? '') as { access_token?: unknown; user?: UsuarioGuardado };
+      if (v?.access_token && typeof v.user?.id === 'string') return v.user;
+    } catch { /* otra clave del bucket */ }
+  }
+  return null;
+}
+
 /**
  * T-175 (B2, verifier ronda 2): clave propia en el MISMO bucket `'sbauth'`
  * que la sesión — se purga JUNTO con ella (una sola `storage.clearAll()`),

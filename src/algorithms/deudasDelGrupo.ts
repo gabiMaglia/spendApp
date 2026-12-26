@@ -3,7 +3,7 @@ import type { Expense, Payment } from '@/src/types/models';
 import { convertMinorAmount } from '@/src/algorithms/calculateBalances';
 import { expensePayers } from '@/src/algorithms/payers';
 import { netaEnElGasto } from '@/src/algorithms/marcaDeReparto';
-import { idCanonico, rosterCanonico } from '@/src/store/identityAlias';
+import { idCanonico } from '@/src/store/identityAlias';
 
 /**
  * **Deuda por par, sin compensar** (T-225, PO 2026-09-29 — enmienda ADR-006 d1).
@@ -77,8 +77,12 @@ function repartirEntrePagadores(partes: Monto[], pagadores: Monto[]): number[][]
   return m;
 }
 
-export function deudasDelGrupo(expenses: Expense[], payments: Payment[], miembros: string[]): DeudaPar[] {
-  const roster = new Set(rosterCanonico(miembros));
+export function deudasDelGrupo(
+  expenses: Expense[], payments: Payment[], miembros: string[],
+  /** `canon` identidad = sin alias: la deuda por cada id, como la ve otro teléfono (T-344). */
+  canon: (id: string) => string = idCanonico,
+): DeudaPar[] {
+  const roster = new Set(miembros.map(canon));
   const deudas = new Map<string, DeudaPar>();
   const clave = (a: string, b: string, c: CurrencyCode) => `${a}|${b}|${c}`;
   const sumar = (deudor: string, acreedor: string, currency: CurrencyCode, monto: number) => {
@@ -98,7 +102,7 @@ export function deudasDelGrupo(expenses: Expense[], payments: Payment[], miembro
     if (netaEnElGasto(e.id)) ({ partes, pagadores } = netear(partes, pagadores));
     const m = repartirEntrePagadores(partes, pagadores);
     partes.forEach((s, i) => pagadores.forEach((p, j) =>
-      sumar(idCanonico(s.userId), idCanonico(p.userId), e.currency, m[i][j])));
+      sumar(canon(s.userId), canon(p.userId), e.currency, m[i][j])));
   }
 
   for (const p of payments) {
@@ -107,8 +111,8 @@ export function deudasDelGrupo(expenses: Expense[], payments: Payment[], miembro
     const monto = p.targetCurrency && p.exchangeRate
       ? convertMinorAmount(p.amount, p.currency, currency, p.exchangeRate)
       : p.amount;
-    const from = idCanonico(p.fromUserId);
-    const to = idCanonico(p.toUserId);
+    const from = canon(p.fromUserId);
+    const to = canon(p.toUserId);
     if (from === to || !roster.has(from) || !roster.has(to)) continue;
     // El pago baja lo que `from` le debe a `to`. Si se pasara (la app no lo
     // permite), el excedente queda como deuda de `to` con `from`: así el neto
@@ -124,9 +128,12 @@ export function deudasDelGrupo(expenses: Expense[], payments: Payment[], miembro
 }
 
 /** Cuánto le debe `deudor` a `acreedor` en esa moneda (0 si nada). */
-export function deudaEntre(deudas: DeudaPar[], deudor: string, acreedor: string, currency: CurrencyCode): number {
-  const a = idCanonico(deudor);
-  const b = idCanonico(acreedor);
+export function deudaEntre(
+  deudas: DeudaPar[], deudor: string, acreedor: string, currency: CurrencyCode,
+  canon: (id: string) => string = idCanonico,
+): number {
+  const a = canon(deudor);
+  const b = canon(acreedor);
   return deudas.find(d => d.deudor === a && d.acreedor === b && d.currency === currency)?.monto ?? 0;
 }
 

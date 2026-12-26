@@ -19,8 +19,8 @@ import { syncedNow } from '@/src/utils/syncedClock';
  *
  * **No usa `actualizarMiPerfil`** (`src/store/miPerfil.ts`) a propósito: esa
  * anuncia por el canal de contactos, y acá el aviso lo maneja el borrado, que
- * publica los grupos y después purga el buzón. Anunciar por dos caminos volvería
- * a llenar el buzón que se está por vaciar.
+ * purga el buzón y recién después publica el estado final (T-314). Anunciar por
+ * otro camino volvería a llenar el buzón que se está por vaciar.
  *
  * No lanza nunca y es un no-op sin sesión: corre dentro de un borrado que no se
  * puede interrumpir a mitad de camino.

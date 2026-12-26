@@ -1,5 +1,5 @@
 import { useAuthStore } from './authStore';
-import { flushScopedWrites } from './userScope';
+import { intentarVaciado } from './userScope';
 import { useGroupStore } from './groupStore';
 import { useArchiveStore } from './archiveStore';
 import { useExpenseStore } from './expenseStore';
@@ -55,7 +55,9 @@ function hidratarDatosDeCuentaActiva(): void {
   // Sin esto, esa escritura sigue viva en memoria entre cuentas — el mismo
   // hueco de la filtración 4 (T-055), sólo que acá no hay nada que leer mal,
   // hay una escritura que podría quedar pendiente más de la cuenta.
-  flushScopedWrites();
+  // T-347: con el disco lleno no puede tirar, o la cuenta entrante se quedaría
+  // viendo los datos de la saliente.
+  intentarVaciado();
 
   useGroupStore.getState().hydrate();
   useArchiveStore.getState().hydrate();

@@ -6,6 +6,7 @@ import { signEnvelope } from '@/src/sync/nucleo/envelopeSign';
 import { recordError } from '@/src/services/errorLog';
 import { cederHilo } from '@/src/sync/nucleo/cederHilo';
 import { flushScopedWrites, activeUserId } from '@/src/store/userScope';
+import { estaPendienteDeDrenaje } from './pendingDrain';
 import * as adaptador from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
 import { publicarPorCubos, type CampoDoc } from '@/src/sync/nucleo/publicarCubos';
 import { olvidarTopic as olvidarTopicDelLedger, olvidarCubo } from '@/src/sync/nucleo/sliceLedger';
@@ -120,7 +121,7 @@ export async function publishToGroup(
    * el timbre push. Para backup y borrar cuenta; la renovación ya sale muda
    * porque `publicarPorCubos` no cuenta el reenvío por TTL como cambio.
    */
-  opts: { notificar?: boolean } = {},
+  opts: { notificar?: boolean; forzar?: boolean } = {},
 ): Promise<PublishResult> {
   const key = groupKeyBytes(groupId);
   if (!key) return { ok: false, reason: 'no_key' };
@@ -188,6 +189,9 @@ export async function publishToGroup(
   const resultado = await encolarPorTopic(topic, async () => {
     // Esperando el turno cambió la cuenta: los stores ya son de otra.
     if (!mismaCuenta()) return { ok: false as const, reason: 'network', detail: 'cambio_de_cuenta' };
+    // T-347: mientras esperaba pudo restaurarse un respaldo. La guarda de
+    // `publishNow` ya pasó; el documento se arma recién acá.
+    if (!opts.forzar && estaPendienteDeDrenaje(groupId)) return { ok: false as const, reason: 'pending_drain' };
     const armado = adaptador.armar(groupId, currentUserId);
     // T-315: lo que se va a dar por publicado tiene que estar ya en disco.
     flushScopedWrites();

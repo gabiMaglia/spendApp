@@ -8,7 +8,7 @@ import { publishContactClaim } from '@/src/sync/contactos/contactInviteEngine';
 import { announceClaimExpired } from '@/src/services/notifications';
 import { listPeers } from '@/src/sync/contactos/contactChannel';
 import type { ContactInvite } from '@/src/sync/contactos/contactInvite';
-import { publishClaim } from './inviteEngine';
+import { publishClaim, reintentarEntregas } from './inviteEngine';
 import { fingerprint } from './groupInvite';
 import { enPausaPorRitmo } from './enviarUnaVez';
 
@@ -26,6 +26,7 @@ export async function reintentarReclamos(deviceId: string): Promise<number> {
   const sigoSiendoYo = () => useAuthStore.getState().currentUser?.id === userId;
   const yaEntre = (groupId: string) => Boolean(useGroupKeyStore.getState().getKey(groupId));
 
+  await reintentarEntregas(deviceId); // T-347: la otra punta, claves que quedaron sin dar
   await avisarVencidos(yaEntre);
   if (enPausaPorRitmo()) return 0;
 

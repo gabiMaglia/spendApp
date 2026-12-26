@@ -21,6 +21,8 @@ interface PaymentStoreState {
   payments: Payment[];
   isLoading: boolean;
   addPayment: (payment: Payment) => void;
+  /** Varios de una vez: se guardan todos en una sola escritura, o ninguno. */
+  addPayments: (nuevos: Payment[]) => void;
   /** `false` = la edición NO se guardó (T-152 · D2). Ver `expenseStore.updateExpense`. */
   updatePayment: (id: string, patch: Partial<Payment>) => boolean;
   mergePayments: (incoming: Payment[], now?: number) => void;
@@ -37,13 +39,17 @@ export const usePaymentStore = create<PaymentStoreState>((set, get) => ({
 
   // Saldar una deuda tiene que verse del otro lado igual que un gasto: si no,
   // el que pagó ve su saldo en cero y el otro le sigue reclamando.
-  addPayment: (payment) => {
-    const nuevo = signOnCreate('payment', conIdsDelGrupo(payment, payment.groupId));
-    const payments = [...get().payments, nuevo];
+  addPayment: (payment) => get().addPayments([payment]),
+
+  addPayments: (entrantes) => {
+    const nuevos = entrantes.map(p => signOnCreate('payment', conIdsDelGrupo(p, p.groupId)));
+    const payments = [...get().payments, ...nuevos];
     persist(payments);
     set({ payments });
 
-    if (payment.groupId) schedulePublish(payment.groupId);
+    for (const groupId of new Set(nuevos.map(p => p.groupId))) {
+      if (groupId) schedulePublish(groupId);
+    }
   },
 
   updatePayment: (id, patch) => {
