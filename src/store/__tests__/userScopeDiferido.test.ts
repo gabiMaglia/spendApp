@@ -1,7 +1,7 @@
 import { MemoryStorage } from '@/src/utils/createStorage';
 import { useAuthStore } from '../authStore';
 import {
-  readScoped, writeScopedLazy, flushScopedWrites, discardScopedWrites, SCOPED_WRITE_DELAY_MS,
+  readScoped, writeScopedLazy, flushScopedWrites, intentarVaciado, discardScopedWrites, SCOPED_WRITE_DELAY_MS,
 } from '../userScope';
 import type { User } from '@/src/types/models';
 
@@ -30,6 +30,56 @@ describe('userScope — escritor diferido (T-156)', () => {
     flushScopedWrites();
 
     expect(readScoped(st, 'data')).toBe(JSON.stringify(['x']));
+  });
+
+  describe('T-347 · disco lleno: ninguna lectura se rompe por una escritura pendiente', () => {
+    const llenar = (st: MemoryStorage) =>
+      jest.spyOn(st, 'set').mockImplementation(() => { throw new Error('disco lleno'); });
+    const escribir = (st: MemoryStorage, base: string, valor: string) =>
+      writeScopedLazy(st, base, () => valor);
+
+    it('la lectura devuelve lo pendiente sin tirar', () => {
+      const st = new MemoryStorage();
+      setActive(A);
+      llenar(st);
+      escribir(st, 'data', 'nuevo');
+
+      expect(readScoped(st, 'data')).toBe('nuevo');
+    });
+
+    it('el temporizador no revienta y reintenta solo hasta guardar', () => {
+      const st = new MemoryStorage();
+      setActive(A);
+      const espia = llenar(st);
+      escribir(st, 'data', 'nuevo');
+
+      expect(() => jest.advanceTimersByTime(SCOPED_WRITE_DELAY_MS)).not.toThrow();
+      espia.mockRestore();
+      jest.advanceTimersByTime(60_000);
+
+      expect(st.getString('data::u:userA')).toBe('nuevo');
+    });
+
+    it('el volcado del background y del cambio de cuenta no tira', () => {
+      const st = new MemoryStorage();
+      setActive(A);
+      llenar(st);
+      escribir(st, 'data', 'x');
+
+      expect(() => intentarVaciado()).not.toThrow();
+    });
+
+    it('el volcado sigue avisando, pero guarda todo lo demás', () => {
+      const lleno = new MemoryStorage();
+      const sano = new MemoryStorage();
+      setActive(A);
+      llenar(lleno);
+      escribir(lleno, 'data', 'x');
+      escribir(sano, 'data', 'y');
+
+      expect(() => flushScopedWrites()).toThrow('disco lleno');
+      expect(sano.getString('data::u:userA')).toBe('y');
+    });
   });
 
   // U1: N escrituras seguidas → 1 storage.set con el ÚLTIMO valor, ~300ms después.

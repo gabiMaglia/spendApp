@@ -1,9 +1,16 @@
-import { publishClaim, processInvite, activeInvites, JOIN_STALL_NOTICE_AFTER_MS } from '../inviteEngine';
+import {
+  publishClaim, processInvite, activeInvites, reintentarEntregas, JOIN_STALL_NOTICE_AFTER_MS,
+} from '../inviteEngine';
 import {
   createInvite, deriveInviteTopic, sealGrant, sealClaim, wrapGroupKey,
   generateIdentity, generateWrapKeypair, type GroupInvite, type InviteClaim,
 } from '../groupInvite';
-import { drainGroup } from '@/src/sync/motor/relaySync';
+import { drainGroup, publishToGroup } from '@/src/sync/motor/relaySync';
+import { marcarConTopic } from '@/src/sync/motor/pendingDrain';
+import { deviceId } from '@/src/sync/motor/cursor';
+import { useExpenseStore } from '@/src/store/expenseStore';
+import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
+import { fromHex } from '@/src/sync/nucleo/hexBytes';
 import {
   ensureIdentity, ensureWrapKeypair, saveInvite, listPendingJoins,
 } from '@/src/store/identityStore';
@@ -44,23 +51,28 @@ jest.mock('expo-notifications', () => ({
 jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
   const buzones = new Map<string, { seq: number; topic: string; payload: string; sender: string; created_at: string }[]>();
   let seq = 0;
-  const estado = { sinRed: false };
+  const estado = { sinRed: false, noSeLee: new Set<string>() };
 
   return {
     __buzones: buzones,
     __estado: estado,
-    __reset: () => { buzones.clear(); seq = 0; estado.sinRed = false; },
+    __reset: () => { buzones.clear(); seq = 0; estado.sinRed = false; estado.noSeLee.clear(); },
     MAX_PAYLOAD_BYTES: 1_048_576,
     isRelayConfigured: () => true,
     subscribeTopic: () => () => {},
-    sendEnvelope: async (topic: string, payload: string, sender: string) => {
+    sendEnvelope: async (
+      topic: string, payload: string, sender: string, _compactable?: boolean, ckey?: string,
+    ) => {
       if (estado.sinRed) return { ok: false, reason: 'network' };
-      const lista = buzones.get(topic) ?? [];
-      lista.push({ seq: ++seq, topic, payload, sender, created_at: '' });
+      // Compactación como el SQL: la versión nueva de un cubo reemplaza a la mía.
+      const lista = (buzones.get(topic) ?? [])
+        .filter(e => !ckey || e.sender !== sender || (e as { ckey?: string }).ckey !== ckey);
+      lista.push({ seq: ++seq, topic, payload, sender, created_at: '', ckey } as (typeof lista)[number]);
       buzones.set(topic, lista);
       return { ok: true, seq };
     },
     fetchSince: async (topic: string, since: number, exclude?: string, limit = 200) => {
+      if (estado.noSeLee.has(topic)) return { ok: false, reason: 'network' };
       const todos = (buzones.get(topic) ?? [])
         .filter(e => e.seq > since && (!exclude || e.sender !== exclude))
         .slice(0, limit);
@@ -75,7 +87,7 @@ jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
 
 const relayMock = jest.requireMock('@/src/sync/adaptadores/supabase/relay') as {
   __buzones: Map<string, { seq: number; payload: string; sender: string }[]>;
-  __estado: { sinRed: boolean };
+  __estado: { sinRed: boolean; noSeLee: Set<string> };
   __reset: () => void;
 };
 
@@ -313,6 +325,66 @@ describe('ingreso a un grupo por link, de punta a punta', () => {
     usar('beto', BETO);
     await processInvite(invite, 'dev-beto');
     expect(listPendingJoins()).toHaveLength(0);
+  });
+});
+
+describe('T-347 · el grupo todavía no se leyó (restaurado o reingresado)', () => {
+  const gasto = {
+    id: 'aaaaaaaa-1111-4111-8111-111111111111', groupId: 'g1', description: 'Cena', amount: 100,
+    currency: 'ARS', paidById: ANA.id, splitMode: 'equal', splits: [{ userId: ANA.id, amount: 100 }],
+    category: 'food', date: 1, createdAt: 1, createdById: ANA.id, updatedAt: 1, isDeleted: false,
+  } as any;
+
+  /** Ana publicó un gasto y después restauró un respaldo que no lo tenía. */
+  async function anaRestauro(): Promise<GroupInvite> {
+    const { invite } = anaInvita();
+    useExpenseStore.setState({ expenses: [gasto] });
+    expect((await publishToGroup('g1', ANA.id, deviceId())).ok).toBe(true);
+    usar('beto', BETO);
+    await publishClaim(invite, 'dev-beto');
+    usar('ana', ANA);
+    useExpenseStore.setState({ expenses: [] });
+    await marcarConTopic(['g1']);
+    return invite;
+  }
+
+  const topicDelGrupo = () => {
+    const k = useGroupKeyStore.getState().getKey('g1')!;
+    return deriveTopic(fromHex(k.key), k.epoch);
+  };
+
+  async function betoEntra(invite: GroupInvite): Promise<string[]> {
+    usar('beto', BETO);
+    useExpenseStore.setState({ expenses: [] });
+    const adoptados = await processInvite(invite, 'dev-beto');
+    if (adoptados.length > 0) await drainGroup('g1', BETO.id, 'dev-beto', 0);
+    return adoptados;
+  }
+
+  it('lee antes de publicar: el que entra recibe también lo que Ana no tenía', async () => {
+    const invite = await anaRestauro();
+
+    await processInvite(invite, deviceId());
+
+    expect(await betoEntra(invite)).toEqual(['g1']);
+    expect(useExpenseStore.getState().expenses.map(e => e.id)).toEqual([gasto.id]);
+    expect(useGroupStore.getState().getById('g1')!.memberIds).toContain(BETO.id);
+  });
+
+  it('si no se puede leer, no entrega la clave; en la vuelta siguiente sí, con el grupo', async () => {
+    const invite = await anaRestauro();
+    const topic = await topicDelGrupo();
+    relayMock.__estado.noSeLee.add(topic);
+
+    await processInvite(invite, deviceId());
+    expect(await betoEntra(invite)).toEqual([]);
+
+    relayMock.__estado.noSeLee.clear();
+    usar('ana', ANA);
+    await reintentarEntregas(deviceId());
+
+    expect(await betoEntra(invite)).toEqual(['g1']);
+    expect(useGroupStore.getState().getById('g1')!.memberIds).toContain(BETO.id);
   });
 });
 

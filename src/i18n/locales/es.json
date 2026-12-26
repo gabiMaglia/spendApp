@@ -508,7 +508,7 @@
     "export_warning_confirm": "Exportar",
     "export_error": "No se pudieron exportar los datos.",
     "import_confirm_title": "Importar datos",
-    "import_confirm_body": "Se reemplazarán tus datos actuales por los del archivo (restaurar). ¿Continuar?",
+    "import_confirm_body": "Se reemplazan tus datos actuales: lo personal queda como en el archivo y se quitan los grupos que no estén en él. Los que sí están se ponen al día con lo último sincronizado. ¿Continuar?",
     "import_success": "Datos importados correctamente.",
     "import_error_title": "No se pudo importar",
     "error_invalid_json": "El archivo no es un backup válido.",

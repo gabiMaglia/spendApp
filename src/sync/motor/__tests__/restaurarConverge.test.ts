@@ -249,6 +249,28 @@ describe('T-318 · restaurar en el mismo teléfono converge', () => {
     await asentar();
   });
 
+  it('una publicación ya en camino al restaurar no pisa lo que falta leer', async () => {
+    const backup = await respaldar();
+    await seguirUsando();
+    login('A');
+
+    const enCamino = publishNow(G); // pasó la guarda antes de restaurar
+    applyBackup(backup);
+
+    expect(await enCamino).toEqual({ ok: false, reason: 'pending_drain' });
+    await asentar();
+    await drainNow(G);
+    expect(estado()).toEqual(TODO);
+    expect(await aparatoNuevo()).toEqual(TODO);
+  });
+
+  it('el aviso de cuenta borrada sale igual con la lectura pendiente', async () => {
+    const backup = await respaldar();
+    await restaurar(backup);
+
+    expect((await publishNow(G, { forzar: true })).ok).toBe(true);
+  });
+
   it('terminada la lectura, vuelve a no bajar lo propio', async () => {
     const backup = await respaldar();
     await restaurar(backup);
