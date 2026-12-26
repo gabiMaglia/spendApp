@@ -4,6 +4,7 @@ import { gastoDeSaldos } from '@/src/algorithms/groupCarryOver';
 import { expensePayers } from '@/src/algorithms/payers';
 import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
 import { esGastoDeTraspaso } from '@/src/algorithms/traspaso';
+import { useArchiveStore, vioSucesor } from '@/src/store/archiveStore';
 import { esYo } from '@/src/store/identityAlias';
 import type { CurrencyCode } from '@/src/constants/currencies';
 import type { Expense, Group, Payment } from '@/src/types/models';
@@ -46,6 +47,17 @@ export function estaTraspasado(group: Group, groups: readonly Group[]): boolean 
     actual = siguiente;
   }
   return actual !== group;
+}
+
+/**
+ * Traspasado, con el nuevo ya fuera (salí o se borró). Para salir hubo que
+ * saldar todo, saldo pendiente incluido: el viejo no debe nada y se puede salir.
+ */
+function quedoAtras(group: Group, groups: readonly Group[]): boolean {
+  if (!group.supersededByGroupId || useArchiveStore.getState().archiveReason(group.id) !== 'limit') return false;
+  const nuevo = groups.find(g => g.id === group.supersededByGroupId);
+  // Sin copia del nuevo puede ser que todavía no haya llegado: ahí sigue contando.
+  return nuevo ? nuevo.isDeleted || !nuevo.memberIds.some(esYo) : vioSucesor(group.id);
 }
 
 const predecesores = (group: Group, groups: readonly Group[]) =>
@@ -173,7 +185,7 @@ function cancelaciones(
 }
 
 export function libroDeDeudas(group: Group | undefined, datos: DatosDeDeuda): Libro {
-  if (!group || estaTraspasado(group, datos.groups)) return VACIO;
+  if (!group || estaTraspasado(group, datos.groups) || quedoAtras(group, datos.groups)) return VACIO;
   const { expenses, payments } = armar(group, datos, new Set());
   return { expenses, payments };
 }
@@ -181,8 +193,12 @@ export function libroDeDeudas(group: Group | undefined, datos: DatosDeDeuda): Li
 /** Lo que el grupo anterior suma de más, para mostrarlo. `null` si no hay nada. */
 export function saldoPendiente(group: Group, datos: DatosDeDeuda): SaldoPendiente | null {
   if (estaTraspasado(group, datos.groups)) return null;
-  const { pendientes } = armar(group, datos, new Set());
+  const { expenses, payments, pendientes } = armar(group, datos, new Set());
   if (!pendientes) return null;
-  const deudas = deudasDelGrupo(pendientes.virtual, pendientes.pagos, group.memberIds);
+  // Nunca más que la deuda de hoy: lo ya pagado en este grupo no sigue pendiente.
+  const actuales = deudasDelGrupo(expenses, payments, group.memberIds);
+  const deudas = deudasDelGrupo(pendientes.virtual, pendientes.pagos, group.memberIds)
+    .map(d => ({ ...d, monto: Math.min(d.monto, deudaEntre(actuales, d.deudor, d.acreedor, d.currency)) }))
+    .filter(d => d.monto > 0);
   return deudas.length > 0 ? { grupoAnterior: pendientes.grupoAnterior, deudas } : null;
 }

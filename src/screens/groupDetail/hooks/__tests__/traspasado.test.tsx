@@ -8,6 +8,7 @@ jest.mock('@/src/services/salirDelGrupo', () => ({ salirDelGrupo: jest.fn() }));
 
 import { SaldoPendienteDeGrupo } from '@/src/screens/groupDetail/components/SaldoPendienteDeGrupo';
 import { useAccionesDeGrupo } from '@/src/screens/groupDetail/hooks/useAccionesDeGrupo';
+import { anotarSucesorVisto, useArchiveStore } from '@/src/store/archiveStore';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { salirDelGrupo } from '@/src/services/salirDelGrupo';
@@ -52,4 +53,19 @@ it('del grupo traspasado no se sale: se avisa desde dónde', () => {
     'group_detail.leave_superseded_title', expect.stringContaining('leave_superseded_body'), expect.anything(),
   );
   expect(salirDelGrupo).not.toHaveBeenCalled();
+});
+
+it('si ya salí del grupo nuevo, del viejo se puede salir', () => {
+  useAuthStore.setState({ currentUser: { id: 'a' } as User });
+  useGroupStore.setState({ groups: [viejo] });
+  useArchiveStore.getState().setArchived(viejo.id, true, 'limit');
+  anotarSucesorVisto(viejo.id);
+  const alerta = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  alerta.mockClear();
+  const { result } = renderHook(() => useAccionesDeGrupo({
+    group: viejo, currentUser: { id: 'a' } as User, allExpenses: expenses, allPayments: [], getUserName: nombre,
+  }));
+  result.current.handleLeave();
+
+  expect(alerta.mock.calls[0]![0]).toBe('group_detail.leave_title');
 });

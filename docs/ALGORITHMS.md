@@ -93,6 +93,12 @@ Un grupo avisa a los 350 gastos y bloquea a los 450 (`groupLimits.ts`, techo del
 
 **Saldo pendiente (`libroDeDeudas.ts`).** El gasto de traspaso copia lo que sabía quien traspasó. Lo que ese teléfono no tenía, o se carga después en el viejo, se deriva **en lectura**: residuo = neto del grupo viejo − neto de los gastos de traspaso, por persona y moneda, sumado al nuevo como un gasto **virtual** (`res_<grupoViejo>_<MONEDA>`) que no se guarda, no se publica ni se firma. Se salda con un pago normal en el grupo nuevo. Si un pago llegado tarde deja lo trasladado y el residuo en sentidos opuestos, se cancelan con dos pagos virtuales. `libroDeDeudas` es la única entrada para calcular deuda o saldo (guard en `libroDeDeudas.guard.test.ts`); el grupo traspasado devuelve un libro vacío y no se puede salir de él (su copia explica el saldo del nuevo). El gasto virtual no entra en Personal, Métricas, feed, límite de 450, respaldo ni CSV; el detalle del grupo nuevo lo muestra como «Saldo pendiente de <grupo anterior>». Un gasto de traspaso borrado a propósito sigue contando como trasladado.
 
+Cuando el grupo nuevo ya no está para mí (salí o se borró) el viejo tampoco muestra deudas y se puede salir: para salir del nuevo hubo que saldar todo. El cartel de saldo pendiente muestra, por par y moneda, lo menor entre lo pendiente y la deuda de hoy.
+
+Límites conocidos:
+- **Viejo a medio bajar:** el residuo se calcula contra lo que haya. Si el completo da «B le debe 100 a A» y sólo bajó un gasto de 400 a medias pagado por B, se ve «A le debe 200 a B» hasta que termina de bajar (o se reintenta la rebanada retenida); saldar en esa ventana puede salir al revés.
+- **Quien no es miembro del nuevo:** si alguien entra al viejo después del traspaso (desde la 1.0.9) y carga un gasto de 900 a tercios, sin traspaso C cobraría 600; en el nuevo sólo queda la deuda entre A y B, y la de C desaparece sin aviso.
+
 No cubre: dos traspasos simultáneos del mismo grupo (se duplica), y un teléfono del grupo nuevo que no tiene el viejo ve sólo lo trasladado.
 
 **El gasto de traspaso (`traspaso.ts · esGastoDeTraspaso`)** tiene id `tra_<grupoNuevo>_<MONEDA>`; los anteriores (id UUID) se reconocen por estar en un grupo sucesor y haber nacido junto con él. Cuenta para las deudas y para nada más: Personal y Métricas lo ignoran, y la app no lo deja editar. Métricas suma además los gastos de los traspasados con sucesor presente, cada uno en su mes (`gruposDeConsumo`; las deudas siguen con `gruposQueCuentan`).

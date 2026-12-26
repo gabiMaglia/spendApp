@@ -12,12 +12,15 @@ jest.mock('@/src/sync/motor/relayEngine', () => ({
 import '@/src/store/session';
 import { pagosParaSaldarConAmigo } from '@/src/algorithms/saldoSinCompensar';
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
+import { deudasDelGrupo } from '@/src/algorithms/deudasDelGrupo';
 import { libroDeDeudas, saldoPendiente, estaTraspasado } from '@/src/algorithms/libroDeDeudas';
 import { traspasarGrupo } from '@/src/services/groupTraspaso';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
+import { flushScopedWrites } from '@/src/store/userScope';
+import { createSecureStorage } from '@/src/utils/secureStorage';
 import {
   grupo, gasto, aMedias, pago, foto, usar, telefono, con, enviar, sincronizar, casilleros,
   type Telefono,
@@ -39,7 +42,11 @@ function traspasados() {
 const libroDe = (t: Telefono, id: string) =>
   libroDeDeudas(t.groups.find(g => g.id === id), t);
 
-beforeEach(() => useGroupKeyStore.setState({ keys: [] }));
+beforeEach(() => {
+  useGroupKeyStore.setState({ keys: [] });
+  flushScopedWrites();
+  createSecureStorage('groups').clearAll();
+});
 
 it('QA 1 · B carga «Hotel 4.000» en el viejo sin haber visto el traspaso', () => {
   const { t: a } = traspasar(telefono('a'));
@@ -103,6 +110,63 @@ it('el saldo pendiente no es un registro: no se guarda y se muestra con el grupo
   expect(pendiente.grupoAnterior.id).toBe('g-viejo');
   expect(pendiente.deudas).toEqual([{ deudor: 'a', acreedor: 'b', currency: 'ARS', monto: 200000 }]);
   expect(conTarde.expenses.some(e => e.id.startsWith('res_'))).toBe(false);
+});
+
+describe('el cartel de saldo pendiente sigue a la deuda real', () => {
+  // B carga «Hotel» tarde en el viejo: A le debe 2.000 (pendiente) y B a A 500.
+  function cartelTrasPagar(pagado: number) {
+    const { a, nuevo } = traspasados();
+    const t = con(a, {
+      expenses: [aMedias('hotel', 'g-viejo', 400000, 'b')],
+      payments: pagado > 0 ? [pago('p', nuevo, 'a', 'b', pagado)] : [],
+    });
+    usar(t);
+    return saldoPendiente(t.groups.find(g => g.id === nuevo)!, t)?.deudas.map(d => [d.deudor, d.monto]) ?? null;
+  }
+
+  it('sin pagar muestra todo lo pendiente', () => expect(cartelTrasPagar(0)).toEqual([['a', 200000]]));
+  it('pago parcial: muestra lo que queda', () => expect(cartelTrasPagar(150000)).toEqual([['a', 50000]]));
+  it('pago total: desaparece', () => expect(cartelTrasPagar(200000)).toBeNull());
+  it('pago de más: desaparece y no se invierte', () => expect(cartelTrasPagar(250000)).toBeNull());
+});
+
+describe('el grupo viejo cuando el nuevo ya no está para mí', () => {
+  const sinNuevo = (t: Telefono, nuevo: string): Telefono =>
+    ({ ...t, groups: t.groups.filter(g => g.id !== nuevo), expenses: t.expenses.filter(e => e.groupId !== nuevo) });
+
+  // El viejo está archivado y no suma a los casilleros: se mira su detalle.
+  const deudasDelViejo = (t: Telefono) => {
+    usar(t);
+    const libro = libroDe(t, 'g-viejo');
+    return deudasDelGrupo(libro.expenses, libro.payments, ['a', 'b']).map(d => [d.deudor, d.monto]);
+  };
+
+  it('salí del nuevo (copia purgada): el viejo no muestra deudas', () => {
+    const { b, nuevo } = traspasados();
+    expect(deudasDelViejo(sinNuevo(b, nuevo))).toEqual([]);
+  });
+
+  it('el que traspasó y sale enseguida tampoco queda atrapado', () => {
+    const { t, nuevo } = traspasar(telefono('a'));
+    expect(deudasDelViejo(sinNuevo(t, nuevo))).toEqual([]);
+  });
+
+  it.each([
+    ['se borró', { isDeleted: true }],
+    ['ya no soy miembro', { memberIds: ['a'] }],
+  ])('el nuevo %s: el viejo no muestra deudas', (_n, cambio) => {
+    const { b, nuevo } = traspasados();
+    const t = { ...b, groups: b.groups.map(g => (g.id === nuevo ? { ...g, ...cambio } : g)) };
+    expect(deudasDelViejo(t)).toEqual([]);
+  });
+
+  it('el nuevo todavía no llegó: el viejo sigue contando, aun archivado por el límite de gastos', () => {
+    const b = {
+      ...telefono('b'), groups: [grupo({ supersededByGroupId: 'g-sin-llegar' })],
+      archivedIds: ['g-viejo'], reasons: { 'g-viejo': 'limit' as const },
+    };
+    expect(deudasDelViejo(b)).toEqual([['b', 50000]]);
+  });
 });
 
 it('cadena V → S → S2: lo cargado tarde en V llega a S2', () => {

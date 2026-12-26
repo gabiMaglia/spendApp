@@ -1,5 +1,5 @@
 import { sucesorPresente } from '@/src/algorithms/traspaso';
-import { useArchiveStore } from '@/src/store/archiveStore';
+import { anotarSucesorVisto, useArchiveStore } from '@/src/store/archiveStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { mismaPersona } from '@/src/store/identityAlias';
@@ -20,6 +20,7 @@ export function archivarTraspasados(me: string): void {
   for (const viejo of groups) {
     if (sucesorPresente(viejo, groups, me)) {
       useArchiveStore.getState().setArchived(viejo.id, true, 'limit');
+      anotarSucesorVisto(viejo.id);
     }
   }
 }

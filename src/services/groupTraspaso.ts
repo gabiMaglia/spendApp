@@ -5,7 +5,7 @@ import { buildCarryOverExpenses } from '@/src/algorithms/groupCarryOver';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
-import { useArchiveStore } from '@/src/store/archiveStore';
+import { anotarSucesorVisto, useArchiveStore } from '@/src/store/archiveStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { announceGroupToContacts } from '@/src/sync/motor/relayEngine';
@@ -127,6 +127,7 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
 
   useGroupStore.getState().updateGroup(grupoViejo.id, { supersededByGroupId: grupoNuevo.id });
   useArchiveStore.getState().setArchived(grupoViejo.id, true, 'limit');
+  anotarSucesorVisto(grupoViejo.id);
   // `updateGroup` no publica: sin esto los demás no se enteran del traspaso y
   // cuentan la deuda en los dos grupos (T-311).
   schedulePublish(grupoViejo.id);
