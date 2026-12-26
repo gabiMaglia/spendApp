@@ -2,7 +2,8 @@ import { useUserStore } from '@/src/store/userStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { ensureIdentity, ensureWrapKeypair, findInviteToken, markInviteClaimed } from '@/src/store/identityStore';
-import { publishToGroup } from '@/src/sync/motor/relaySync';
+import { publishNow } from '@/src/sync/motor/agendaDePublicacion';
+import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 import { getPeer } from '@/src/sync/contactos/contactChannel';
 import { sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
 import { sealGrant, wrapGroupKey, type GroupInvite, type InviteClaim } from './groupInvite';
@@ -11,6 +12,24 @@ import { recordError } from '@/src/services/errorLog';
 import { announceInviteFull } from '@/src/services/notifications';
 import { admiteUnMiembroMas } from '@/src/sync/nucleo/topes';
 import { conAlta } from '@/src/algorithms/roster';
+
+/** Reclamos admitidos cuya clave quedó sin entregar (T-347). En memoria: el arranque reprocesa todo. */
+const diferidas = new Map<string, GroupInvite>();
+export const entregasDiferidas = (): GroupInvite[] => [...diferidas.values()];
+
+/**
+ * Publica el estado del grupo antes de dar la clave. Con la lectura del buzón
+ * pendiente publicar pisaría lo que falta leer: se lee primero. `false` sólo si
+ * sigue pendiente; otro fallo (red, cuota) lo reintenta la cola de publicación.
+ */
+async function publicarAntesDeEntregar(groupId: string): Promise<boolean> {
+  let r = await publishNow(groupId);
+  if (!r.ok && r.reason === 'pending_drain') {
+    await drainNow(groupId);
+    r = await publishNow(groupId);
+  }
+  return r.ok || r.reason !== 'pending_drain';
+}
 
 /**
  * Lado del que invita: suma al que reclama y le entrega la clave (T-192:
@@ -146,7 +165,11 @@ export async function admit(
 
   // Primero el estado del grupo, después la llave para leerlo. Al revés, el
   // invitado abriría un buzón vacío y se quedaría sin grupo.
-  try { await publishToGroup(group.id, myUserId, deviceId); } catch { /* se reintenta */ }
+  if (!await publicarAntesDeEntregar(group.id)) {
+    diferidas.set(invite.token, invite);
+    return false;
+  }
+  diferidas.delete(invite.token);
 
   const wrap = ensureWrapKeypair();
   const identity = ensureIdentity();
