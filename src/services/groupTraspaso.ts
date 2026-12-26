@@ -172,16 +172,18 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   void announceGroupToContacts(grupoNuevo.id, { notificar: false });
 
   useGroupStore.getState().updateGroup(grupoViejo.id, { supersededByGroupId: grupoNuevo.id });
+  // El viejo queda archivado y ahí ya no se materializa: cada recurrente vivo
+  // pasa a ser una plantilla NUEVA y mía en el grupo nuevo, y la vieja se
+  // cancela. Los demás reciben las dos cosas como cualquier registro (T-331).
+  // Termina volcando a disco: el archivado se escribe en el acto, y un corte
+  // ahí no puede dejar el viejo archivado sin grupo nuevo.
+  recrearRecurrentes(grupoViejo.id, grupoNuevo.id, createdById, generadas);
+
   useArchiveStore.getState().setArchived(grupoViejo.id, true, 'limit');
   anotarSucesorVisto(grupoViejo.id, grupoNuevo.id);
   // `updateGroup` no publica: sin esto los demás no se enteran del traspaso y
   // cuentan la deuda en los dos grupos (T-311).
   schedulePublish(grupoViejo.id);
-
-  // El viejo queda archivado y ahí ya no se materializa: cada recurrente vivo
-  // pasa a ser una plantilla NUEVA y mía en el grupo nuevo, y la vieja se
-  // cancela. Los demás reciben las dos cosas como cualquier registro (T-331).
-  recrearRecurrentes(grupoViejo.id, grupoNuevo.id, createdById, generadas);
 
   return grupoNuevo;
 }

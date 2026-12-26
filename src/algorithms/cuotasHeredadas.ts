@@ -4,7 +4,8 @@ import type { Expense, Group } from '@/src/types/models';
 
 /**
  * Id de la plantilla que un traspaso crea en el grupo nuevo. Lleva el de la
- * vieja para reconocer, sin campos nuevos, que las dos generan la misma cuota.
+ * vieja para reconocer, sin campos nuevos, que las dos generan la misma cuota,
+ * y con su prefijo conserva la regla de reparto de T-322 (`netaEnElGasto`).
  */
 export function idHeredado(templateId: string, nuevoId: string): string {
   return `${templateId.split('~')[0]}~${nuevoId}`;
