@@ -1,4 +1,5 @@
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
+import { cuotaHeredada } from '@/src/algorithms/cuotasHeredadas';
 import { deudasDelGrupo, deudaEntre, type DeudaPar } from '@/src/algorithms/deudasDelGrupo';
 import { gastoDeSaldos } from '@/src/algorithms/groupCarryOver';
 import { expensePayers } from '@/src/algorithms/payers';
@@ -114,7 +115,9 @@ function armar(group: Group, datos: DatosDeDeuda, vistos: Set<string>, canon?: C
     const libro = armar(grupo, datos, new Set([...vistos, group.id]), canon);
     // Sin ningún registro del anterior (todavía no bajó, o no soy de ese grupo)
     // no hay contra qué comparar: el residuo anularía lo trasladado.
-    if (libro.expenses.length > 0 || libro.payments.length > 0) anteriores.push({ grupo, libro });
+    if (libro.expenses.length === 0 && libro.payments.length === 0) continue;
+    const expenses = libro.expenses.filter(e => !cuotaHeredada(e, datos.groups));
+    anteriores.push({ grupo, libro: { expenses, payments: libro.payments } });
   }
   if (anteriores.length === 0) return base;
 

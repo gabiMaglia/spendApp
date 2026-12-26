@@ -1,4 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
+import { idHeredado } from '@/src/algorithms/cuotasHeredadas';
+import { origenRecurrenteDe, type OrigenRecurrente } from '@/src/algorithms/derivedRecurring';
 import type { Group } from '@/src/types/models';
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
 import { buildCarryOverExpenses } from '@/src/algorithms/groupCarryOver';
@@ -67,12 +69,22 @@ function candidatoTruncado(base: string, n: number): string {
  * Conserva calendario, reparto, pagador, pausa y hasta dónde generó. El id es
  * nuevo: mover la plantilla no llegaba a los demás teléfonos.
  */
-function recrearRecurrentes(viejoId: string, nuevoId: string, createdById: string): void {
+function recrearRecurrentes(
+  viejoId: string, nuevoId: string, createdById: string, generadas: OrigenRecurrente[],
+): void {
   const { recurring, addRecurring, removeRecurring } = useRecurringStore.getState();
   const ahora = syncedNow();
   for (const vieja of recurring.filter(r => r.groupId === viejoId && !r.isDeleted)) {
     const { k: _k, s: _s, rev: _rev, ...datos } = vieja;
-    addRecurring({ ...datos, id: uuidv4(), groupId: nuevoId, createdById, createdAt: ahora, updatedAt: ahora });
+    // Una cuota que otro creó con el reloj adelantado ya se trasladó: no se repite.
+    const yaGeneradas = generadas.filter(c => c.templateId === vieja.id).map(c => c.vencimiento);
+    const lastMaterializedAt = yaGeneradas.length > 0
+      ? Math.max(vieja.lastMaterializedAt ?? 0, ...yaGeneradas)
+      : vieja.lastMaterializedAt;
+    addRecurring({
+      ...datos, id: idHeredado(vieja.id, nuevoId), groupId: nuevoId, lastMaterializedAt,
+      createdById, createdAt: ahora, updatedAt: ahora,
+    });
     removeRecurring(vieja.id);
   }
   // El alta y la baja van al disco ya, junto con el resto del traspaso.
@@ -95,9 +107,11 @@ function recrearRecurrentes(viejoId: string, nuevoId: string, createdById: strin
 export function traspasarGrupo(grupoViejo: Group, description: string, createdById: string): Group {
   const descripcionAcotada = truncar(description, MAX_TEXTO_CORTO);
   // Lo ya vencido entra en el saldo que se traslada; la plantilla nueva sigue
-  // desde ahí.
+  // desde ahí. Mismo reloj que el alta del grupo nuevo: esa fecha separa las
+  // cuotas de un grupo de las del otro (T-345).
+  const ahora = syncedNow();
   try {
-    applyDueRecurring();
+    applyDueRecurring(ahora);
   } catch (e) {
     recordError({ message: `applyDueRecurring al traspasar: ${(e as Error)?.message ?? 'error'}`, fatal: false });
   }
@@ -107,7 +121,12 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   const libro = libroDeDeudas(grupoViejo, { groups: useGroupStore.getState().groups, expenses, payments });
   const balances = calculateBalancesByCurrency(libro.expenses, libro.payments, grupoViejo.memberIds);
 
-  const ahora = syncedNow();
+  const plantillas = new Set(useRecurringStore.getState().recurring
+    .filter(r => r.groupId === grupoViejo.id && !r.isDeleted).map(r => r.id));
+  const generadas = expenses.filter(e => e.groupId === grupoViejo.id).flatMap(e => {
+    const origen = origenRecurrenteDe(e.id);
+    return origen && plantillas.has(origen.templateId) ? [origen] : [];
+  });
   const nombresExistentes = useGroupStore.getState().groups
     .filter(g => !g.isDeleted)
     .map(g => g.name);
@@ -129,7 +148,8 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
     miembros: miembrosNuevo,
     memberIds: rosterDe(miembrosNuevo),
     currency: grupoViejo.currency,
-    createdAt: ahora,
+    // Nunca antes que una cuota ya trasladada: el reloj que la creó puede ir adelantado.
+    createdAt: Math.max(ahora, ...generadas.map(c => c.vencimiento)),
     updatedAt: ahora,
     isDeleted: false,
     createdById,
@@ -161,7 +181,7 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   // El viejo queda archivado y ahí ya no se materializa: cada recurrente vivo
   // pasa a ser una plantilla NUEVA y mía en el grupo nuevo, y la vieja se
   // cancela. Los demás reciben las dos cosas como cualquier registro (T-331).
-  recrearRecurrentes(grupoViejo.id, grupoNuevo.id, createdById);
+  recrearRecurrentes(grupoViejo.id, grupoNuevo.id, createdById, generadas);
 
   return grupoNuevo;
 }
