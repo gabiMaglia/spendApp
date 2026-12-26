@@ -16,6 +16,7 @@ import { haySesionAnonimaValida } from '@/src/sync/sesion/relaySession';
 import { useEntryGateStore } from './entryGateStore';
 import { recordError } from '@/src/services/errorLog';
 import { anotarProblemaUnaVez } from '@/src/services/recurringProblemLog';
+import { anularCuotasSobrantes } from '@/src/services/anularCuotasSobrantes';
 import { materializeRecurring } from '@/src/services/materializeRecurring';
 import { estaBloqueado } from '@/src/algorithms/groupExpenseLimit';
 import { useSettingsStore } from './settingsStore';
@@ -266,7 +267,11 @@ export function applyDueRecurring(now: number = Date.now()): void {
   // `groupId === ''` es un recurrente PERSONAL (T-116): no depende de ningún
   // grupo, así que el archivado de grupos no lo afecta.
   const isArchived = useArchiveStore.getState().isArchived;
-  const templatesActivas = templates.filter(t => t.groupId === '' || !isArchived(t.groupId));
+  // Un grupo borrado tampoco (PLA-8). No avanza la plantilla: si el grupo
+  // vuelve a estar vivo, se ponen al día las cuotas pendientes.
+  const borrados = new Set(useGroupStore.getState().groups.filter(g => g.isDeleted).map(g => g.id));
+  const templatesActivas = templates.filter(t =>
+    t.groupId === '' || (!isArchived(t.groupId) && !borrados.has(t.groupId)));
 
   const { expenses, personalEntries, updatedTemplates, problems } = materializeRecurring(templatesActivas, now, rostersVigentes());
   for (const p of problems) anotarProblemaUnaVez(p);
@@ -274,6 +279,7 @@ export function applyDueRecurring(now: number = Date.now()): void {
   // mergeXxx en vez de addXxx: los ids son deterministas, así que si el gasto
   // ya llegó por sync P2P desde el otro device, se colapsa en vez de duplicar.
   if (expenses.length > 0) useExpenseStore.getState().mergeExpenses(expenses);
+  anularCuotasSobrantes();
   if (personalEntries.length > 0) usePersonalStore.getState().mergeEntries(personalEntries);
 
   for (const t of updatedTemplates) {

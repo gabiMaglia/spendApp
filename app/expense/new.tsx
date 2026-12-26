@@ -17,6 +17,7 @@ import { useColors, useSkinTokens } from '@/src/skins/useSkin';
 import { formatMoney } from '@/src/constants/currencies';
 import { useUserStore } from '@/src/store/userStore';
 import type { PersonalCategory } from '@/src/types/models';
+import { DejarDeRepetir } from '@/src/screens/recurrentes/components/DejarDeRepetir';
 import { miembrosDelReparto } from '@/src/screens/expense/repartoDeGasto';
 import { esYo } from '@/src/store/identityAlias';
 import { useRepartoDeGasto } from '@/src/screens/expense/hooks/useRepartoDeGasto';
@@ -288,6 +289,9 @@ export default function NewExpenseScreen() {
               )}
             </>
           )}
+
+          {/* T-312: la cuota personal se corta desde su edición. */}
+          {editingPersonal && personalEntryId && <DejarDeRepetir recordId={personalEntryId} />}
 
           {/* Clásico: Repetir queda en el formulario; Guardar sube al pie fijo. */}
           {!soft && !isEditMode && <RecurrencePicker value={recurrence} onChange={setRecurrence} />}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Text } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { router } from 'expo-router';
 
 import { Typography } from '@/src/constants/typography';
 import { formatMoney } from '@/src/constants/currencies';
@@ -59,6 +60,11 @@ export function SeccionesDePreferencias({ onEditarPresupuesto }: { onEditarPresu
           icon="wallet-outline"
           sub={budget.monthlyAmount > 0 ? formatMoney(budget.monthlyAmount, budget.currency) : undefined}
           onPress={onEditarPresupuesto}
+        />
+        <LinkRow
+          label={t('recurrentes.title')}
+          icon="repeat-outline"
+          onPress={() => router.push('/personal/recurrentes' as never)}
           last
         />
       </Band>

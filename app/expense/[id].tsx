@@ -29,6 +29,7 @@ import { HeroDelGasto } from '@/src/screens/expenseDetail/components/HeroDelGast
 import { MiBalanceEnGasto } from '@/src/screens/expenseDetail/components/MiBalanceEnGasto';
 import { DetalleDelReparto } from '@/src/screens/expenseDetail/components/DetalleDelReparto';
 import { SeccionDeGasto } from '@/src/screens/expenseDetail/components/SeccionDeGasto';
+import { DejarDeRepetir } from '@/src/screens/recurrentes/components/DejarDeRepetir';
 import { FilaBorrarGasto } from '@/src/screens/expenseDetail/components/FilaBorrarGasto';
 
 export default function ExpenseDetailScreen() {
@@ -179,6 +180,8 @@ export default function ExpenseDetailScreen() {
               onInputFocus={alEnfocarComentario}
             />
           </View>
+
+          {!expense.isDeleted && <DejarDeRepetir recordId={expense.id} />}
 
           {/* T-186: cualquier miembro borra al instante, sin ronda que abrir —
               sólo se muestra si el usuario puede borrar. Siempre al final, después
