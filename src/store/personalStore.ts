@@ -122,6 +122,8 @@ export const usePersonalStore = create<PersonalStoreState>((set, get) => ({
       budget = rawBudget ? (JSON.parse(rawBudget) as PersonalBudget) : DEFAULT_BUDGET;
     } catch { budget = DEFAULT_BUDGET; }
     const lastSeenMonth = rawLastSeen ?? currentMonthKey();
+    // T-313: sin guardarlo, cada apertura volvía a «este mes» y nunca se cerraba ninguno.
+    if (!rawLastSeen) persistLastSeen(lastSeenMonth);
 
     // Conversión one-shot de datos existentes (float → entero, ADR-002 §6).
     // Solo persiste lo que ya existía en storage — no crea un budget_v1

@@ -37,7 +37,7 @@ export function SaldoNeto({
   registry?: MontoRegistry;
   /**
    * Conversión de moneda en curso (T-109, Amigos): los montos muestran `--`
-   * en vez de animar hacia un total parcial. Sólo con `ids`.
+   * en vez de un total parcial.
    */
   pending?: boolean;
   /** Texto ya traducido para el placeholder de `pending`. */
@@ -61,8 +61,11 @@ export function SaldoNeto({
         pending={pending} pendingAccessibilityLabel={pendingLabel}
       />
     ) : (
-      <Text testID={testID} style={style} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-        {formatMoney(minor, code)}
+      <Text
+        testID={testID} style={style} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}
+        accessibilityLabel={pending ? pendingLabel : undefined}
+      >
+        {pending ? '--' : formatMoney(minor, code)}
       </Text>
     );
 

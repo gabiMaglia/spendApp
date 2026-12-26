@@ -7,6 +7,7 @@ import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useUserStore } from '@/src/store/userStore';
+import { adoptarMonedaDelPresupuesto } from '@/src/services/monedaDelPresupuesto';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { useCommentStore } from '@/src/store/commentStore';
@@ -435,6 +436,10 @@ export function applyBackup(backup: BackupFile): void {
   // El respaldo puede traer un traspaso sin el viejo archivado (T-311). Va al
   // final: ya están el archivado del archivo y mis alias.
   if (current) archivarTraspasados(current.id);
+
+  // T-313: un respaldo viejo trae el presupuesto como ARS. Va al final, con las
+  // preferencias del archivo (si es mío) ya puestas.
+  adoptarMonedaDelPresupuesto();
 }
 
 /** Conveniencia: parsea desde string y aplica en un paso. */

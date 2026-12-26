@@ -10,6 +10,7 @@ import { useSkinTokens } from '@/src/skins/useSkin';
 import { BandRow } from '@/src/components/Band';
 import { formatMoney } from '@/src/constants/currencies';
 import type { PersonalEntry } from '@/src/types/models';
+import { descripcionDeEntrada } from '@/src/screens/personal/utils/descripcionDeEntrada';
 import { motivoDeBloqueo } from '@/src/screens/personal/utils/bloqueoDeEntrada';
 import { useUserStore } from '@/src/store/userStore';
 import i18n from '@/src/i18n';
@@ -65,7 +66,7 @@ export const EntryRow = React.memo(function EntryRow({
         <Text style={[Typography.bodyL, { color: c.text }]} numberOfLines={1}>
           {entry.kind === 'payment_out' ? t('personal.payment_out_to', { name: nombre })
             : entry.kind === 'payment_in' ? t('personal.payment_in_from', { name: nombre })
-            : entry.description}
+            : descripcionDeEntrada(entry, t, i18n.language)}
         </Text>
         <Text style={[Typography.caption, { color: c.textTertiary }]} numberOfLines={1}>
           {t(meta.labelKey)}

@@ -560,6 +560,9 @@
     "locked_derived": "Gerado automaticamente, não editável",
     "locked_title": "Não pode ser editado",
     "locked_closed_month": "É de um mês fechado: só dá para mexer nos lançamentos do mês atual",
+    "carryover_description": "Saldo de {{month}}",
+    "budget_stored_in": "Salvo como {{amount}}. Se você mudar o valor, passa para a moeda que você vê.",
+    "budget_no_rate": "Orçamento de {{amount}}, sem cotação para converter",
     "movements_title": "MOVIMENTOS",
     "see_all": "Ver todos ({{count}})",
     "all_movements_title": "Movimentos"
@@ -772,6 +775,8 @@
     "close": "Entendi",
     "partial_spent": "Gasto",
     "partial_owed": "A favor",
+    "partial_budget": "Orçamento",
+    "partial_owing": "Você deve",
     "calculating": "Calculando conversão de moeda"
   },
   "trust": {
