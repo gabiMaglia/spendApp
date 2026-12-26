@@ -14,7 +14,7 @@ export type ResumenAvisos = {
 export function resumirAvisos(notices: Notice[]): ResumenAvisos {
   const porGrupo = new Map<string, string>();
   for (const n of notices) {
-    if ('groupId' in n) porGrupo.set(n.groupId, n.groupName);
+    if ('groupId' in n && n.groupId) porGrupo.set(n.groupId, n.groupName);
   }
   return {
     count: notices.length,

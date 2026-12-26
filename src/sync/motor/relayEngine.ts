@@ -9,6 +9,7 @@ import type { SessionKind } from '@/src/sync/sesion/relaySession';
 import { setUltimaSesionConocida } from '@/src/sync/sesion/sessionStatus';
 import { processAllInvites } from '@/src/sync/invitaciones/inviteEngine';
 import { processAllContactInvites } from '@/src/sync/contactos/contactInviteEngine';
+import { reintentarReclamos } from '@/src/sync/invitaciones/reclamosPendientes';
 import { verifyMyKeyRegistered } from '@/src/sync/confianza/deviceKeys';
 import { withTimeout } from '@/src/utils/withTimeout';
 import { deviceId } from './cursor';
@@ -95,6 +96,9 @@ async function arrancarCadenaDeSync(permitirCaptcha: boolean, aviso: { hecho: bo
     kindAlArrancar = 'none';
   }
 
+  // T-316: lo que quedó sin mandar sale antes de leer y suscribir.
+  await reintentarReclamos(deviceId()).catch(() => 0);
+
   // Invitaciones PRIMERO: una que se complete acá adopta la clave del grupo
   // y recién entonces entra en `syncableGroupIds`.
   const adoptados = await processAllInvites(deviceId()).catch(() => [] as string[]);
@@ -123,7 +127,8 @@ async function arrancarCadenaDeSync(permitirCaptcha: boolean, aviso: { hecho: bo
 
   void verifyMyKeyRegistered(); // sólo detecta; registrar necesita login (ver deviceKeys)
   await drainContactsNow(startRelay);
-  await drainAll(); // al arrancar, lo encolado mientras estuvimos afuera
+  let leido = true; // al arrancar, lo encolado mientras estuvimos afuera
+  await drainAll(ok => { leido = ok; });
 
   // Un grupo recién adoptado se drena explícitamente: el usuario está
   // mirando la pantalla esperando verlo.
@@ -132,7 +137,7 @@ async function arrancarCadenaDeSync(permitirCaptcha: boolean, aviso: { hecho: bo
   // T-309: grupos leídos. Lo que sigue (reenvío de claves, pendientes, gancho)
   // es trabajo posterior: si falla, la lectura ya se hizo.
   aviso.hecho = true;
-  avisarLectura(sesionVigente());
+  avisarLectura(sesionVigente() && leido);
 
   await reenviarClavesDeGrupo(adoptados);
 
@@ -173,14 +178,17 @@ async function releerTodo(): Promise<void> {
   await withTimeout((async () => {
     try {
       await drainContactsNow(startRelay);
-      await drainAll();
+      let leido = true;
+      await drainAll(ok => { leido = ok; });
       await processAllContactInvites(deviceId());
       // T-309: grupos leídos; los ganchos de abajo no cuentan para la lectura.
       avisada = true;
-      avisarLectura(sesionOk);
+      avisarLectura(sesionOk && leido);
       await reintentarPublicacionesPendientes();
       await renovarSinRomper(); // T-267
       await ejecutarGanchoPostSync();
+      // T-316: si salió un pedido, hay un buzón nuevo que escuchar.
+      if (await reintentarReclamos(deviceId()) > 0) void startRelay();
     } catch { /* offline: se reintenta en la próxima vuelta */ }
   })(), STARTUP_TIMEOUT_MS, undefined);
   if (!avisada) avisarLectura(false);

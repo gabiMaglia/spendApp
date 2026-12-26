@@ -13,6 +13,7 @@ import { hapticConfirmar, hapticExito } from '@/src/utils/haptics';
 import { inviteFromParams, isInviteExpired } from '@/src/sync/invitaciones/groupInvite';
 import { publishClaim, processInvite } from '@/src/sync/invitaciones/inviteEngine';
 import { deviceId, drainNow, startRelay } from '@/src/sync/motor/relayEngine';
+import { listPendingJoins } from '@/src/store/identityStore';
 import { esYo } from '@/src/store/identityAlias';
 import { shortFingerprint } from '@/src/utils/keyFingerprint';
 import { useColors } from '@/src/skins/useSkin';
@@ -36,7 +37,7 @@ import { useColors } from '@/src/skins/useSkin';
 const ESPERA_MS = 25_000;
 const REINTENTO_MS = 3_000;
 
-type Estado = 'listo' | 'entrando' | 'entre' | 'esperando';
+type Estado = 'listo' | 'entrando' | 'entre' | 'esperando' | 'sin_enviar' | 'imposible';
 
 export default function JoinGroupScreen() {
   const c = useColors();
@@ -62,10 +63,17 @@ export default function JoinGroupScreen() {
     hapticConfirmar();
     setEstado('entrando');
 
-    await publishClaim(invite, deviceId());
+    const enviado = await publishClaim(invite, deviceId());
     // Deja la app escuchando el buzón: si el otro contesta mientras miramos la
     // pantalla, entra por acá sin esperar al próximo sondeo.
     void startRelay();
+
+    // T-316: si no salió no se puede decir «enviado». Lo reintenta el motor.
+    if (!enviado) {
+      const quedoGuardado = listPendingJoins().some(i => i.token === invite.token);
+      if (vivo.current) setEstado(quedoGuardado ? 'sin_enviar' : 'imposible');
+      return;
+    }
 
     const limite = Date.now() + ESPERA_MS;
     while (vivo.current && Date.now() < limite) {
@@ -90,7 +98,7 @@ export default function JoinGroupScreen() {
   }
 
   const contenido = () => {
-    if (!invite) return mensaje('alert-circle-outline', c.semantic.error, t('join.invalid_title'), t('join.invalid_body'));
+    if (!invite || estado === 'imposible') return mensaje('alert-circle-outline', c.semantic.error, t('join.invalid_title'), t('join.invalid_body'));
     if (isInviteExpired(invite)) return mensaje('time-outline', c.semantic.error, t('join.expired_title'), t('join.expired_body'));
     if (!currentUser) return mensaje('person-outline', c.textSecondary, t('join.need_login_title'), t('join.need_login_body'));
 
@@ -109,10 +117,13 @@ export default function JoinGroupScreen() {
       );
     }
 
-    if (estado === 'esperando') {
+    if (estado === 'esperando' || estado === 'sin_enviar') {
+      const [titulo, cuerpo] = estado === 'esperando'
+        ? ['join.pending_title', 'join.pending_body']
+        : ['join.unsent_title', 'join.unsent_body'];
       return (
         <>
-          {mensaje('hourglass-outline', c.textSecondary, t('join.pending_title'), t('join.pending_body'))}
+          {mensaje(estado === 'esperando' ? 'hourglass-outline' : 'cloud-offline-outline', c.textSecondary, t(titulo), t(cuerpo))}
           <Pressable
             accessibilityRole="button"
             onPress={cerrar}

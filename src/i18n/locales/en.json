@@ -605,7 +605,9 @@
       "added_title": "Contact added",
       "added_body": "You now have {{name}} in your contacts.",
       "pending_title": "Your request was sent",
-      "pending_body": "It's waiting for {{name}} to open the app to confirm. When that happens, the contact will just show up."
+      "pending_body": "It's waiting for {{name}} to open the app to confirm. When that happens, the contact will just show up.",
+      "unsent_title": "Your request hasn't been sent yet",
+      "unsent_body": "It will be sent when you have a connection. It stays saved even if you close the app, and if the link expires first (48 hours) we'll let you know."
     }
   },
   "friends": {
@@ -679,6 +681,8 @@
     "open_group": "Open the group",
     "pending_title": "Your request was sent",
     "pending_body": "Whoever invited you needs to open the app to grant you access. When they do, the group will show up on its own — nothing else for you to do.",
+    "unsent_title": "Your request hasn't been sent yet",
+    "unsent_body": "It will be sent when you have a connection. It stays saved even if you close the app, and if the link expires first (48 hours) we'll let you know.",
     "inviter_fingerprint": "Invitation from someone with fingerprint {{fingerprint}}"
   },
   "notifications": {
@@ -711,6 +715,9 @@
     "group_replaced_body": "It moved to a new group: «{{newGroup}}». The old one is now archived, read-only.",
     "invite_full_title": "Your «{{group}}» link had an extra attempt",
     "invite_full_body": "Someone tried to join with your link, but the group already has the maximum of {{max}} members. No one was added.",
+    "claim_unsent_title": "Your request couldn't be sent",
+    "claim_unsent_group_body": "The link to “{{group}}” expired before we could send it. Ask whoever invited you for a new one.",
+    "claim_unsent_contact_body": "{{name}}'s link expired before we could send your request. Ask them to share a new one.",
     "join_stalled_title": "We couldn't complete your join",
     "join_stalled_body": "Your join to «{{group}}» didn't complete. Ask whoever invited you for a new link.",
     "traspaso_recurring_blocked_title": "A recurring expense from «{{group}}» wasn't moved",

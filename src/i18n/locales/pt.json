@@ -605,7 +605,9 @@
       "added_title": "Contato adicionado",
       "added_body": "Agora você tem {{name}} nos seus contatos.",
       "pending_title": "Seu pedido foi enviado",
-      "pending_body": "Falta {{name}} abrir o app para confirmar. Quando isso acontecer, o contato vai aparecer sozinho."
+      "pending_body": "Falta {{name}} abrir o app para confirmar. Quando isso acontecer, o contato vai aparecer sozinho.",
+      "unsent_title": "Seu pedido ainda não foi enviado",
+      "unsent_body": "Ele será enviado quando você tiver conexão. Fica salvo mesmo que você feche o app e, se o link vencer antes (48 horas), avisamos você."
     }
   },
   "friends": {
@@ -679,6 +681,8 @@
     "open_group": "Ver o grupo",
     "pending_title": "Seu pedido foi enviado",
     "pending_body": "Falta quem te convidou abrir o app para liberar seu acesso. Quando isso acontecer, o grupo aparece sozinho — você não precisa fazer mais nada.",
+    "unsent_title": "Seu pedido ainda não foi enviado",
+    "unsent_body": "Ele será enviado quando você tiver conexão. Fica salvo mesmo que você feche o app e, se o link vencer antes (48 horas), avisamos você.",
     "inviter_fingerprint": "Convite de alguém com impressão {{fingerprint}}"
   },
   "notifications": {
@@ -711,6 +715,9 @@
     "group_replaced_body": "Passou para um grupo novo: «{{newGroup}}». O anterior fica arquivado, somente leitura.",
     "invite_full_title": "Seu link de «{{group}}» teve uma tentativa a mais",
     "invite_full_body": "Alguém tentou entrar com seu link, mas o grupo já chegou ao máximo de {{max}} membros. Ninguém foi adicionado.",
+    "claim_unsent_title": "Não foi possível enviar seu pedido",
+    "claim_unsent_group_body": "O link de «{{group}}» venceu antes de conseguirmos enviá-lo. Peça um novo a quem convidou você.",
+    "claim_unsent_contact_body": "O link de {{name}} venceu antes de conseguirmos enviar seu pedido. Peça que compartilhe um novo.",
     "join_stalled_title": "Não conseguimos concluir sua entrada",
     "join_stalled_body": "Sua entrada em «{{group}}» não foi concluída. Peça a quem te convidou um link novo.",
     "traspaso_recurring_blocked_title": "Uma despesa recorrente de «{{group}}» não foi movida",

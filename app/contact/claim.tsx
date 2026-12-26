@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { useAuthStore } from '@/src/store/authStore';
+import { listPendingContactClaims } from '@/src/store/identityStore';
 import { hapticConfirmar, hapticExito } from '@/src/utils/haptics';
 import { contactInviteFromParams, isContactInviteExpired } from '@/src/sync/contactos/contactInvite';
 import { publishContactClaim, processContactInvite } from '@/src/sync/contactos/contactInviteEngine';
@@ -25,7 +26,7 @@ import { useColors } from '@/src/skins/useSkin';
 const ESPERA_MS = 25_000;
 const REINTENTO_MS = 3_000;
 
-type Estado = 'listo' | 'entrando' | 'entre' | 'esperando';
+type Estado = 'listo' | 'entrando' | 'entre' | 'esperando' | 'sin_enviar' | 'imposible';
 
 export default function ContactClaimScreen() {
   const c = useColors();
@@ -45,8 +46,15 @@ export default function ContactClaimScreen() {
     hapticConfirmar();
     setEstado('entrando');
 
-    await publishContactClaim(invite, deviceId());
+    const enviado = await publishContactClaim(invite, deviceId());
     void startRelay();
+
+    // T-316: si no salió no se puede decir «enviado». Lo reintenta el motor.
+    if (!enviado) {
+      const quedoGuardado = listPendingContactClaims().some(i => i.token === invite.token);
+      if (vivo.current) setEstado(quedoGuardado ? 'sin_enviar' : 'imposible');
+      return;
+    }
 
     const limite = Date.now() + ESPERA_MS;
     while (vivo.current && Date.now() < limite) {
@@ -69,7 +77,7 @@ export default function ContactClaimScreen() {
   }
 
   const contenido = () => {
-    if (!invite) return mensaje('alert-circle-outline', c.semantic.error, t('contact.claim.invalid_title'), t('contact.claim.invalid_body'));
+    if (!invite || estado === 'imposible') return mensaje('alert-circle-outline', c.semantic.error, t('contact.claim.invalid_title'), t('contact.claim.invalid_body'));
     if (isContactInviteExpired(invite)) return mensaje('time-outline', c.semantic.error, t('contact.claim.expired_title'), t('contact.claim.expired_body'));
     if (!currentUser) return mensaje('person-outline', c.textSecondary, t('contact.claim.need_login_title'), t('contact.claim.need_login_body'));
 
@@ -84,10 +92,13 @@ export default function ContactClaimScreen() {
       );
     }
 
-    if (estado === 'esperando') {
+    if (estado === 'esperando' || estado === 'sin_enviar') {
+      const [titulo, cuerpo] = estado === 'esperando'
+        ? ['contact.claim.pending_title', 'contact.claim.pending_body']
+        : ['contact.claim.unsent_title', 'contact.claim.unsent_body'];
       return (
         <>
-          {mensaje('hourglass-outline', c.textSecondary, t('contact.claim.pending_title'), t('contact.claim.pending_body', { name: invite.fromName }))}
+          {mensaje(estado === 'esperando' ? 'hourglass-outline' : 'cloud-offline-outline', c.textSecondary, t(titulo), t(cuerpo, { name: invite.fromName }))}
           <Pressable accessibilityRole="button" onPress={cerrar} style={[styles.cta, { backgroundColor: c.brand.primary }]}>
             <Text style={[Typography.bodyM, styles.ctaText]}>{t('common.close')}</Text>
           </Pressable>

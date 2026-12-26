@@ -176,17 +176,52 @@ export function markInviteClaimed(
  * conteste dejaría el ingreso a medias para siempre, sin nada que lo reintente.
  */
 export function savePendingJoin(invite: GroupInvite): void {
-  const all = readScopedJson<GroupInvite[]>(K_PENDING, []);
   // `firstAttemptAt` se preserva de una entrada previa con el MISMO token
   // (T-172, ítem 2 — ronda 2/5): un reclamo repetido (reintento manual, o el
   // mismo link tocado dos veces) no puede correr el ancla de tiempo hacia
   // adelante, o el aviso de demora nunca dispararía mientras el invitado siga
   // insistiendo.
-  const previa = all.find(i => i.token === invite.token);
-  const vivas = all.filter(i => i.expiresAt > Date.now() && i.token !== invite.token);
-  const conAncla: GroupInvite = { ...invite, firstAttemptAt: previa?.firstAttemptAt ?? Date.now() };
-  writeScoped(storage, K_PENDING, JSON.stringify([...vivas, conAncla]));
+  guardarPendiente<GroupInvite>(K_PENDING, invite, previa => ({ firstAttemptAt: previa?.firstAttemptAt ?? Date.now() }));
 }
+
+type Pendiente = { token: string; expiresAt: number; claimUnsent?: boolean; claimSentBy?: string };
+
+function escribirPendientes(key: string, all: Pendiente[]): void {
+  writeScoped(storage, key, JSON.stringify(all));
+}
+
+/**
+ * T-316: una entrada nueva nace «sin enviar». Una previa conserva lo que ya
+ * sabía (las de versiones anteriores no traen marca: no se sabe si salieron,
+ * así que se reintentan pero no avisan al vencer). Las vencidas sin enviar se
+ * conservan hasta que se avise (`sacarVencidosSinEnviar`).
+ */
+function guardarPendiente<T extends Pendiente>(key: string, invite: T, extra?: (previa?: T) => Partial<T>): void {
+  const all = readScopedJson<T[]>(key, []);
+  const previa = all.find(i => i.token === invite.token);
+  const vivas = all.filter(i => (i.expiresAt > Date.now() || i.claimUnsent) && i.token !== invite.token);
+  const marca = previa
+    ? { claimUnsent: previa.claimUnsent, claimSentBy: previa.claimSentBy }
+    : { claimUnsent: true };
+  escribirPendientes(key, [...vivas, { ...invite, ...marca, ...extra?.(previa) }]);
+}
+
+function marcarEnviado(key: string, token: string, userId: string): void {
+  escribirPendientes(key, readScopedJson<Pendiente[]>(key, []).map(i =>
+    i.token === token ? { ...i, claimUnsent: false, claimSentBy: userId } : i));
+}
+
+function sacarVencidosSinEnviar<T extends Pendiente>(key: string): T[] {
+  const all = readScopedJson<T[]>(key, []);
+  const vencidas = all.filter(i => i.claimUnsent && i.expiresAt <= Date.now());
+  if (vencidas.length > 0) escribirPendientes(key, all.filter(i => !vencidas.includes(i)));
+  return vencidas;
+}
+
+export const marcarJoinEnviado = (token: string, userId: string) => marcarEnviado(K_PENDING, token, userId);
+export const marcarContactoEnviado = (token: string, userId: string) => marcarEnviado(K_CONTACT_PENDING, token, userId);
+export const sacarJoinsVencidosSinEnviar = () => sacarVencidosSinEnviar<GroupInvite>(K_PENDING);
+export const sacarContactosVencidosSinEnviar = () => sacarVencidosSinEnviar<ContactInvite>(K_CONTACT_PENDING);
 
 export function listPendingJoins(): GroupInvite[] {
   return readScopedJson<GroupInvite[]>(K_PENDING, []).filter(i => i.expiresAt > Date.now());
@@ -235,9 +270,7 @@ export function markContactInviteClaimed(token: string, userId: string): void {
 }
 
 export function savePendingContactClaim(invite: ContactInvite): void {
-  const all = readScopedJson<ContactInvite[]>(K_CONTACT_PENDING, []);
-  const vivas = all.filter(i => i.expiresAt > Date.now() && i.token !== invite.token);
-  writeScoped(storage, K_CONTACT_PENDING, JSON.stringify([...vivas, invite]));
+  guardarPendiente<ContactInvite>(K_CONTACT_PENDING, invite);
 }
 
 export function listPendingContactClaims(): ContactInvite[] {
