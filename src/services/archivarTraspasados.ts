@@ -20,7 +20,7 @@ export function archivarTraspasados(me: string): void {
   for (const viejo of groups) {
     if (sucesorPresente(viejo, groups, me)) {
       useArchiveStore.getState().setArchived(viejo.id, true, 'limit');
-      anotarSucesorVisto(viejo.id);
+      anotarSucesorVisto(viejo.id, viejo.supersededByGroupId!);
     }
   }
 }

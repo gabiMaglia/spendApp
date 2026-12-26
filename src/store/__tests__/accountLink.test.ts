@@ -613,3 +613,15 @@ describe('T-096 · el link de contacto también se fusiona', () => {
     expect(readContactInvites(GOOGLE).map(i => i.token)).toEqual(['cc'.repeat(32)]);
   });
 });
+
+describe('T-335 · la marca de sucesor visto también se fusiona', () => {
+  const grp = () => createSecureStorage('groups');
+  beforeEach(() => grp().clearAll());
+
+  it('une las de las dos cuentas', () => {
+    grp().set('traspasos_vistos_v1::u:invitado', JSON.stringify(['v:s']));
+    grp().set('traspasos_vistos_v1::u:google', JSON.stringify(['w:t']));
+    mergeAccounts('invitado', 'google');
+    expect(JSON.parse(grp().getString('traspasos_vistos_v1::u:google')!)).toEqual(['w:t', 'v:s']);
+  });
+});
