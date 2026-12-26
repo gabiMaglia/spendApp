@@ -794,16 +794,18 @@
     "kept_title": "Esto no se puede borrar, y es importante que lo sepas",
     "kept_1": "Salís automáticamente de los grupos donde no debés ni te deben. En los que tenías saldo, el grupo sigue viéndolo a tu nombre como «Cuenta borrada».",
     "kept_2": "Sacamos del buzón los paquetes que dejó este teléfono y dejamos un último aviso cifrado para tus grupos, sin tu nombre ni tu foto, que caduca a los 30 días. Los que quedaron de otra instalación también caducan solos a los 30 días.",
-    "no_server": "También borramos tu cuenta del buzón: tu mail y tu identificador, si entraste con Google o Apple. Si ahora no se puede, se completa solo cuando abras la app con conexión, a más tardar pasados 7 días, siempre que no entres con otra cuenta en este teléfono.",
+    "no_server": "También borramos tu cuenta del buzón: tu mail y tu identificador, si entraste con Google o Apple. Si ahora no se puede, la app lo reintenta cuando la abrís con conexión. Si volvés a entrar antes de que termine, el borrado se cancela. Si no se puede completar, te avisamos: entrá y borrala de nuevo.",
     "debts": "Si tenías deudas abiertas, borrar la cuenta no las cancela: el grupo sigue viendo lo que se debía. Tus gastos son la contrapartida de las cuentas de otras personas.",
     "peers_note": "La gente de tus grupos va a dejar de ver tu nombre y tu foto la próxima vez que sincronice, si lo hace dentro de los 30 días.",
     "confirm": "Borrar mi cuenta",
     "confirm_title": "¿Borrar tu cuenta?",
-    "confirm_body": "No se puede deshacer.",
+    "confirm_body": "Lo que se borra no se puede recuperar.",
     "working": "Borrando…",
     "anon_name": "Cuenta borrada",
-    "partial": "Tus datos ya se borraron de este teléfono, pero falta terminar en el buzón. La app lo reintenta sola cuando la abrís con conexión; si en 7 días no pudo avisar a tus grupos, borra tu cuenta igual. No entres con otra cuenta en este teléfono hasta entonces.",
-    "web": "Ver esta información en la web"
+    "partial": "Tus datos ya se borraron de este teléfono, pero falta terminar en el buzón. La app lo reintenta sola cuando la abrís con conexión. Hasta entonces no vuelvas a entrar: con la misma cuenta el borrado se cancela, y con otra puede no completarse.",
+    "web": "Ver esta información en la web",
+    "cancelado": "El borrado se canceló porque volviste a entrar: tu cuenta sigue. Los datos de este teléfono y tu nombre en tus grupos ya se habían borrado.",
+    "abandonado": "No pudimos borrar tu cuenta del buzón porque se perdió la sesión. Si entrabas con Google o Apple, entrá de nuevo y borrala otra vez."
   },
   "captcha": {
     "stuck": "No se pudo verificar. Probá de nuevo.",

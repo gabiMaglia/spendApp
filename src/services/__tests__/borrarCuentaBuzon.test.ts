@@ -32,6 +32,7 @@ import { createInvite, deriveInviteTopic } from '@/src/sync/invitaciones/groupIn
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { createStorage } from '@/src/utils/createStorage';
 import { deleteAccount, resumePendingDeletion } from '../deleteAccount';
+import { topicsPublicadosPor } from '@/src/sync/adaptadores/supabase/topicsPublicados';
 
 type Fila = { seq: number; topic: string; payload: string; sender: string; ckey: string | null; compactable: boolean; proof: string | null };
 let mockBuzon: Fila[] = [];
@@ -39,6 +40,10 @@ let mockSeq = 0;
 /** Fallas y latencia de red, por RPC. */
 let mockRed: (fn: string, args: any) => { message: string } | null = () => null;
 let mockLatencia = 0;
+/** Demora propia de un pedido, y gancho que corre justo antes de atenderlo. */
+let mockDemora: (fn: string, args: any) => number | 'cuelga' = () => 0;
+let mockAlPedir: (fn: string, args: any) => void = () => {};
+let mockSesionCuelga = false;
 const mockOrden: string[] = [];
 /** La sesión del servidor que ve este proceso, y qué cuentas se borraron allá. */
 let mockSesion: any = null;
@@ -47,6 +52,10 @@ const mockCuentasBorradas: string[] = [];
 
 function mockRpc(fn: string, a: any) {
   const run = async () => {
+    mockAlPedir(fn, a);
+    const demora = mockDemora(fn, a);
+    if (demora === 'cuelga') await new Promise(() => {});
+    else if (demora) await new Promise(r => setTimeout(r, demora));
     if (mockLatencia) await new Promise(r => setTimeout(r, mockLatencia));
     const error = mockRed(fn, a);
     if (error) return { data: null, error };
@@ -83,7 +92,10 @@ const mockCliente = {
   channel: () => { const c = { on: () => c, subscribe: () => c }; return c; },
   removeChannel: async () => {},
   auth: {
-    getSession: async () => ({ data: { session: mockSesionError ? null : mockSesion }, error: mockSesionError }),
+    getSession: async () => {
+      if (mockSesionCuelga) await new Promise(() => {});
+      return { data: { session: mockSesionError ? null : mockSesion }, error: mockSesionError };
+    },
     signOut: async () => { mockSesion = null; return { error: null }; },
   },
 };
@@ -190,6 +202,7 @@ beforeEach(() => {
   mockBuzon = []; mockSeq = 0; mockRed = () => null; mockLatencia = 0; mockOrden.length = 0;
   aparatos = {}; telActual = '';
   miembros = [A, B];
+  mockDemora = () => 0; mockAlPedir = () => {}; mockSesionCuelga = false;
   mockSesion = null; mockSesionError = null; mockCuentasBorradas.length = 0;
   for (const b of ['groups', 'expenses', 'payments', 'users', 'comments', 'recurring', 'groupkeys', 'auth', 'personal', 'notices', 'sbauth']) createSecureStorage(b as any).clearAll();
   createStorage('sync-relay-core').clearAll();
@@ -480,4 +493,250 @@ it('con cuentas enlazadas, el nombre de la identidad vieja tampoco queda', async
   for (const plano of await planos(await topicDelGrupo())) {
     for (const dato of ['Ana Invitada', 'vieja@x.com', 'data:image']) expect(plano).not.toContain(dato);
   }
+});
+
+/** Todo lo que quedaría en disco si la app muriera en este instante. */
+const BUCKETS = ['groups', 'expenses', 'payments', 'users', 'comments', 'recurring', 'groupkeys', 'auth', 'personal', 'notices', 'sbauth'];
+function foto() {
+  flushScopedWrites();
+  const disco = BUCKETS.map(b => {
+    const s = createSecureStorage(b as any);
+    return [b, s.getAllKeys().map(k => [k, s.getString(k)!] as const)] as const;
+  });
+  const usuario = useAuthStore.getState().currentUser;
+  return { disco, usuario, buzon: mockBuzon.slice(), sesion: mockSesion, borradas: mockCuentasBorradas.slice() };
+}
+function revivir(f: ReturnType<typeof foto>) {
+  discardScopedWrites();
+  for (const [b, claves] of f.disco) {
+    const s = createSecureStorage(b as any);
+    s.clearAll();
+    for (const [k, v] of claves) s.set(k, v);
+  }
+  mockBuzon = f.buzon; mockSesion = f.sesion;
+  mockCuentasBorradas.length = 0; mockCuentasBorradas.push(...f.borradas);
+  useAuthStore.setState({ currentUser: f.usuario });
+  recargarAlias();
+  hydrateAll();
+}
+
+describe('B-1 · morir en cualquier paso deja un borrado que se retoma', () => {
+  /** Corta en el primer pedido `fn`. */
+  const enPedido = (nombre: string) => (tomar: () => void) => {
+    mockAlPedir = (fn) => { if (fn === nombre) tomar(); };
+    return () => { mockAlPedir = () => {}; };
+  };
+  const antesDeSalirDelGrupo = (tomar: () => void) => {
+    const real = useGroupStore.getState().leaveGroup;
+    useGroupStore.setState({ leaveGroup: (...a) => { tomar(); real(...a); } });
+    return () => useGroupStore.setState({ leaveGroup: real });
+  };
+  const alAnonimizar = (cuando: 'antes' | 'despues') => (tomar: () => void) => {
+    const real = useAuthStore.getState().setUser;
+    useAuthStore.setState({ setUser: (u) => {
+      if (cuando === 'antes') tomar();
+      real(u);
+      if (cuando === 'despues') tomar();
+    } });
+    return () => useAuthStore.setState({ setUser: real });
+  };
+
+  it.each([
+    ['antes de salir de los grupos', antesDeSalirDelGrupo],
+    ['antes de anonimizar', alAnonimizar('antes')],
+    ['recién anonimizado', alAnonimizar('despues')],
+    ['al empezar a purgar', enPedido('delete_my_envelopes')],
+    ['purgado y sin publicar', enPedido('publish_envelope')],
+    ['antes de borrar la cuenta', enPedido('delete_my_account')],
+  ])('%s', async (_n, enganchar) => {
+    await escenario(false);
+    let muerte: ReturnType<typeof foto> | undefined;
+    const soltar = enganchar(() => { muerte ??= foto(); });
+    await borrar();
+    soltar();
+    expect(muerte).toBeDefined();
+    revivir(muerte!);
+
+    await resumePendingDeletion();
+    await resumePendingDeletion();
+
+    expect(readJournal()).toBeNull();
+    expect(mockCuentasBorradas).toEqual(['srv-ana']);
+    expect(useAuthStore.getState().currentUser).toBeNull();
+    expect(await betoAbreLaApp()).toMatchObject({ nombre: 'Cuenta borrada', foto: null, esMiembro: false, gastos: [E1, E2] });
+  });
+
+  it('sin poder leer la sesión, el diario ya está escrito antes de tocar nada', async () => {
+    await escenario(false);
+    mockSesionCuelga = true;
+    let alSalir: unknown = 'no-salio';
+    const soltar = antesDeSalirDelGrupo(() => { alSalir = readJournal()?.accountId ?? null; });
+    const desde = Date.now();
+    await deleteAccount({ nombreAnonimo: 'Cuenta borrada' });
+    soltar();
+    expect(alSalir).toBe(A);
+    expect(Date.now() - desde).toBeLessThan(12_000);
+  }, 60_000);
+});
+
+/** El diario que deja 1.0.9 al borrar sin red: sin uid, sin `salio`, sin `preparado`. */
+const diarioDe109 = (extra: object = {}) => writeJournal({ accountId: A, pendientes: ['t1', 't2'], purgados: 0, ultimaCuenta: false, startedAt: Date.now(), cuentaEnServidor: 'pendiente', ...extra });
+const entraDeNuevo = () => { useAuthStore.getState().setUser(yoAna); hydrateAll(); useGroupStore.getState().mergeGroups([group()]); flushScopedWrites(); };
+const sigueAdentro = () => {
+  hydrateAll();
+  expect(useAuthStore.getState().currentUser?.id).toBe(A);
+  expect(useGroupStore.getState().groups).toHaveLength(1);
+  expect(mockCuentasBorradas).toEqual([]);
+};
+
+describe('B-2 · diario sin `salio`: no se le toca nada a quien volvió a entrar', () => {
+  beforeEach(async () => { await escenario(true); useAuthStore.getState().signOut({ conservarSesionDelBuzon: true }); mockSesion = invitado('srv-ana', A); mockOrden.length = 0; });
+
+  it('quien entró antes del reintento: se cancela y se avisa', async () => {
+    diarioDe109();
+    entraDeNuevo();
+    const r = await resumePendingDeletion();
+    expect(r?.aviso).toBe('cancelado');
+    sigueAdentro();
+    expect(mockOrden).toEqual([]);
+    expect(readJournal()).toBeNull();
+  });
+
+  it('quien entra mientras el reintento está en la red: ni se le cierra la sesión ni se borra la cuenta', async () => {
+    diarioDe109();
+    mockLatencia = 150;
+    const corrida = resumePendingDeletion();
+    await espera(50);
+    entraDeNuevo();
+    await corrida;
+    sigueAdentro();
+    expect((await resumePendingDeletion())?.aviso).toBe('cancelado');
+  });
+
+  it('el perfil que dejó el borrado a medias (ya anonimizado) sí se termina', async () => {
+    diarioDe109({ pendientes: [] });
+    useAuthStore.getState().setUser({ ...yoAna, name: 'Cuenta borrada', deletedAt: t0 });
+    await resumePendingDeletion();
+    expect(useAuthStore.getState().currentUser).toBeNull();
+    expect(mockCuentasBorradas).toEqual(['srv-ana']);
+  });
+});
+
+describe('B-3 · sin sesión no hay cómo borrar la cuenta, y se dice', () => {
+  it('pasado el plazo se abandona con aviso, no en silencio', async () => {
+    await borrarAMedias();
+    mockSesion = null;
+    envejecer();
+    expect((await resumePendingDeletion())?.aviso).toBe('abandonado');
+    expect(mockCuentasBorradas).toEqual([]);
+    expect(readJournal()).toBeNull();
+  });
+});
+
+describe('cortes de fondo', () => {
+  it('la purga de fondo no resucita un diario cancelado', async () => {
+    await escenario(true);
+    mockLatencia = 200;
+    await deleteAccount({ nombreAnonimo: 'Cuenta borrada', timeoutMs: 50 });
+    clearJournal(); // cancelado con la purga todavía en vuelo
+    await espera(1500);
+    expect(readJournal()).toBeNull();
+  });
+
+  it('si la sesión cambia después de purgar, el estado final no sale con la ajena', async () => {
+    await borrarAMedias();
+    mockAlPedir = (fn) => { if (fn === 'delete_my_envelopes') mockSesion = invitado('srv-beto', B); };
+    await resumePendingDeletion();
+    expect(mockOrden.filter(o => o.startsWith('publica:'))).toEqual([]);
+    expect(mockCuentasBorradas).toEqual([]);
+  });
+
+  it('el último aviso no queda anotado a nombre de nadie: borrar otra cuenta no se lo lleva', async () => {
+    await escenario(true);
+    await borrar();
+    expect(topicsPublicadosPor(() => false)).not.toContain(await topicDelGrupo());
+  });
+
+  it('lo que ya iba en camino y aterriza tarde se purga igual', async () => {
+    await escenario(true);
+    mockDemora = (fn, a) => (fn === 'publish_envelope' && a.p_payload === 'sobre-lento' ? 400 : 0);
+    const lento = sendEnvelope(await topicDelGrupo(), 'sobre-lento', 'dA');
+    await borrar();
+    await lento;
+    expect(mockBuzon.map(f => f.payload)).not.toContain('sobre-lento');
+  });
+
+  it('mientras se reanuda con la cuenta todavía activa, nada más entra al buzón', async () => {
+    await borrarAMedias();
+    useAuthStore.getState().setUser({ ...yoAna, name: 'Cuenta borrada', deletedAt: t0 });
+    writeJournal({ ...readJournal()!, salio: false });
+    mockLatencia = 150;
+    const corrida = resumePendingDeletion();
+    await espera(50);
+    expect((await sendEnvelope(await topicDelGrupo(), 'intruso', 'dA')).ok).toBe(false);
+    await corrida;
+  });
+
+  it('con la cuota agotada no se sigue purgando', async () => {
+    await escenario(true);
+    mockRed = (fn) => (fn === 'publish_envelope' ? { message: 'relay_quota_exceeded' } : null);
+    await borrar();
+    const delGrupo = await topicDelGrupo();
+    writeJournal({ ...readJournal()!, pendientes: [delGrupo, 'otro'] });
+    mockOrden.length = 0;
+    await resumePendingDeletion();
+    expect(mockOrden).toEqual([`purga:${delGrupo}`]);
+  });
+
+  it('un reintento que dispara durante el borrado no hace nada', async () => {
+    await escenario(true);
+    mockLatencia = 150;
+    const corrida = borrar();
+    await espera(40);
+    expect(await resumePendingDeletion()).toBeNull();
+    expect((await sendEnvelope(await topicDelGrupo(), 'intruso', 'dA')).ok).toBe(false);
+    await corrida;
+    expect(mockCuentasBorradas).toEqual(['srv-ana']);
+  });
+
+  it('un pedido colgado no deja la compuerta cerrada ni el reintento trabado', async () => {
+    await borrarAMedias();
+    useAuthStore.getState().setUser({ ...yoAna, name: 'Cuenta borrada', deletedAt: t0 });
+    writeJournal({ ...readJournal()!, salio: false });
+    mockDemora = (fn) => (fn === 'delete_my_envelopes' ? 'cuelga' : 0);
+    await resumePendingDeletion({ timeoutMs: 200 });
+    mockDemora = () => 0;
+    expect((await sendEnvelope('otro-topic', 'x', 'dA')).ok).toBe(true);
+  }, 20_000);
+});
+
+it('invitado anterior a T-238 (sesión sin app_id) que borra sin red: igual termina', async () => {
+  await escenario(true);
+  const vieja = invitado('srv-ana');
+  createSecureStorage('sbauth').set('sb-x-auth-token', JSON.stringify({ access_token: 't', ...vieja }));
+  mockSesion = vieja;
+  mockSesionError = SIN_RED;
+  mockRed = () => SIN_RED;
+  await borrar();
+  mockSesionError = null; mockRed = () => null;
+  await resumePendingDeletion();
+  expect(mockCuentasBorradas).toEqual(['srv-ana']);
+  expect(readJournal()).toBeNull();
+}, 30_000);
+
+// Depende de T-337 (`leaveGroup` saca todas mis identidades), que entra a dev
+// antes que este ticket. `failing` se pone rojo solo cuando T-337 esté mergeado:
+// ahí se cambia por `it`.
+it.failing('cuenta enlazada que figura sólo con su id viejo en un grupo saldado: sale del grupo', async () => {
+  const VIEJA = 'ana-invitada';
+  miembros = [VIEJA, B];
+  alta('dB'); alta('dA');
+  writeScoped(createSecureStorage('auth'), ALIAS_BASE, JSON.stringify([VIEJA]));
+  recargarAlias();
+  await publicar();
+  telefono('dB'); await drainNow(G); flushScopedWrites();
+  telefono('dA'); recargarAlias();
+  await borrar();
+  await betoAbreLaApp();
+  expect(useGroupStore.getState().groups.find(x => x.id === G)!.memberIds).not.toContain(VIEJA);
 });

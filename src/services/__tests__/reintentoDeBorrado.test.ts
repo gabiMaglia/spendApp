@@ -1,5 +1,6 @@
 /** T-314 · El borrado pendiente se reintenta solo: al abrir, al volver y con la app abierta. */
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
+import { useAuthStore } from '@/src/store/authStore';
 import { resumePendingDeletion } from '../deleteAccount';
 import { readJournal } from '@/src/store/deleteJournal';
 import { iniciarReintentoDeBorrado, CADA_MS } from '../reintentoDeBorrado';
@@ -47,4 +48,23 @@ it('la baja corta el reloj y la suscripción', () => {
   jest.advanceTimersByTime(CADA_MS * 3);
   expect(reanudar).toHaveBeenCalledTimes(1);
   expect(quitar).toHaveBeenCalled();
+});
+
+it('reacciona enseguida cuando alguien entra, sin esperar al reloj', () => {
+  diario.mockReturnValue({});
+  const baja = iniciarReintentoDeBorrado();
+  useAuthStore.setState({ currentUser: { id: 'u9' } as any });
+  expect(reanudar).toHaveBeenCalledTimes(2);
+  baja();
+  useAuthStore.setState({ currentUser: null });
+  expect(reanudar).toHaveBeenCalledTimes(2);
+});
+
+it.each(['cancelado', 'abandonado'])('avisa cuando el borrado queda %s', async (aviso) => {
+  const alerta = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  reanudar.mockResolvedValueOnce({ aviso });
+  const baja = iniciarReintentoDeBorrado();
+  await Promise.resolve(); await Promise.resolve();
+  expect(alerta).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/\S/));
+  baja();
 });

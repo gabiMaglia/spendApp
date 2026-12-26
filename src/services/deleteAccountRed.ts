@@ -1,8 +1,9 @@
-import { writeJournal, type DeleteJournal } from '@/src/store/deleteJournal';
+import { readJournal, writeJournal, type DeleteJournal } from '@/src/store/deleteJournal';
 import { deleteMyAccount, deleteMyEnvelopes, sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
 import { permitirEnvio } from '@/src/sync/adaptadores/supabase/compuerta';
 import { olvidarCursor } from '@/src/sync/motor/relayEngine';
 import { recordError } from './errorLog';
+import { useAuthStore } from '@/src/store/authStore';
 import { duenioDeLaSesion } from './sesionDelBorrado';
 import { darDeBajaPush } from './push/iniciarPush';
 import { isRelayConfigured } from '@/src/sync/adaptadores/supabase/relayClient';
@@ -27,18 +28,20 @@ import { signOutOfDirectory } from '@/src/sync/sesion/directoryAuth';
 export function purgar(diario: DeleteJournal, puedeSeguir = async () => true): Promise<void> {
   // Una sola a la vez por diario: dos corridas publicarían el estado final dos veces.
   const clave = claveDe(diario);
-  const previa = enVuelo.get(clave);
-  if (previa) return previa;
+  if (purgaEnCurso(diario)) return enVuelo.get(clave)!.corrida;
   const corrida = purgarPendientes(diario, puedeSeguir).finally(() => { enVuelo.delete(clave); });
-  enVuelo.set(clave, corrida);
+  enVuelo.set(clave, { corrida, desde: Date.now() });
   return corrida;
 }
 
-const enVuelo = new Map<string, Promise<void>>();
+/** Pasado esto, una corrida se da por colgada y no frena a la siguiente. */
+const CORRIDA_COLGADA_MS = 2 * 60_000;
+const enVuelo = new Map<string, { corrida: Promise<void>; desde: number }>();
 const claveDe = (d: DeleteJournal) => `${d.accountId}:${d.startedAt}`;
 
 export function purgaEnCurso(diario: DeleteJournal): boolean {
-  return enVuelo.has(claveDe(diario));
+  const previa = enVuelo.get(claveDe(diario));
+  return !!previa && Date.now() - previa.desde < CORRIDA_COLGADA_MS;
 }
 
 async function purgarPendientes(diario: DeleteJournal, puedeSeguir: () => Promise<boolean>): Promise<void> {
@@ -56,7 +59,7 @@ async function purgarPendientes(diario: DeleteJournal, puedeSeguir: () => Promis
       // `no_pledge`: este aparato no tiene con qué probar que escribió eso
       // (reinstalación, sobres anteriores a T-088). Reintentarlo no lo arregla:
       // lo levanta el TTL de 30 días.
-      const envio = await publicarFinal(diario, topic);
+      const envio = await publicarFinal(diario, topic, puedeSeguir);
       // Con la cuota agotada no se sigue: purgar sin poder reponer deja al grupo sin nada.
       if (envio === 'sin_cuota') break;
       if (envio === 'pendiente') continue;
@@ -74,8 +77,12 @@ async function purgarPendientes(diario: DeleteJournal, puedeSeguir: () => Promis
   guardar(diario);
 }
 
-async function publicarFinal(diario: DeleteJournal, topic: string): Promise<'hecho' | 'pendiente' | 'sin_cuota'> {
+async function publicarFinal(
+  diario: DeleteJournal, topic: string, puedeSeguir: () => Promise<boolean>,
+): Promise<'hecho' | 'pendiente' | 'sin_cuota'> {
   for (const sobre of diario.finales?.[topic] ?? []) {
+    // Antes de CADA envío: entre uno y otro puede cambiar la sesión.
+    if (!(await puedeSeguir())) return 'pendiente';
     try {
       // Sin compactar (los pedazos no se reemplazan entre sí) y sin timbre push.
       const r = await permitirEnvio(() => sendEnvelope(topic, sobre, diario.emisor ?? '', false, undefined, undefined, false));
@@ -96,8 +103,12 @@ function quitar(diario: DeleteJournal, topic: string): void {
   try { olvidarCursor(topic); } catch { /* basura, no un defecto */ }
 }
 
-function guardar(diario: DeleteJournal): void {
-  try { writeJournal(diario); } catch { /* … */ }
+/** Sólo si sigue siendo el diario vigente: cancelado o terminado, no revive. */
+export function guardar(diario: DeleteJournal): void {
+  try {
+    const vigente = readJournal();
+    if (vigente && claveDe(vigente) === claveDe(diario)) writeJournal(diario);
+  } catch { /* … */ }
 }
 
 /** Se deja de intentar: lo que quede en el buzón caduca solo a los 30 días. */
@@ -175,6 +186,8 @@ export async function completarEnServidor(diario: DeleteJournal, presupuestoMs: 
 
   await bajaDePushAntesDeBorrar(presupuestoMs);
   if (!(await borrarCuentaSiToca(diario))) return;
+  // Si entró alguien mientras tanto, la sesión que hay ya es la suya.
+  if (useAuthStore.getState().currentUser) return;
   try { await signOutOfDirectory(); } catch { /* … */ }
 }
 

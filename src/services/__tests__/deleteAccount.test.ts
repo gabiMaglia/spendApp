@@ -539,7 +539,7 @@ describe('T-299 · el push se da de baja ANTES de borrar la cuenta del servidor'
   it('también en el reintento al arrancar, antes de borrar la cuenta', async () => {
     writeJournal({
       accountId: 'u1', pendientes: [], purgados: 0, ultimaCuenta: false, startedAt: 1,
-      cuentaEnServidor: 'pendiente',
+      cuentaEnServidor: 'pendiente', preparado: false,
     });
     await resumePendingDeletion();
     expect(mockLlamadas.indexOf('baja-push')).toBeGreaterThanOrEqual(0);
@@ -647,7 +647,7 @@ describe('T-265 · el scope barrido no resucita durante la espera (QA D3)', () =
   });
 
   it('resumePendingDeletion: ídem, con el sync de la cuenta detenido antes del barrido', async () => {
-    writeJournal({ accountId: 'u1', pendientes: ['t_grupo'], purgados: 0, ultimaCuenta: false, startedAt: 1 });
+    writeJournal({ accountId: 'u1', pendientes: ['t_grupo'], purgados: 0, ultimaCuenta: false, startedAt: 1, preparado: false });
     mockRespuesta = () => { escrituraDuranteLaEspera(); return { ok: true, deleted: 1 }; };
     await resumePendingDeletion();
     expect(clavesDelScope('u1')).toEqual([]);

@@ -63,9 +63,10 @@
 <p>
   And on the mailbox server <strong>your account</strong> is deleted: your email and identifier (if
   you signed in with Google or Apple), your device's public key and the usage counters. If there's
-  no internet at that moment, this completes on its own when you open the app online:
-  your mailbox account is deleted last, and after 7 days it is deleted anyway. If you signed in with
-  another account on that phone before then, write to us.
+  no internet at that moment, the app retries when you open it online: your
+  mailbox account is deleted last. If you sign in again before it finishes, the deletion is cancelled
+  (what was already deleted from the phone doesn't come back). If the session was lost we can't delete
+  it: the app tells you, and you solve it by signing in and deleting it again.
 </p>
 
 <h2>What is NOT deleted, and why</h2>

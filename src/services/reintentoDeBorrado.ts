@@ -1,4 +1,6 @@
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
+import i18n from '@/src/i18n';
+import { useAuthStore } from '@/src/store/authStore';
 import { readJournal } from '@/src/store/deleteJournal';
 import { resumePendingDeletion } from './deleteAccount';
 
@@ -11,7 +13,18 @@ export const CADA_MS = 60_000;
  * que volvió la red). Sin diario no toca la red.
  */
 export function iniciarReintentoDeBorrado(): () => void {
-  const intentar = () => { void resumePendingDeletion().catch(() => {}); };
+  const intentar = () => {
+    void resumePendingDeletion().then(r => {
+      if (!r?.aviso) return;
+      // Claves literales: el guard de claves muertas las busca así.
+      const texto = r.aviso === 'cancelado' ? i18n.t('account_delete.cancelado') : i18n.t('account_delete.abandonado');
+      Alert.alert(i18n.t('account_delete.title'), texto);
+    }).catch(() => {});
+  };
+  // Quien vuelve a entrar se entera en el momento, no a los 60 s.
+  const bajaDeSesion = useAuthStore.subscribe((s, previo) => {
+    if (s.currentUser && s.currentUser.id !== previo.currentUser?.id && readJournal()) intentar();
+  });
   intentar();
   const appState = AppState.addEventListener('change', estado => {
     if (estado === 'active') intentar();
@@ -19,5 +32,5 @@ export function iniciarReintentoDeBorrado(): () => void {
   const reloj = setInterval(() => {
     if (AppState.currentState !== 'background' && readJournal()) intentar();
   }, CADA_MS);
-  return () => { clearInterval(reloj); appState.remove(); };
+  return () => { clearInterval(reloj); appState.remove(); bajaDeSesion(); };
 }

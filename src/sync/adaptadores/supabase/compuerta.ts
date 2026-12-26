@@ -22,6 +22,9 @@ export function permitirEnvio<T>(enviar: () => T): T {
   }
 }
 
+/** ¿El envío en curso es un estado final del borrado? */
+export function esDelBorrado(): boolean { return conPermiso; }
+
 export function pasarPorCompuerta<T>(enviar: () => Promise<T>, rechazo: T): Promise<T> {
   if (cerrada && !conPermiso) return Promise.resolve(rechazo);
   const p = enviar();

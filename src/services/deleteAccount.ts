@@ -8,7 +8,7 @@ import { readJournal, writeJournal, clearJournal, type DeleteJournal } from '@/s
 import { signOutOfDirectory } from '@/src/sync/sesion/directoryAuth';
 import { destruirIdentidadDelAparato } from '@/src/store/identityStore';
 import { discardScopedWrites, congelarScope, liberarScope } from '@/src/store/userScope';
-import { clearErrors } from './errorLog';
+import { clearErrors, recordError } from './errorLog';
 import { anonymizeSelf } from './anonymizeSelf';
 import { topicsDeLaCuenta } from './deleteTopics';
 import { gruposParaSalir } from './salidasAlBorrar';
@@ -19,10 +19,9 @@ import { vaciarCola } from '@/src/sync/motor/relayQueue';
 import { deviceId } from '@/src/sync/motor/cursor';
 import { esYo } from '@/src/store/identityAlias';
 import {
-  purgar, purgaEnCurso, completarEnServidor, borrarCuentaSiToca, bajaDePushAntesDeBorrar, conTimeout, terminado,
+  purgar, purgaEnCurso, completarEnServidor, borrarCuentaSiToca, bajaDePushAntesDeBorrar, conTimeout, terminado, guardar,
 } from './deleteAccountRed';
-import { uidDeQuienBorra } from './sesionDelBorrado';
-import { recordError } from './errorLog';
+import { uidDeQuienBorra, uidGuardado, entroDeNuevo, duenioDeLaSesion } from './sesionDelBorrado';
 
 /**
  * Borrado de cuenta (T-074). Requisito duro de las dos tiendas.
@@ -44,8 +43,14 @@ import { recordError } from './errorLog';
  * reintenta al arrancar.
  */
 
+/** Lo que la pantalla espera por el uid cuando no había sesión guardada. */
+const ESPERA_UID_MS = 3_000;
+
 /** Presupuesto de red de la fase 2. Se agota y se sigue borrando igual. */
 export const TIMEOUT_PURGA_MS = 10_000;
+
+/** Tope de un reintento: un pedido colgado no deja la compuerta cerrada. */
+export const TIMEOUT_REANUDAR_MS = 30_000;
 
 export type DeleteProgress = { fase: 'preparando' | 'purgando' | 'borrando' };
 
@@ -57,6 +62,8 @@ export type DeleteOutcome = {
   prendaDestruida: boolean;
   /** `true` si falta algo del servidor (buzón o cuenta): se reintenta solo. */
   pendiente: boolean;
+  /** Lo que hay que decirle a la persona: nunca se descarta en silencio. */
+  aviso?: 'cancelado' | 'abandonado';
 };
 
 const SIN_CUENTA: DeleteOutcome = {
@@ -91,12 +98,17 @@ export async function deleteAccount(opts: Opciones = {}): Promise<DeleteOutcome>
   // T-314: desde acá nada más entra al buzón, salvo el estado final. Sin esto,
   // un debounce o un envío en vuelo lo vuelve a llenar después de la purga.
   cerrarEnvios();
+  borrando = true;
   try {
     return await borrarConEnviosCerrados(accountId, aviso, opts);
   } finally {
+    borrando = false;
     abrirEnvios();
   }
 }
+
+/** Mientras `deleteAccount` corre, el reintento no toca nada. */
+let borrando = false;
 
 async function borrarConEnviosCerrados(
   accountId: string,
@@ -114,46 +126,32 @@ async function borrarConEnviosCerrados(
     topics = [];
   }
 
-  // ── Fase 1 · Preparar el aviso (sin red) ──────────────────────────────────
-  // Se publica recién DESPUÉS de purgar (T-314): publicado antes, la purga se
-  // lo llevaba y los demás seguían viendo nombre y foto.
-  const nombre = opts.nombreAnonimo ?? 'Cuenta borrada';
-  let finales: Record<string, string[]> = {};
-  try {
-    // T-187 (decisión PO 2026-09-27): salgo primero de los grupos donde no
-    // debo ni me deben (local y sincrónico, con o sin red). Donde queda saldo
-    // abierto sigo como miembro: el grupo necesita seguir viendo esa deuda
-    // (regla #3, borrar ≠ liquidar).
-    const gruposASalir = gruposParaSalir(
-      accountId,
-      useGroupStore.getState().groups,
-      useExpenseStore.getState().expenses,
-      usePaymentStore.getState().payments,
-    );
-    for (const id of gruposASalir) {
-      useGroupStore.getState().leaveGroup(id, accountId);
-    }
-    anonymizeSelf(nombre);
-    finales = await estadosFinales(accountId, nombre);
-  } catch { /* el aviso es best-effort, por definición */ }
-  detenerSyncDe(accountId);   // lo que agendó `leaveGroup`
-
-  const uidServidor = await uidDeQuienBorra(accountId);
+  // El diario va PRIMERO y sin esperar red: desde acá, si la app muere en
+  // cualquier punto, el borrado se retoma.
   const diario: DeleteJournal = {
     accountId,
-    uidServidor,
+    uidServidor: uidGuardado(accountId),
     // Desde el arranque: la sesión del buzón se conserva hasta que termine.
     cuentaEnServidor: 'pendiente',
-    // Los de grupo al final: si la cuota se agota reponiendo, lo demás ya se purgó.
-    pendientes: [...topics.filter(t => !finales[t]), ...Object.keys(finales)],
-    finales,
+    preparado: false,
+    nombreAnonimo: opts.nombreAnonimo ?? 'Cuenta borrada',
+    pendientes: topics,
     emisor: deviceId(),
     purgados: 0,
     ultimaCuenta: esLaUltimaCuenta(accountId),
     startedAt: Date.now(),
   };
-  // A partir de acá el borrado es reanudable.
   try { writeJournal(diario); } catch { /* sin diario se borra igual, sin reintento */ }
+
+  // ── Fase 1 · Preparar el aviso (sin red) ──────────────────────────────────
+  await preparar(diario);
+  if (!diario.uidServidor) {
+    await conTimeout(uidDeQuienBorra(accountId).then(uid => {
+      if (!uid) return;
+      diario.uidServidor = uid;
+      guardar(diario);
+    }), ESPERA_UID_MS);
+  }
 
   // ── Fase 2 · Borrar lo local (siempre, y ANTES de esperar a la red) ──────
   // T-265: la ventana en que la app podía morir con la cuenta viva eran las dos
@@ -168,12 +166,10 @@ async function borrarConEnviosCerrados(
   // ── Fase 3 · Purgar el buzón ──────────────────────────────────────────────
   aviso('purgando');
   const presupuesto = opts.timeoutMs ?? TIMEOUT_PURGA_MS;
-  // Puede seguir de fondo después del presupuesto: si entra alguien, se corta.
-  const nadieMas = async () => {
-    const u = useAuthStore.getState().currentUser;
-    return !u || (u.id === accountId && !diario.salio);
-  };
-  await conTimeout(esperarEnviosEnVuelo().then(() => purgar(diario, nadieMas)), presupuesto);
+  // Puede seguir de fondo después del presupuesto: si entra alguien o cambia la
+  // sesión, se corta.
+  const esSuya = async () => (await duenioDeLaSesion(diario)) === 'propia';
+  await conTimeout(esperarEnviosEnVuelo().then(() => purgar(diario, esSuya)), presupuesto);
 
   // ── Fase 3b · La cuenta en el servidor (auditoría pre-tiendas, B-1) ──────
   // Al final (T-314): sin la sesión no se puede purgar ni publicar lo que falte.
@@ -211,36 +207,36 @@ let reanudando: Promise<DeleteOutcome | null> | null = null;
  *
  * Idempotente: sin diario no hace nada y **no toca la red**.
  */
-export function resumePendingDeletion(): Promise<DeleteOutcome | null> {
-  return (reanudando ??= reanudar().finally(() => { reanudando = null; }));
+export function resumePendingDeletion(opts: { timeoutMs?: number } = {}): Promise<DeleteOutcome | null> {
+  return (reanudando ??= reanudar(opts).finally(() => { reanudando = null; }));
 }
 
-async function reanudar(): Promise<DeleteOutcome | null> {
+async function reanudar(opts: { timeoutMs?: number }): Promise<DeleteOutcome | null> {
   const diario = readJournal();
-  if (!diario || purgaEnCurso(diario)) return null;
+  if (borrando || !diario || purgaEnCurso(diario)) return null;
 
-  const actual = useAuthStore.getState().currentUser?.id;
-  // El mismo Google o Apple vuelve a dar el mismo id (T-188a): si salió y está
-  // de nuevo adentro, seguir sería borrarle la cuenta que está usando.
-  if (actual === diario.accountId && diario.salio) {
+  // Seguir sería borrarle la cuenta que está usando.
+  if (entroDeNuevo(diario)) {
     recordError({ message: 'borrado de cuenta: cancelado, la cuenta volvió a entrar', fatal: false });
     try { clearJournal(); } catch { /* … */ }
-    return null;
+    return { ...SIN_CUENTA, aviso: 'cancelado' };
   }
 
-  // T-265: si la app murió antes de la fase local, la cuenta sigue viva y
-  // «anonimizada»; se termina el barrido (idempotente) antes de tocar la red.
+  // T-265: si la app murió antes de salir, se termina lo local antes de tocar la red.
   const sinSalir = !diario.salio;
+  const esLaActiva = useAuthStore.getState().currentUser?.id === diario.accountId;
+  if (sinSalir) detenerSyncDe(diario.accountId);
   // T-314: con la cuenta todavía activa, su sync podría publicar encima de la purga.
-  const esLaActiva = actual === diario.accountId;
-  if (sinSalir) {
-    detenerSyncDe(diario.accountId);
-    borrarLoLocal(diario.accountId);
-  }
   if (esLaActiva) cerrarEnvios();
   try {
-    await completarEnServidor(diario, TIMEOUT_PURGA_MS);
-    if (sinSalir) salir(diario);
+    if (diario.preparado === false && esLaActiva) await preparar(diario);
+    // Sin ninguna espera entre haber mirado quién está y cerrarle la sesión.
+    if (sinSalir) {
+      borrarLoLocal(diario.accountId);
+      salir(diario);
+    }
+    const tope = opts.timeoutMs ?? TIMEOUT_REANUDAR_MS;
+    await conTimeout(completarEnServidor(diario, TIMEOUT_PURGA_MS), tope);
     // Sin nadie adentro, este teléfono no debe recibir más avisos.
     if (!useAuthStore.getState().currentUser && diario.cuentaEnServidor === 'pendiente') {
       await bajaDePushAntesDeBorrar(TIMEOUT_PURGA_MS);
@@ -253,16 +249,48 @@ async function reanudar(): Promise<DeleteOutcome | null> {
   if (puedeDestruir) {
     try { destruirIdentidadDelAparato(); } catch { /* … */ }
   }
-  return resultado(diario, puedeDestruir);
+  const r = resultado(diario, puedeDestruir);
+  return diario.cuentaEnServidor === 'abandonada' ? { ...r, aviso: 'abandonado' } : r;
+}
+
+/**
+ * Salidas de grupo, perfil anónimo y estado final sellado: todo local. Se puede
+ * repetir, que es lo que hace el reintento si la app murió a la mitad.
+ */
+async function preparar(diario: DeleteJournal): Promise<void> {
+  const { accountId } = diario;
+  const nombre = diario.nombreAnonimo ?? 'Cuenta borrada';
+  try {
+    // T-187 (decisión PO 2026-09-27): salgo primero de los grupos donde no
+    // debo ni me deben. Donde queda saldo abierto sigo como miembro: el grupo
+    // necesita seguir viendo esa deuda (regla #3, borrar ≠ liquidar).
+    const gruposASalir = gruposParaSalir(
+      accountId,
+      useGroupStore.getState().groups,
+      useExpenseStore.getState().expenses,
+      usePaymentStore.getState().payments,
+    );
+    for (const id of gruposASalir) {
+      useGroupStore.getState().leaveGroup(id, accountId);
+    }
+    anonymizeSelf(nombre);
+    // Se publica recién DESPUÉS de purgar (T-314): publicado antes, la purga se
+    // lo llevaba y los demás seguían viendo nombre y foto.
+    diario.finales = await estadosFinales(accountId, nombre);
+  } catch { /* el aviso es best-effort, por definición */ }
+  detenerSyncDe(accountId);   // lo que agendó `leaveGroup`
+  const finales = diario.finales ?? {};
+  // Los de grupo al final: si la cuota se agota reponiendo, lo demás ya se purgó.
+  diario.pendientes = [...diario.pendientes.filter(t => !finales[t]), ...Object.keys(finales)];
+  diario.preparado = true;
+  guardar(diario);
 }
 
 /** Cierra la sesión de la app y deja anotado que esa cuenta ya salió. */
 function salir(diario: DeleteJournal): void {
   cerrarSesionDe(diario.accountId, diario.cuentaEnServidor === 'pendiente');
   diario.salio = true;
-  if (!terminado(diario)) {
-    try { writeJournal(diario); } catch { /* … */ }
-  }
+  guardar(diario);
 }
 
 function resultado(diario: DeleteJournal, prendaDestruida: boolean): DeleteOutcome {

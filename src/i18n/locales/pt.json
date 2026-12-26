@@ -794,16 +794,18 @@
     "kept_title": "Isto não dá para apagar, e é importante que você saiba",
     "kept_1": "Você sai automaticamente dos grupos onde não deve nem lhe devem. Nos que você tinha saldo, o grupo continua vendo isso em seu nome como «Conta apagada».",
     "kept_2": "Tiramos da caixa postal os pacotes que este telefone deixou e deixamos um último aviso criptografado para seus grupos, sem seu nome nem sua foto, que expira em 30 dias. Os que ficaram de outra instalação também expiram sozinhos em 30 dias.",
-    "no_server": "Também apagamos sua conta da caixa de correio: seu e-mail e seu identificador, se você entrou com Google ou Apple. Se não der agora, isso se completa sozinho quando você abrir o app com conexão, no máximo depois de 7 dias, desde que você não entre com outra conta neste telefone.",
+    "no_server": "Também apagamos sua conta da caixa de correio: seu e-mail e seu identificador, se você entrou com Google ou Apple. Se não der agora, o app tenta de novo quando você o abre com conexão. Se você entrar de novo antes de terminar, a exclusão é cancelada. Se não der para completar, avisamos: entre e apague de novo.",
     "debts": "Se você tinha dívidas em aberto, excluir a conta não as cancela: o grupo continua vendo o que era devido. Suas despesas são a contrapartida das contas de outras pessoas.",
     "peers_note": "As pessoas dos seus grupos vão deixar de ver seu nome e sua foto na próxima sincronização, se isso acontecer em até 30 dias.",
     "confirm": "Excluir minha conta",
     "confirm_title": "Excluir sua conta?",
-    "confirm_body": "Não dá para desfazer.",
+    "confirm_body": "O que for apagado não dá para recuperar.",
     "working": "Excluindo…",
     "anon_name": "Conta excluída",
-    "partial": "Seus dados já foram apagados deste telefone, mas falta terminar na caixa de correio. O app tenta de novo sozinho quando você o abre com conexão; se em 7 dias não conseguir avisar seus grupos, apaga sua conta mesmo assim. Não entre com outra conta neste telefone até lá.",
-    "web": "Ver esta informação na web"
+    "partial": "Seus dados já foram apagados deste telefone, mas falta terminar na caixa de correio. O app tenta de novo sozinho quando você o abre com conexão. Até lá, não entre de novo: com a mesma conta a exclusão é cancelada, e com outra pode não se completar.",
+    "web": "Ver esta informação na web",
+    "cancelado": "A exclusão foi cancelada porque você entrou de novo: sua conta continua. Os dados deste telefone e seu nome nos seus grupos já tinham sido apagados.",
+    "abandonado": "Não conseguimos apagar sua conta da caixa de correio porque a sessão foi perdida. Se você usava Google ou Apple, entre de novo e apague outra vez."
   },
   "captcha": {
     "stuck": "Não foi possível verificar. Tente novamente.",

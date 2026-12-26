@@ -41,6 +41,10 @@ export type DeleteJournal = {
   emisor?: string;
   /** Uid del servidor de quien pidió el borrado. Ausente en diarios de 1.0.9. */
   uidServidor?: string;
+  /** `false` hasta que las salidas, el perfil anónimo y los `finales` están. */
+  preparado?: boolean;
+  /** Para rehacer la preparación si la app muere antes de terminarla. */
+  nombreAnonimo?: string;
   /** Lo local ya se barrió y se cerró sesión: si la cuenta vuelve, entró de nuevo. */
   salio?: boolean;
   /**
