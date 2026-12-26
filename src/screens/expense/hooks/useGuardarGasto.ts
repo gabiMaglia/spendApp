@@ -15,6 +15,7 @@ import { useSettingsStore } from '@/src/store/settingsStore';
 import { motivoDeExceso } from '@/src/services/topeDeRegistro';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { esYo } from '@/src/store/identityAlias';
+import { anclaDeRecurrencia } from '@/src/algorithms/recurrence';
 import { porcentajesDelReparto } from '@/src/algorithms/recurringSplits';
 import { idDeGastoNuevo } from '@/src/algorithms/marcaDeReparto';
 import type {
@@ -99,12 +100,12 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
 
   /**
    * Si el usuario eligió repetición, además del gasto de hoy se guarda la
-   * PLANTILLA. `lastMaterializedAt` arranca en la fecha de este gasto para que
-   * el materializador no vuelva a crear el que se acaba de crear a mano.
+   * PLANTILLA. `lastMaterializedAt` arranca en el ancla misma para que el
+   * materializador no vuelva a crear el que se acaba de crear a mano.
    */
   function saveRecurringTemplate(origenId: string) {
     if (f.recurrence === null || !f.currentUser) return;
-    const at = f.date.getTime();
+    const at = anclaDeRecurrencia(f.date.getTime());
     addRecurring({
       // Ligada al gasto cargado a mano, para poder cortarla desde ahí (T-312).
       id:          `de_${origenId}`,
