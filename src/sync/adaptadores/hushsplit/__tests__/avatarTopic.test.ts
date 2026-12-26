@@ -69,7 +69,7 @@ describe('publishAvatarIfOwn — dedup por ledger de cubos (D12)', () => {
   it('no se republica si el ledger tiene el mismo digest y no venció', async () => {
     useUserStore.getState().addOrUpdateUser({
       id: userId, name: 'Uno', email: '', authProvider: 'google',
-      createdAt: 1, updatedAt: 1, isDeleted: false, avatar: 'foto-estable',
+      createdAt: 1, updatedAt: 1, isDeleted: false, avatar: 'data:image/jpeg;base64,ZXN0YWJsZQ==',
     } as never);
 
     await publishAvatarIfOwn(groupId, userId, 'device1');
@@ -83,14 +83,14 @@ describe('publishAvatarIfOwn — dedup por ledger de cubos (D12)', () => {
   it('se republica si cambió el digest', async () => {
     useUserStore.getState().addOrUpdateUser({
       id: userId, name: 'Uno', email: '', authProvider: 'google',
-      createdAt: 1, updatedAt: 1, isDeleted: false, avatar: 'foto-vieja',
+      createdAt: 1, updatedAt: 1, isDeleted: false, avatar: 'data:image/jpeg;base64,dmllamE=',
     } as never);
     await publishAvatarIfOwn(groupId, userId, 'device1');
     expect(relayMock.sendEnvelope).toHaveBeenCalledTimes(1);
 
     useUserStore.getState().addOrUpdateUser({
       id: userId, name: 'Uno', email: '', authProvider: 'google',
-      createdAt: 1, updatedAt: 2, isDeleted: false, avatar: 'foto-nueva',
+      createdAt: 1, updatedAt: 2, isDeleted: false, avatar: 'data:image/jpeg;base64,bnVldmE=',
     } as never);
     await publishAvatarIfOwn(groupId, userId, 'device1');
     expect(relayMock.sendEnvelope).toHaveBeenCalledTimes(2);
@@ -99,7 +99,7 @@ describe('publishAvatarIfOwn — dedup por ledger de cubos (D12)', () => {
   it('se republica si venció la ventana de renovación', async () => {
     useUserStore.getState().addOrUpdateUser({
       id: userId, name: 'Uno', email: '', authProvider: 'google',
-      createdAt: 1, updatedAt: 1, isDeleted: false, avatar: 'foto-estable',
+      createdAt: 1, updatedAt: 1, isDeleted: false, avatar: 'data:image/jpeg;base64,ZXN0YWJsZQ==',
     } as never);
 
     const inicio = Date.now();

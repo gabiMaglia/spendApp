@@ -25,6 +25,7 @@ import { exportarContactos, restaurarContactos } from '@/src/sync/contactos/cont
 import type { PeerInfo } from '@/src/sync/contactos/contactPeers';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { useBloqueoStore } from '@/src/store/bloqueoStore';
+import { sinFotoInvalida } from './avatarSize';
 
 /**
  * Backup completo `.hushsplit`: exporta TODOS los datos locales a un archivo JSON
@@ -267,7 +268,9 @@ export function parseBackup(raw: string): BackupFile {
     throw new Error('backup.error_invalid_format');
   }
 
-  return data as BackupFile;
+  // SEG-1: el archivo es JSON sin firma; una foto editada a mano podría ser una URL.
+  const file = data as BackupFile;
+  return { ...file, users: file.users.map(sinFotoInvalida) };
 }
 
 /**

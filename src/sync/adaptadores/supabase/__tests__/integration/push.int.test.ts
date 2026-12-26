@@ -77,7 +77,7 @@ const psqlArchivo = (f: string, antes = '') =>
   });
 });
 
-const soloEn013 = env.SUPA_INT_STAGE === '013' ? describe : describe.skip;
+const soloEn013 = ['013', '014'].includes(env.SUPA_INT_STAGE!) ? describe : describe.skip;
 
 soloEn013('013 · push', () => {
   describe('tablas y RPC', () => {
