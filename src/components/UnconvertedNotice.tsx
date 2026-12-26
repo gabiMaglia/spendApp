@@ -91,7 +91,7 @@ export function UnconvertedNotice({
             onPress={onClose}
             style={[styles.cta, { backgroundColor: c.brand.primary }]}
           >
-            <Text style={[Typography.bodyM, { color: '#FFFFFF', fontWeight: '700' }]}>
+            <Text style={[Typography.bodyM, { color: c.textOnBrand, fontWeight: '700' }]}>
               {t('fx.close')}
             </Text>
           </Pressable>

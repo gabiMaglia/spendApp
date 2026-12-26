@@ -118,7 +118,7 @@ export function FilasDeReparto({
       {percentError && (
         <View style={[styles.errorRow, { backgroundColor: c.semantic.errorSoft, borderTopWidth: 1, borderTopColor: c.hair2 }]}>
           <Ionicons name="warning-outline" size={16} color={c.semantic.error} />
-          <Text style={[Typography.bodyS, { color: c.semantic.error, flex: 1 }]}>
+          <Text style={[Typography.bodyS, { color: c.text, flex: 1 }]}>
             {t('expense.percent_over_100')}
           </Text>
         </View>

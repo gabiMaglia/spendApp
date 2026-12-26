@@ -51,3 +51,8 @@ describe('JoinGroupScreen - inviterFingerprint display', () => {
     expect(queryByText(/join.inviter_fingerprint/)).toBeNull();
   });
 });
+
+it('el botón de cerrar (sólo ícono) tiene nombre', () => {
+  const { getByRole } = render(<JoinGroupScreen />);
+  expect(getByRole('button', { name: 'common.close' })).toBeTruthy();
+});

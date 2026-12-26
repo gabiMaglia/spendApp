@@ -101,14 +101,17 @@ export function Fab({
   variant = 'primary',
   backgroundColor,
   borderColor,
-  iconColor = '#fff',
-  textColor = '#fff',
+  iconColor,
+  textColor,
   testID,
   style,
   haptica = 'abrir',
 }: FabProps) {
   const isPrimary = variant === 'primary';
   const c = useColors();
+  // Sin color explícito, el Fab va sobre la marca: el del texto lo dice el skin.
+  const colorIcono = iconColor ?? c.textOnBrand;
+  const colorTexto = textColor ?? c.textOnBrand;
   return (
     <PresionableEscala
       testID={testID}
@@ -122,9 +125,9 @@ export function Fab({
         pressed && { opacity: 0.9 },
       ]}
     >
-      <Ionicons name={icon} size={17} color={iconColor} />
+      <Ionicons name={icon} size={17} color={colorIcono} />
       {label ? (
-        <Text style={{ color: textColor, fontSize: 14.5, fontWeight: '700' }}>{label}</Text>
+        <Text style={{ color: colorTexto, fontSize: 14.5, fontWeight: '700' }}>{label}</Text>
       ) : null}
     </PresionableEscala>
   );

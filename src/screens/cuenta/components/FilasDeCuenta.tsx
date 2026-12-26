@@ -24,7 +24,7 @@ export function ToggleRow({
         value={value}
         onValueChange={onChange}
         trackColor={{ false: c.hair, true: c.brand.primary }}
-        thumbColor="#fff"
+        thumbColor={value ? c.textOnBrand : '#fff'}
       />
     </BandRow>
   );

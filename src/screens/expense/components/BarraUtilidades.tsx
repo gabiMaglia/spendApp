@@ -10,6 +10,8 @@ import { Typography } from '@/src/constants/typography';
 import { useColors } from '@/src/skins/useSkin';
 import { fechaCorta } from '@/src/utils/fechaCorta';
 
+const LADOS = { left: 4, right: 4 };
+
 /**
  * Barra de utilidades de Nuevo gasto — píldora flotante despegada del borde
  * (rediseño 2026-09-22): comprobante (cámara / archivo), nota, grupo y fecha.
@@ -45,14 +47,27 @@ export function BarraUtilidades({
   return (
     <View testID="barra-herramientas" style={styles.utilityBarWrap}>
       <View style={[styles.utilityBar, { backgroundColor: c.surface, borderColor: c.hair }]}>
-        <Pressable onPress={handleCamera} hitSlop={8} style={styles.utilityIconBtn}>
+        <Pressable
+          onPress={handleCamera}
+          hitSlop={LADOS}
+          style={styles.utilityIconBtn}
+          accessibilityRole="button"
+          accessibilityLabel={t('expense.receipt_camera')}
+          accessibilityState={{ selected: !!receiptUri }}
+        >
           <Ionicons
             name={receiptUri ? 'camera' : 'camera-outline'}
             size={20}
             color={receiptUri ? c.brand.primary : c.textSecondary}
           />
         </Pressable>
-        <Pressable onPress={handleFilePick} hitSlop={8} style={styles.utilityIconBtn}>
+        <Pressable
+          onPress={handleFilePick}
+          hitSlop={LADOS}
+          style={styles.utilityIconBtn}
+          accessibilityRole="button"
+          accessibilityLabel={t('expense.receipt_file')}
+        >
           <Ionicons name="attach-outline" size={20} color={c.textSecondary} />
         </Pressable>
         <Pressable
@@ -108,7 +123,8 @@ const styles = StyleSheet.create({
     borderRadius: Radius.full, borderCurve: 'continuous', borderWidth: 1,
     paddingHorizontal: 10, height: 52,
   },
-  utilityIconBtn: { padding: 4 },
+  // 36 + 4 a cada lado = 44; con `gap: 8` las dos áreas se tocan sin pisarse.
+  utilityIconBtn: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },
   utilityChip: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.full,

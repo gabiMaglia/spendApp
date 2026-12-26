@@ -51,7 +51,7 @@ export function AvisosDeGrupo({
             onPress={onTraspasar}
             style={[styles.avisoBtn, { backgroundColor: c.brand.primary }]}
           >
-            <Text style={{ color: '#fff', fontWeight: '700' }}>{t('groups.limit_warning_action')}</Text>
+            <Text style={{ color: c.textOnBrand, fontWeight: '700' }}>{t('groups.limit_warning_action')}</Text>
           </Pressable>
         </View>
       )}

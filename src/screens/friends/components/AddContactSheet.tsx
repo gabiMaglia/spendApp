@@ -57,7 +57,7 @@ export function AddContactSheet({
       >
         <Text style={{
           fontSize: 15, fontWeight: '700',
-          color: name.trim() ? '#fff' : c.textTertiary,
+          color: name.trim() ? c.textOnBrand : c.textTertiary,
         }}>
           {t('common.add')}
         </Text>

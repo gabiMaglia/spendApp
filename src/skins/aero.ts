@@ -120,6 +120,7 @@ export const AERO_SKIN: SkinDefinition = {
       // 5.3:1 sobre surface, 4.7:1 sobre surfaceRaised (tab bar, headers).
       textTertiary: '#958E85',
       textOnBrand: '#121110',
+      textOnSemantic: '#121110',
       glow: 'rgba(169,188,210,0.12)',
       glowStrong: 'rgba(169,188,210,0.22)',
       edgeLight: 'rgba(255,245,230,0.025)',

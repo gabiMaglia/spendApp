@@ -309,6 +309,7 @@
     "done_to_many": "a {{count}} personas"
   },
   "activity": {
+    "clear_search": "Limpiar búsqueda",
     "see_more": "Ver más ({{count}})",
     "title": "Actividad",
     "filter_all": "Todos",
@@ -518,6 +519,7 @@
     "activity": "Actividad"
   },
   "personal": {
+    "remove_a11y": "Borrar movimiento {{name}}",
     "spent": "Gastado",
     "available": "Disponible",
     "exceeded": "Excedido",
@@ -611,6 +613,7 @@
     }
   },
   "friends": {
+    "remove_a11y": "Borrar contacto {{name}}",
     "add_by_qr": "Agregar por QR",
     "title": "Amigos",
     "empty_title": "Sin contactos aún",

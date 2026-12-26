@@ -116,7 +116,7 @@ export function InvitarPorUsernameSheet({
           >
             <Text style={{
               fontSize: 15, fontWeight: '700',
-              color: inviteName.trim() ? '#fff' : c.textTertiary,
+              color: inviteName.trim() ? c.textOnBrand : c.textTertiary,
             }}>
               {t('group_detail.add_to_group')}
             </Text>

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -56,6 +57,7 @@ export function BottomSheet({
   scroll?: boolean;
 }) {
   const c = useColors();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const alturaTeclado = useAlturaTeclado(insets.bottom);
   // Aero (etapa 2): la hoja flota como tarjeta — margen, radio en las cuatro
@@ -203,7 +205,13 @@ export function BottomSheet({
               {title ? (
                 <View style={[styles.titleRow, { borderBottomColor: divisor }]}>
                   <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>{title}</Text>
-                  <Pressable onPress={onClose} hitSlop={12} style={styles.closeBtn}>
+                  <Pressable
+                    onPress={onClose}
+                    hitSlop={12}
+                    style={styles.closeBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('common.close')}
+                  >
                     <Ionicons name="close" size={20} color={c.textTertiary} />
                   </Pressable>
                 </View>
