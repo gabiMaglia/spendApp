@@ -10,11 +10,13 @@ import { registrarFalloDeAplicacion, agotoReintentos } from '@/src/sync/nucleo/d
 import { cederHilo } from '@/src/sync/nucleo/cederHilo';
 import * as adaptador from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
 import { aplicarDeltaAcotado } from '@/src/sync/adaptadores/hushsplit/aplicarAcotado';
+import { crearPreparador } from '@/src/sync/adaptadores/hushsplit/prepararAplicacion';
 import { DRAIN_FETCH_LIMIT, DRAIN_MAX_PAGES } from './relectura';
 import { sigueSiendoLaClave } from './claveVigente';
 import { abrirSobre } from '@/src/sync/nucleo/abrirSobre';
 import { remitenteAExcluir } from './cursor';
 import { porRegistrar } from './registroDurable';
+import { generacionDePendiente } from './pendingDrain';
 import { cursorFinal, completoFinal, clasificarRetenidas, quitarNoResueltas, type Retenida } from '@/src/sync/nucleo/cierreDeDrenaje';
 import { chequearManifiestos } from './chequeoManifiesto';
 import type { DrainResult, DrainOptions } from '@/src/sync/puertos/puertos';
@@ -71,6 +73,7 @@ export async function drainGroup(
   const excluir = remitenteAExcluir(topic, deviceId);
   // SYN-3: lo aplicado se registra recién con los datos en disco (una vez por página).
   const aplicadas = porRegistrar(topic);
+  const preparar = crearPreparador(vigente);
 
   let cursor = sinceSeq;
   let applied = 0;
@@ -157,7 +160,12 @@ export async function drainGroup(
           continue;
         }
 
-        if (!vigente()) return cambio;
+        // T-320: cede el hilo mientras verifica. En esa espera pueden cambiar la
+        // cuenta, la clave o restaurarse un respaldo (marca el grupo pendiente):
+        // se vuelve a preguntar justo antes de aplicar.
+        const marca = generacionDePendiente(groupId);
+        await preparar(adaptador.acotar(delta, groupId).delta);
+        if (!vigente() || generacionDePendiente(groupId) !== marca) return cambio;
 
         // S3-A1: firma y cifrado sólo prueban quién mandó y que tiene la
         // clave del TOPIC — nunca acotan qué viene adentro.
