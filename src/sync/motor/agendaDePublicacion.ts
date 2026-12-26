@@ -125,6 +125,10 @@ export async function publishNow(
     enVuelo.delete(groupId);
   }
 
+  // T-343: con otra cuenta activa las marcas son las suyas. La de quien publicó
+  // queda puesta y se reintenta cuando vuelva a entrar.
+  if (useAuthStore.getState().currentUser?.id !== userId) return result;
+
   if (result.ok) {
     // Sólo baja si nadie marcó de nuevo mientras volaba (lo nuevo no iba en este sobre).
     limpiarPublicacionPendiente(groupId, version);

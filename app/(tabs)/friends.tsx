@@ -9,6 +9,7 @@ import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { useAuthStore } from '@/src/store/authStore';
+import { AvisoTotalParcial } from '@/src/components/AvisoTotalParcial';
 import { Fab, FabRow } from '@/src/components/Fab';
 import { SaldoNeto } from '@/src/components/SaldoNeto';
 import { TabHeader } from '@/src/components/TabHeader';
@@ -43,6 +44,7 @@ export default function FriendsScreen() {
 
   const {
     cur, personBalances, owedToYou, youOwe, owedToYouPending, youOwePending,
+    sinConvertirAFavor, sinConvertirEnContra, cargandoCotizaciones,
   } = useFriendsBalances(currentUser?.id ?? '');
   const { contacts, conHistorial, aQuienesDebo, handleRemove, handleSettle } = useFriendsContacts();
   const addSheet = useAddContactSheet();
@@ -104,6 +106,10 @@ export default function FriendsScreen() {
       </View>
 
       <TabHeader title={t('friends.title')} progress={progress} />
+
+      <AvisoTotalParcial
+        display={cur} owed={sinConvertirAFavor} owing={sinConvertirEnContra} cargando={cargandoCotizaciones}
+      />
 
       <FabRow>
         <Fab

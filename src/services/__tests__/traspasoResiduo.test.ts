@@ -15,6 +15,7 @@ import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances'
 import { deudasDelGrupo } from '@/src/algorithms/deudasDelGrupo';
 import { libroDeDeudas, saldoPendiente, estaTraspasado } from '@/src/algorithms/libroDeDeudas';
 import { traspasarGrupo } from '@/src/services/groupTraspaso';
+import { vioSucesor } from '@/src/store/archiveStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
@@ -287,5 +288,37 @@ describe('propiedad: el traspaso no crea ni pierde deuda', () => {
     const deB = casilleros(b);
     expect(deA.leDeben - deA.debe).toBe(neto);
     expect(deB).toEqual({ debe: deA.leDeben, leDeben: deA.debe });
+  });
+});
+
+describe('T-335', () => {
+  it('pagado el saldo pendiente, un gasto nuevo en el mismo sentido no lo hace reaparecer', () => {
+    const { a, nuevo } = traspasados();
+    const conHotel = enviar(con(telefono('b'), { expenses: [aMedias('hotel', 'g-viejo', 400000, 'b')] }), a);
+    const cartel = (t: Telefono) => saldoPendiente(t.groups.find(g => g.id === nuevo)!, t)?.deudas ?? [];
+    expect(cartel(conHotel).map(d => [d.deudor, d.monto])).toEqual([['a', 200000]]);
+
+    const pagado = con(conHotel, { payments: [pago('p', nuevo, 'a', 'b', 200000)] });
+    expect(cartel(pagado)).toEqual([]);
+    expect(cartel(con(pagado, { expenses: [aMedias('nuevo', nuevo, 60000, 'b')] }))).toEqual([]);
+  });
+
+  it('lo pagado cubre primero lo trasladado, no el saldo pendiente', () => {
+    const { a, nuevo } = traspasados();
+    // B le debe 500 (trasladado) y además 300 de un taxi que llega tarde.
+    const t = enviar(con(telefono('b'), { expenses: [aMedias('taxi', 'g-viejo', 60000, 'a')] }), a);
+    const cartel = (x: Telefono) => saldoPendiente(x.groups.find(g => g.id === nuevo)!, x)?.deudas.map(d => d.monto) ?? [];
+    expect(cartel(t)).toEqual([30000]);
+    expect(cartel(con(t, { payments: [pago('p1', nuevo, 'b', 'a', 50000)] }))).toEqual([30000]);
+    expect(cartel(con(t, { payments: [pago('p2', nuevo, 'b', 'a', 60000)] }))).toEqual([20000]);
+  });
+});
+
+describe('T-335 · la marca de «visto» es por par viejo y sucesor', () => {
+  it('haber visto un sucesor no alcanza para soltar el viejo por otro que no llegó', () => {
+    const { a, nuevo } = traspasados();
+    usar(a);
+    expect(vioSucesor('g-viejo', nuevo)).toBe(true);
+    expect(vioSucesor('g-viejo', 'otro')).toBe(false);
   });
 });

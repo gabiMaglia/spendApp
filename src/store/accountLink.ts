@@ -118,6 +118,7 @@ const kPersonalEntries = ranura('personal', 'entries_v1');
 const kPersonalBudget  = ranura('personal', 'budget_v1');
 const kGroupKeys       = ranura('groupkeys', DATA_KEY);
 const kArchived        = ranura('groups', 'archived_v1');
+const kVistos          = ranura('groups', 'traspasos_vistos_v1');
 const kBloqueados      = ranura('comments', 'bloqueados_v1');
 const kInbox           = ranura('notices', 'inbox_v1');
 const kContactPeers    = ranura('users', 'contact_peers_v1');
@@ -185,6 +186,7 @@ export function mergeAccounts(fromAccountId: string, toAccountId: string): Merge
   mergePersonal(fromAccountId, toAccountId, report, now);
   mergeGroupKeys(fromAccountId, toAccountId);
   mergeArchived(fromAccountId, toAccountId);
+  mergePendingDrain(fromAccountId, toAccountId, kVistos, 'groups'); // T-335
   mergeBloqueos(fromAccountId, toAccountId);
   mergeNotices(fromAccountId, toAccountId);
   mergeProfiles(fromAccountId, toAccountId);
@@ -256,9 +258,10 @@ function mergeAlias(fromAccountId: string, toAccountId: string): void {
 function mergePendingDrain(
   fromAccountId: string, toAccountId: string,
   clave: (uid: string) => string = kPendienteDrenaje,
+  bucket: SecureId = 'groupkeys',
 ): void {
   if (fromAccountId === toAccountId) return;
-  const storage = createSecureStorage('groupkeys');
+  const storage = createSecureStorage(bucket);
 
   const leer = (uid: string): string[] => {
     const raw = storage.getString(clave(uid));

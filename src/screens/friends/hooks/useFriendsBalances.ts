@@ -23,5 +23,8 @@ export function useFriendsBalances(currentUserId: string) {
     youOwe: debo.totalMinor,
     owedToYouPending: deben.pending && fxLoading,
     youOwePending: debo.pending && fxLoading,
+    sinConvertirAFavor: deben.unconverted,
+    sinConvertirEnContra: debo.unconverted,
+    cargandoCotizaciones: fxLoading,
   };
 }

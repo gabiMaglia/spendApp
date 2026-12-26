@@ -55,6 +55,23 @@ describe('BudgetSheet (T-313)', () => {
     expect(budget()).toMatchObject({ currency: 'ARS', monthlyAmount: 100_000 });
   });
 
+  it('T-342: cambiar el monto y volver al propuesto conserva lo guardado', () => {
+    usePersonalStore.setState({ budget: { currency: 'ARS', monthlyAmount: 100_000, includeOwedToMe: false } });
+    const r = abrir();
+    fireEvent.changeText(r.getByTestId('budget-input'), '9000');
+    fireEvent.changeText(r.getByTestId('budget-input'), '900');
+    fireEvent.press(r.getByTestId('budget-save'));
+    expect(budget()).toMatchObject({ currency: 'ARS', monthlyAmount: 100_000 });
+  });
+
+  it('T-342: escribir otro monto lo guarda en la moneda de pantalla', () => {
+    usePersonalStore.setState({ budget: { currency: 'ARS', monthlyAmount: 100_000, includeOwedToMe: false } });
+    const r = abrir();
+    fireEvent.changeText(r.getByTestId('budget-input'), '901');
+    fireEvent.press(r.getByTestId('budget-save'));
+    expect(budget()).toMatchObject({ currency: 'CLP', monthlyAmount: 901 });
+  });
+
   it('al reabrir muestra lo guardado, no el borrador anterior', () => {
     const r = abrir();
     fireEvent.changeText(r.getByTestId('budget-input'), '5');

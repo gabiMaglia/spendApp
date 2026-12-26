@@ -26,8 +26,8 @@ import { useColors } from '@/src/skins/useSkin';
  * Cada apertura parte de lo guardado, no del borrador anterior.
  *
  * Se escribe en la moneda de pantalla (T-313). Si el guardado está en otra, se
- * propone convertido, y mientras no se toque el monto se conserva tal cual:
- * cambiar sólo el toggle no reescribe el presupuesto.
+ * propone convertido, y mientras el monto sea el propuesto se conserva tal
+ * cual: cambiar sólo el toggle no reescribe el presupuesto.
  */
 export function BudgetSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const c = useColors();
@@ -49,6 +49,7 @@ export function BudgetSheet({ visible, onClose }: { visible: boolean; onClose: (
     setMinor,
   } = useAmountInput(display, inicial);
   const tocado = useRef(false);
+  const propuesto = useRef(inicial);
 
   useEffect(() => {
     if (!visible) return;
@@ -57,7 +58,9 @@ export function BudgetSheet({ visible, onClose }: { visible: boolean; onClose: (
   }, [visible, budget]);
   // Aparte: la cotización puede llegar con la hoja abierta.
   useEffect(() => {
-    if (visible && !tocado.current) setMinor(inicial);
+    if (!visible || tocado.current) return;
+    propuesto.current = inicial;
+    setMinor(inicial);
   }, [visible, inicial, setMinor]);
 
   function setBudgetInput(raw: string) {
@@ -66,7 +69,11 @@ export function BudgetSheet({ visible, onClose }: { visible: boolean; onClose: (
   }
 
   function handleSave() {
-    const conservar = !tocado.current && guardado > 0;
+    // Volver a mano al valor propuesto es no haberlo cambiado (T-342). Sin
+    // cotización se propone 0, y ahí borrar lo escrito sí cuenta.
+    const sinCambios = !tocado.current
+      || (propuesto.current > 0 && budgetAmount === propuesto.current);
+    const conservar = sinCambios && guardado > 0;
     setBudget({
       currency: conservar ? budget.currency : display,
       monthlyAmount: conservar ? guardado : budgetAmount,
