@@ -2,6 +2,7 @@ import React from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { Colors } from '@/src/constants/colors';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { avatarValido } from '@/src/services/avatarSize';
 
 const AVATAR_HUES: [string, string][] = [
   ['#E8965A', '#FFFFFF'],
@@ -57,7 +58,8 @@ export function Avatar({ name, size = 36, hue = 0, ring, photo }: AvatarProps) {
         },
       ]}
     >
-      {photo ? (
+      {/* SEG-1: cubre lo que ya estaba guardado antes del filtro de entrada. */}
+      {avatarValido(photo) ? (
         <Image
           source={{ uri: photo }}
           style={{ width: foto, height: foto, borderRadius: foto / 2 }}

@@ -30,3 +30,31 @@ export function avatarByteSize(dataUri: string): number {
 export function avatarCabe(dataUri: string): boolean {
   return avatarByteSize(dataUri) <= AVATAR_MAX_BYTES;
 }
+
+/**
+ * SEG-1: **la única puerta de una foto de perfil.** Sólo bytes embebidos, que es
+ * lo único que la app produce (`achicarAAvatar`). Una URL, propia o de otro,
+ * haría que el teléfono le pida la imagen a un tercero y le cuente quién mira y
+ * cuándo; por eso no hay lista de hosts permitidos: la foto de Google también se
+ * convierte a bytes antes de guardarse.
+ *
+ * La usan quien guarda (`userStore`), quien importa (`parseBackup`), quien
+ * publica (`myContactCard`) y quien dibuja (`Avatar`, por lo ya guardado).
+ */
+const DATA_URI_DE_FOTO = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+export function avatarValido(foto: unknown): foto is string {
+  // El tamaño primero: no se corre la regex sobre un texto arbitrariamente largo.
+  return typeof foto === 'string' && avatarCabe(foto) && DATA_URI_DE_FOTO.test(foto);
+}
+
+/**
+ * Quita del perfil una foto que no pasa, y nada más. Se borra la CLAVE (no se
+ * pone `null`, que significa «me saqué la foto»): así `preservarAvatar` conserva
+ * la que ya hubiera.
+ */
+export function sinFotoInvalida<T extends { avatar?: string | null }>(perfil: T): T {
+  if (perfil?.avatar === undefined || perfil.avatar === null || avatarValido(perfil.avatar)) return perfil;
+  const { avatar: _fuera, ...resto } = perfil;
+  return resto as T;
+}
