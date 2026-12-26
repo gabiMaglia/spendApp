@@ -50,3 +50,11 @@ describe('FilasDeReparto — «Por persona»', () => {
     expect(r.queryByTestId('percent-input-yo')).toBeNull();
   });
 });
+
+describe('FilasDeReparto — % con coma decimal (PLA-11)', () => {
+  it('«12,5» se rotula 12.5 %, el mismo con el que se calcula el monto', () => {
+    const r = render(filas({ percentSub: 'same', samePercent: '12,5' }));
+    expect(r.getByText('12.5%')).toBeTruthy();
+    expect(r.queryByText('12%')).toBeNull();
+  });
+});

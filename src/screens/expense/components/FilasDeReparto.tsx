@@ -10,7 +10,7 @@ import { UserAvatar } from '@/src/components/UserAvatar';
 import { useUserStore } from '@/src/store/userStore';
 import { useColors } from '@/src/skins/useSkin';
 import {
-  roundPct, type PercentSub, type SplitCalculado,
+  leerPorcentaje, roundPct, type PercentSub, type SplitCalculado,
 } from '@/src/screens/expense/repartoDeGasto';
 import type { SplitMode } from '@/src/types/models';
 
@@ -76,7 +76,7 @@ export function FilasDeReparto({
               <View style={{ alignItems: 'flex-end' }}>
                 {splitMode === 'percentage' && percentSub === 'same' && (
                   <Text style={[Typography.caption, { color: c.textTertiary }]}>
-                    {roundPct(parseFloat(samePercent) || 0)}%
+                    {roundPct(leerPorcentaje(samePercent))}%
                   </Text>
                 )}
                 <Text style={[Typography.amountS, { color: c.text }]}>
