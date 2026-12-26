@@ -73,9 +73,8 @@ describe('releerFaltantes — un manifiesto malformado bajo la ckey buscada', ()
 
     const digestDeclarado = await digestOfJson(malformado);
     const pendientes = await releerFaltantes(
-      GROUP_ID, 'yo', 'mi-device', TOPIC, key,
-      { key: keyRecord.key, epoch: keyRecord.epoch }, SENDER,
-      [{ ckey: CKEY, digest: digestDeclarado }],
+      GROUP_ID, 'yo', 'mi-device', TOPIC, key, SENDER,
+      [{ ckey: CKEY, digest: digestDeclarado }], () => true,
     );
 
     // Sigue faltante: un manifiesto roto nunca se acepta como "la rebanada
@@ -105,9 +104,8 @@ describe('releerFaltantes — un manifiesto malformado bajo la ckey buscada', ()
 
     const digestDeclarado = await digestOfJson(delta);
     const pendientes = await releerFaltantes(
-      GROUP_ID, 'yo', 'mi-device', TOPIC, key,
-      { key: keyRecord.key, epoch: keyRecord.epoch }, SENDER,
-      [{ ckey: CKEY, digest: digestDeclarado }],
+      GROUP_ID, 'yo', 'mi-device', TOPIC, key, SENDER,
+      [{ ckey: CKEY, digest: digestDeclarado }], () => true,
     );
 
     expect(pendientes).toEqual([]); // se encontró y se aplicó: ya no falta

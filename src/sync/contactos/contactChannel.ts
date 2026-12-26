@@ -277,6 +277,8 @@ export async function drainContacts(
 
   const r = await fetchSince(topic, sinceSeq, deviceId);
   if (!r.ok) return sinNovedades(sinceSeq);
+  // T-315: si la cuenta cambió esperando la red, nada de esto es de la nueva.
+  if (useAuthStore.getState().currentUser?.id !== me.id) return sinNovedades(sinceSeq);
 
   let added = 0;
   /** Buzones a los que hay que devolverles nuestra tarjeta. Ver abajo. */

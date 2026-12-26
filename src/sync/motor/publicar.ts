@@ -5,6 +5,7 @@ import { ensureIdentity } from '@/src/store/identityStore';
 import { signEnvelope } from '@/src/sync/nucleo/envelopeSign';
 import { recordError } from '@/src/services/errorLog';
 import { cederHilo } from '@/src/sync/nucleo/cederHilo';
+import { flushScopedWrites } from '@/src/store/userScope';
 import * as adaptador from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
 import { publicarPorCubos, type CampoDoc } from '@/src/sync/nucleo/publicarCubos';
 import { olvidarTopic as olvidarTopicDelLedger, olvidarCubo } from '@/src/sync/nucleo/sliceLedger';
@@ -176,10 +177,10 @@ export async function publishToGroup(
   // tomar el estado recién al turno de la cola evita que una llamada vieja
   // pise con un snapshot obsoleto a una más nueva (ADR-007 §T-191).
   const resultado = await encolarPorTopic(topic, async () => {
-    const doc = await adaptador.antesDePublicar(
-      adaptador.armar(groupId, currentUserId),
-      { groupId, deviceId, fromUserId: currentUserId },
-    );
+    const armado = adaptador.armar(groupId, currentUserId);
+    // T-315: lo que se va a dar por publicado tiene que estar ya en disco.
+    flushScopedWrites();
+    const doc = await adaptador.antesDePublicar(armado, { groupId, deviceId, fromUserId: currentUserId });
     const campos: CampoDoc[] = adaptador.campos.map(campo => ({
       campo,
       registros: (doc[campo] ?? []) as { id: string }[],

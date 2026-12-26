@@ -15,7 +15,7 @@ import { hapticAbrir } from '@/src/utils/haptics';
 /** Banda del medidor de presupuesto — con presupuesto configurado, o el estado vacío que ofrece configurarlo. */
 export function PersonalBudgetMeter({
   hasBudget, totalSpent, remaining, pct, effectiveBudget, cur,
-  personalPending, includeOwedToMe, owedToMe, onOpenBudgetSheet,
+  personalPending, owedInBudget, sinCotizacion, onOpenBudgetSheet,
 }: {
   hasBudget: boolean;
   totalSpent: number;
@@ -24,8 +24,10 @@ export function PersonalBudgetMeter({
   effectiveBudget: number;
   cur: CurrencyCode;
   personalPending: boolean;
-  includeOwedToMe: boolean;
-  owedToMe: number;
+  /** Lo que me deben que ya está sumado al presupuesto efectivo (0 = nada). */
+  owedInBudget: number;
+  /** El presupuesto no se puede convertir: su texto en la moneda original. */
+  sinCotizacion?: string;
   onOpenBudgetSheet: () => void;
 }) {
   const { t } = useTranslation();
@@ -72,13 +74,13 @@ export function PersonalBudgetMeter({
           </View>
           <View style={{ alignItems: 'flex-end', flexShrink: 0, marginLeft: 16 }}>
             <Text style={[Typography.label, styles.upper, { color: c.textTertiary }]}>
-              {remaining >= 0 ? t('personal.available') : t('personal.exceeded')}
+              {remaining >= 0 || sinCotizacion ? t('personal.available') : t('personal.exceeded')}
             </Text>
             <MoneyText
               minor={Math.abs(remaining)}
               code={cur}
               rollId="personal.disponible"
-              pending={personalPending}
+              pending={personalPending || !!sinCotizacion}
               pendingAccessibilityLabel={pendingCalculando}
               style={[Typography.amountM, { color: remaining >= 0 ? c.semantic.positive : c.semantic.negative }]}
             />
@@ -90,9 +92,11 @@ export function PersonalBudgetMeter({
         </View>
 
         <Text style={[Typography.caption, { color: c.textTertiary, textAlign: 'center' }]}>
-          {t('personal.budget_progress', { pct: Math.round(pct * 100), amount: formatMoney(effectiveBudget, cur) })}
-          {includeOwedToMe && owedToMe > 0
-            ? t('personal.budget_includes_owed', { amount: formatMoney(owedToMe, cur) })
+          {sinCotizacion
+            ? t('personal.budget_no_rate', { amount: sinCotizacion })
+            : t('personal.budget_progress', { pct: Math.round(pct * 100), amount: formatMoney(effectiveBudget, cur) })}
+          {!sinCotizacion && owedInBudget > 0
+            ? t('personal.budget_includes_owed', { amount: formatMoney(owedInBudget, cur) })
             : ''}
         </Text>
       </View>

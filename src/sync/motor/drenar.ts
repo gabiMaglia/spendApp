@@ -9,11 +9,12 @@ import { digestOfJson, type SliceManifest } from '@/src/sync/nucleo/manifest';
 import { registrarFalloDeAplicacion, agotoReintentos } from '@/src/sync/nucleo/drainFailures';
 import { cederHilo } from '@/src/sync/nucleo/cederHilo';
 import * as adaptador from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
-import * as appliedSlices from '@/src/sync/nucleo/appliedSlices';
 import { aplicarDeltaAcotado } from '@/src/sync/adaptadores/hushsplit/aplicarAcotado';
 import { DRAIN_FETCH_LIMIT, DRAIN_MAX_PAGES } from './relectura';
 import { sigueSiendoLaClave } from './claveVigente';
 import { abrirSobre } from '@/src/sync/nucleo/abrirSobre';
+import { remitenteAExcluir } from './cursor';
+import { porRegistrar } from './registroDurable';
 import { cursorFinal, completoFinal, clasificarRetenidas, quitarNoResueltas, type Retenida } from '@/src/sync/nucleo/cierreDeDrenaje';
 import { chequearManifiestos } from './chequeoManifiesto';
 import type { DrainResult, DrainOptions } from '@/src/sync/puertos/puertos';
@@ -62,6 +63,15 @@ export async function drainGroup(
   const record = useGroupKeyStore.getState().getKey(groupId)!;
   const topic = await deriveTopic(key, record.epoch);
 
+  // SYN-5: cuenta Y clave tienen que seguir siendo las del arranque antes de
+  // cada aplicación; con otra cuenta activa, los stores ya son los suyos.
+  const vigente = () => (useAuthStore.getState().currentUser?.id ?? null) === sesionAlArrancar
+    && sigueSiendoLaClave(groupId, record);
+  const cambio = { ok: false, reason: 'key_changed' } as const;
+  const excluir = remitenteAExcluir(topic, deviceId);
+  // SYN-3: lo aplicado se registra recién con los datos en disco (una vez por página).
+  const aplicadas = porRegistrar(topic);
+
   let cursor = sinceSeq;
   let applied = 0;
   let skipped = 0;
@@ -88,7 +98,7 @@ export async function drainGroup(
   let corteDeRed = false;
 
   paginas: for (let pagina = 0; pagina < maxPages; pagina++) {
-    const r = await fetchSince(topic, cursor, deviceId, pageLimit);
+    const r = await fetchSince(topic, cursor, excluir, pageLimit);
     if (!r.ok) {
       if (pagina === 0) return { ok: false, reason: r.reason, detail: r.detail };
       corteDeRed = true;
@@ -125,12 +135,7 @@ export async function drainGroup(
     // veces y en ese hueco puede haber pasado un logout o un cambio de
     // clave. Si algo cambió, la página se aborta ENTERA: nada se aplica ni
     // se mueve el cursor.
-    if (rebanadas.length > 0) {
-      const sesionSigueSiendoLaMisma = (useAuthStore.getState().currentUser?.id ?? null) === sesionAlArrancar;
-      if (!sesionSigueSiendoLaMisma || !sigueSiendoLaClave(groupId, record)) {
-        return { ok: false, reason: 'key_changed' };
-      }
-    }
+    if (rebanadas.length > 0 && !vigente()) return cambio;
 
     // T-158b: la foto previa se toma UNA sola vez, la primera vez que una
     // página trae rebanadas de datos que aplicar.
@@ -152,6 +157,8 @@ export async function drainGroup(
           continue;
         }
 
+        if (!vigente()) return cambio;
+
         // S3-A1: firma y cifrado sólo prueban quién mandó y que tiene la
         // clave del TOPIC — nunca acotan qué viene adentro.
         const descartes = await aplicarDeltaAcotado(groupId, currentUserId, delta);
@@ -160,9 +167,7 @@ export async function drainGroup(
         if (descartes.porDependencia > 0) {
           retenidasPorDependencia.push({ seq, ckey, sender, delta, senderKey, json });
         } else if (ckey) {
-          appliedSlices.registrar(adaptador.almacen, topic, sender, ckey, {
-            digest: await digestOfJson(json), seq, senderKey,
-          });
+          aplicadas.anotar(sender, ckey, { digest: await digestOfJson(json), seq, senderKey });
         }
       } catch (e) {
         // TEC-01: se anota y, con presupuesto, el cursor vuelve justo ANTES
@@ -171,11 +176,16 @@ export async function drainGroup(
         if (!agotoReintentos(topic, seq)) {
           void refreshPendingAuthors();
           salidaTemprana = { cursor: seq - 1 };
+          if (!vigente()) return cambio;
+          aplicadas.confirmar();
           break paginas;
         }
         skipped++;
       }
     }
+
+    if (!vigente()) return cambio;
+    aplicadas.confirmar();
 
     cursor = r.cursor;
     // T-147 (D4): página corta = fondo (con o sin `more` del servidor).
@@ -191,13 +201,12 @@ export async function drainGroup(
 
   for (const { seq, ckey, sender, delta, senderKey, json } of retenidasPorDependencia) {
     let siguePendiente = false;
+    if (!vigente()) return cambio;
     try {
       const descartes = await aplicarDeltaAcotado(groupId, currentUserId, delta);
       if (descartes.porDependencia === 0) {
         if (ckey) {
-          appliedSlices.registrar(adaptador.almacen, topic, sender, ckey, {
-            digest: await digestOfJson(json), seq, senderKey,
-          });
+          aplicadas.anotar(sender, ckey, { digest: await digestOfJson(json), seq, senderKey });
         }
       } else {
         siguePendiente = true;
@@ -213,6 +222,9 @@ export async function drainGroup(
     });
   }
 
+  if (!vigente()) return cambio;
+  aplicadas.confirmar();
+
   const { H, noResueltas } = clasificarRetenidas(resultadosRetenidas);
   quitarNoResueltas(recibidasPorRemitente, noResueltas);
 
@@ -220,12 +232,14 @@ export async function drainGroup(
   // fondo (`chequearManifiestos`, T-192 Task 4 — spec §7/§8 C5(c)/C6).
   if (completo && manifiestos.length > 0) {
     await chequearManifiestos(
-      groupId, currentUserId, deviceId, topic, key, record, manifiestos, recibidasPorRemitente, noResueltas,
+      groupId, currentUserId, excluir, topic, key, record, manifiestos, recibidasPorRemitente, noResueltas, vigente,
     );
   }
 
   // Refresco de claves de autor FUERA DE BANDA (T-041 · S4), sin `await`.
   void refreshPendingAuthors();
+
+  if (!vigente()) return cambio;
 
   const base = salidaTemprana ? salidaTemprana.cursor : cursor;
   return {
