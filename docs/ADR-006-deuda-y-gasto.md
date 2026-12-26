@@ -170,5 +170,5 @@ decidido por · PO · 2026-09-29
 
 T-225 dejó «con varios pagadores, la parte se reparte en proporción a lo que puso cada uno». En una cena de 100 pagada 50 y 50 a medias eso da dos deudas cruzadas de 25 y nadie puede salir del grupo. Dentro de un gasto se calcula por persona `puso − parte`; entre gastos distintos sigue sin compensarse.
 
-Vale sólo para gastos nuevos, marcados en el id (`n1_`): aplicarlo a los viejos reabriría pares ya saldados. Detalle y convivencia con 1.0.7 / 1.0.9 en `docs/ALGORITHMS.md` §3.
+Vale sólo para gastos nuevos, marcados en el id (`n1_`): aplicarlo a los viejos reabriría pares ya saldados. **Convivencia con 1.0.7 / 1.0.9:** esas versiones ven deudas cruzadas en un gasto nuevo, así que los pares pueden no coincidir entre teléfonos, con o sin salidas del grupo, y un pago hecho sobre un par puede dejar otros que se anulan entre sí. El neto de cada persona coincide siempre mientras nadie salga del grupo. Se resuelve actualizando todos los teléfonos. Casos en `docs/ALGORITHMS.md` §3.
 

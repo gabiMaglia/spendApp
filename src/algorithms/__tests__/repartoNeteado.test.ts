@@ -2,7 +2,9 @@ import { deudasDelGrupo, type DeudaPar } from '@/src/algorithms/deudasDelGrupo';
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
 import { idDeGastoNuevo, netaEnElGasto } from '@/src/algorithms/marcaDeReparto';
 import { materializeRecurring } from '@/src/services/materializeRecurring';
-import type { Expense, Payment, RecurringExpense } from '@/src/types/models';
+import { restaurarAlias } from '@/src/store/identityAlias';
+import { useAuthStore } from '@/src/store/authStore';
+import type { Expense, Payment, RecurringExpense, User } from '@/src/types/models';
 
 /**
  * T-322 (PLA-4): dentro de UN gasto marcado, sólo quien queda debiendo
@@ -106,6 +108,30 @@ describe('neteo dentro del gasto', () => {
     expect(ver(d)).toEqual(['b>a:25']);
     expect(netoDeDeudas(d)).toEqual(neto([e], uno));
     expect(deudasDelGrupo([e], [...uno, pago('b', 'a', 25)], gente)).toEqual([]);
+  });
+});
+
+// Los pares entre terceros no pueden depender de los alias de cada teléfono.
+describe('dos teléfonos: uno sabe que a2 y a son la misma persona', () => {
+  afterEach(() => { restaurarAlias([]); useAuthStore.setState({ currentUser: null }); });
+
+  const entrar = (yo: string, alias: string[]) => {
+    useAuthStore.setState({ currentUser: { id: yo, name: yo } as User });
+    restaurarAlias(alias);
+  };
+  const deTerceros = (d: DeudaPar[]) => ver(d.filter(x => x.deudor === 'c'));
+
+  it('100: pagan a y b, consumen a2 y c: C debe 25 y 25 en los dos', () => {
+    const e = gasto(nuevo(), { a: 50, b: 50 }, { a2: 50, c: 50 });
+
+    entrar('c', []);
+    expect(deTerceros(deudasDelGrupo([e], [], ['a', 'b', 'c']))).toEqual(['c>a:25', 'c>b:25']);
+
+    entrar('a', ['a2']);
+    const enA = deudasDelGrupo([e], [], ['a', 'a2', 'b', 'c']);
+    expect(deTerceros(enA)).toEqual(['c>a:25', 'c>b:25']);
+    expect(enA.some(x => x.deudor === x.acreedor)).toBe(false);
+    expect(netoDeDeudas(enA)).toEqual({ a: 0, b: 50, c: -50, d: 0 });
   });
 });
 

@@ -91,11 +91,14 @@ export function deudasDelGrupo(expenses: Expense[], payments: Payment[], miembro
 
   for (const e of expenses) {
     if (e.isDeleted) continue;
-    let partes = e.splits.map(s => ({ userId: idCanonico(s.userId), monto: s.amount }));
-    let pagadores = expensePayers(e).map(p => ({ userId: idCanonico(p.userId), monto: p.amount }));
+    // Con los ids del registro: los alias son de cada teléfono, y netear con
+    // ellos cambiaría los pares entre terceros. Se canonicaliza al sumar.
+    let partes = e.splits.map(s => ({ userId: s.userId, monto: s.amount }));
+    let pagadores = expensePayers(e).map(p => ({ userId: p.userId, monto: p.amount }));
     if (netaEnElGasto(e.id)) ({ partes, pagadores } = netear(partes, pagadores));
     const m = repartirEntrePagadores(partes, pagadores);
-    partes.forEach((s, i) => pagadores.forEach((p, j) => sumar(s.userId, p.userId, e.currency, m[i][j])));
+    partes.forEach((s, i) => pagadores.forEach((p, j) =>
+      sumar(idCanonico(s.userId), idCanonico(p.userId), e.currency, m[i][j])));
   }
 
   for (const p of payments) {
