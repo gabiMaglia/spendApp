@@ -9,6 +9,7 @@ import { useExpenseStore } from '@/src/store/expenseStore';
 import { useUserStore } from '@/src/store/userStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useSettingsStore } from '@/src/store/settingsStore';
+import { useCommentStore } from '@/src/store/commentStore';
 import { deudasDelGrupo } from '@/src/algorithms/deudasDelGrupo';
 import type { Expense, Group, User } from '@/src/types/models';
 
@@ -318,6 +319,23 @@ describe.each(['aero', 'default'] as const)('editar un gasto (skin %s)', skin =>
       const s = useExpenseStore.getState().expenses[0]!;
       expect([s.isDeleted, s.description, s.restoredById]).toEqual([false, 'Cena con postre', 'ua']);
       expect(router.back).toHaveBeenCalledTimes(1);
+    });
+
+    it('…y vuelven los comentarios borrados con el gasto, no los borrados antes', () => {
+      const comentario = (id: string, isDeleted = false) => ({
+        id, expenseId: 'e1', authorId: 'ub', text: id, createdAt: 1, updatedAt: 1, isDeleted,
+      });
+      useCommentStore.setState({ comments: [comentario('a'), comentario('viejo', true)], isLoading: false });
+      const p = abrir(gasto(), ['ua', 'ub'], skin);
+      p.describir();
+      act(() => {
+        useExpenseStore.getState().updateExpense('e1', { isDeleted: true, deletedById: 'ub' });
+        useCommentStore.getState().removeForExpense('e1');
+      });
+      p.guardar();
+      act(() => { botones().find(b => b.text === 'expense.restore_and_save')!.onPress!(); });
+      expect(useCommentStore.getState().comments.filter(x => !x.isDeleted).map(x => x.id)).toEqual(['a']);
+      expect(useExpenseStore.getState().expenses[0]!.description).toBe('Cena con postre');
     });
 
     it('el sumado que sale del grupo antes de guardar no entra, y la pantalla lo muestra', () => {

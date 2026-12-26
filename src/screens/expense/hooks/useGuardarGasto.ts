@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { hapticExito } from '@/src/utils/haptics';
 import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
+import { useRestoreExpense } from '@/src/screens/activity/hooks/useRestoreExpense';
 import { camposDePagador } from '@/src/screens/expense/pagadores';
 import type { RecurrenceValue } from '@/src/components/RecurrencePicker';
 import type { CurrencyCode } from '@/src/constants/currencies';
@@ -70,6 +71,7 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
   const updatePersonalEntry = usePersonalStore(s => s.updateEntry);
   const setLastPersonalCurrency = useSettingsStore(s => s.setLastPersonalCurrency);
   const addRecurring = useRecurringStore(st => st.addRecurring);
+  const restaurar = useRestoreExpense(f.currentUser);
 
   /** Desglose de pagadores listo para guardar (o el pagador único). */
   function payerFields(): { paidById: string; payers: Payer[] | undefined } {
@@ -173,18 +175,23 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
       { text: t('common.cancel'), style: 'cancel' },
       {
         text: t('expense.restore_and_save'),
-        onPress: () => { if (guardarEdicion(splitPayload, true)) router.back(); },
+        // Primero se restaura como desde Actividad (vuelven sus comentarios,
+        // que se reconocen por el sello del borrado) y recién después se guarda.
+        onPress: () => {
+          restaurar(f.expenseId!);
+          if (guardarEdicion(splitPayload)) router.back();
+        },
       },
     ]);
   }
 
   /** Devuelve false si no guardó (la pantalla queda abierta con el aviso). */
-  function guardarEdicion(splitPayload: Expense['splits'], restaurar = false): boolean {
+  function guardarEdicion(splitPayload: Expense['splits']): boolean {
     // Otro lo borró con el formulario abierto: guardar encima no se vería en
     // ningún lado. Se avisa y lo escrito queda en pantalla (T-334).
     const borrado = !f.original?.isDeleted
       && useExpenseStore.getState().expenses.find(e => e.id === f.expenseId)?.isDeleted;
-    if (borrado && !restaurar) {
+    if (borrado) {
       avisarBorrado(splitPayload);
       return false;
     }
@@ -204,7 +211,6 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
       ...(plataIntacta() ? {} : {
         amount: f.amount, ...payerFields(), splits: splitPayload, splitMode: f.splitMode,
       }),
-      ...(borrado ? { isDeleted: false, restoredById: f.currentUser!.id } : {}),
     };
     // T-178 (6.4): el mismo predicado que hoy sólo corre al publicar/recibir
     // corre ACÁ antes de escribir — si no, el registro queda huérfano en
