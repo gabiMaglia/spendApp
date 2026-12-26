@@ -2,6 +2,7 @@ import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useUserStore } from '@/src/store/userStore';
+import { ponerNombreAMisPerfilesViejos } from '@/src/store/misPerfilesViejos';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { useCommentStore } from '@/src/store/commentStore';
 import { observeRecords, type LocalCore } from '@/src/sync/confianza/recordHealth';
@@ -121,6 +122,7 @@ export function applyDelta(delta: SyncDelta, currentUserId: string): void {
    */
   const externalUsers = delta.users.filter(u => !mismaPersona(u.id, currentUserId));
   useUserStore.getState().mergeUsers(externalUsers);
+  ponerNombreAMisPerfilesViejos(delta.users);
 
   // Las plantillas recurrentes viajan como cualquier otro registro (LWW).
   // Los deltas viejos no las traen: se toleran con ?? [] en vez de romper.
