@@ -11,6 +11,7 @@ import { topicsDeLaCuenta } from './deleteTopics';
 import { gruposParaSalir } from './salidasAlBorrar';
 import { estadosFinales } from './estadoFinalDeBorrado';
 import { anotarCuentasBorradas, olvidarCuentasBorradas, purgarCuentasBorradas } from './cuentasBorradas';
+import { limpiarCacheDeArchivos } from './cacheDeArchivos';
 import { cerrarEnvios, abrirEnvios, esperarEnviosEnVuelo } from '@/src/sync/adaptadores/supabase/compuerta';
 import { vaciarCola } from '@/src/sync/motor/relayQueue';
 import { deviceId } from '@/src/sync/motor/cursor';
@@ -317,6 +318,9 @@ function salir(diario: DeleteJournal): void {
   diario.salio = true;
   guardar(diario);
   intentar(purgarCuentasBorradas);
+  // Con otra persona adentro puede haber un recibo elegido y sin guardar: esos
+  // archivos se van en el próximo arranque (T-367).
+  if (!useAuthStore.getState().currentUser) intentar(limpiarCacheDeArchivos);
 }
 
 function resultado(diario: DeleteJournal, prendaDestruida: boolean): DeleteOutcome {

@@ -23,6 +23,7 @@ import { useThemeStore } from '@/src/store/themeStore';
 import { rehydrateForActiveUser, subscribeSessionRehydrate } from '@/src/store/session';
 import { registrarVaciadoEnBackground } from '@/src/store/flushOnBackground';
 import { iniciarReintentoDeBorrado } from '@/src/services/reintentoDeBorrado';
+import { limpiarCacheDeArchivos } from '@/src/services/cacheDeArchivos';
 import { purgarCuentasBorradas } from '@/src/services/cuentasBorradas';
 import { tomarEnlacePendiente } from '@/src/utils/enlacePendiente';
 import { useEnlacesEntrantes } from '@/src/hooks/useEnlacesEntrantes';
@@ -108,7 +109,8 @@ function AuthGuard() {
       // Va en el layout raíz y no en la re-hidratación por cuenta porque
       // después de borrar NO hay cuenta activa que la dispare.
       bajaReintento = iniciarReintentoDeBorrado();
-      // La huella de una cuenta borrada no vive más de 30 días (T-359).
+      // Caché de sesiones anteriores (T-367) y huella vencida (T-359).
+      limpiarCacheDeArchivos();
       purgarCuentasBorradas();
     })();
 
