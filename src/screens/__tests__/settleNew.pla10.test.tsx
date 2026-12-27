@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import SettleNewScreen from '@/app/settle/new';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
@@ -135,5 +135,34 @@ describe('Saldar «Todo» con «De:» en otra persona', () => {
     expect(p.r.getByDisplayValue(/^600(,00)?$/)).toBeTruthy();
     p.guardar();
     expect(pagos().map(x => [x.toUserId, x.amount])).toEqual([['ana', 60000]]);
+  });
+
+  it('T-362: re-elegir «De:» desde «todo» deja un monto que se puede registrar', () => {
+    const p = abrir();
+    p.todo();
+    p.deMi();
+    p.guardar();
+    expect(pagos().map(x => [x.toUserId, x.amount])).toEqual([['ana', 60000]]);
+  });
+
+  it('T-362: re-elegir el mismo grupo desde «todo», también', () => {
+    const p = abrir();
+    p.todo();
+    fireEvent.press(p.r.getByText('Viaje'));
+    fireEvent.press(p.r.getAllByText('Viaje').at(-1)!);
+    p.guardar();
+    expect(pagos().map(x => [x.toUserId, x.amount])).toEqual([['ana', 60000]]);
+  });
+});
+
+describe('T-362: el grupo se cierra con Saldar abierto', () => {
+  afterEach(() => { useArchiveStore.setState({ archivedIds: [], reasons: {} }); });
+
+  it.each(['manual', 'limit'] as const)('archivado (%s): no registra el pago', razón => {
+    const p = abrir();
+    act(() => { useArchiveStore.getState().setArchived('g1', true, razón); });
+    p.guardar();
+    expect(pagos()).toEqual([]);
+    expect(p.r.getByText('groups.archived_readonly_hint')).toBeTruthy();
   });
 });

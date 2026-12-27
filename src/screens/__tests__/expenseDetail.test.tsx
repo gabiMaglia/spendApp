@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import ExpenseDetailScreen from '@/app/expense/[id]';
@@ -185,6 +185,17 @@ describe('grupo archivado: solo lectura (revisión final, Important #5b)', () =>
     );
     // No se borró nada.
     expect(useExpenseStore.getState().expenses[0]!.isDeleted).toBe(false);
+  });
+
+  it('T-362: archivado con la pantalla abierta, tampoco deja comentar', () => {
+    useArchiveStore.setState({ archivedIds: [], reasons: {} });
+    const { getByPlaceholderText, getByLabelText } = render(<ExpenseDetailScreen />);
+    fireEvent.changeText(getByPlaceholderText('comments.placeholder'), 'Che, esto ya cerró');
+    act(() => { useArchiveStore.getState().setArchived('g1', true, 'limit'); });
+    fireEvent.press(getByLabelText('comments.send'));
+    expect(useCommentStore.getState().comments).toHaveLength(0);
+    // Lo escrito no se pierde.
+    expect(getByPlaceholderText('comments.placeholder').props.value).toBe('Che, esto ya cerró');
   });
 
   it('comentar en un grupo archivado no agrega el comentario: avisa que está archivado', () => {

@@ -23,7 +23,8 @@ export type CommentThreadProps = {
   currentUserId: string;
   /** Nombre a mostrar para cada autor. */
   authorName: (userId: string) => string;
-  onAdd: (text: string) => void;
+  /** `false` = no entró y el borrador se queda. */
+  onAdd: (text: string) => boolean | void;
   onDelete: (commentId: string) => void;
   /** El campo tomó el foco: la pantalla lo lleva arriba del teclado. */
   onInputFocus?: () => void;
@@ -54,7 +55,7 @@ export function CommentThread({
   const send = useUnaSolaVez(() => {
     if (!canSend) return false;
     hapticConfirmar();
-    onAdd(draft.trim());
+    if (onAdd(draft.trim()) === false) return false;
     setDraft('');
     return true;
   }, canSend);

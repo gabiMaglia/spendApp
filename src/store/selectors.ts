@@ -10,6 +10,7 @@ import { useGroupStore } from './groupStore';
 import { useExpenseStore } from './expenseStore';
 import { usePaymentStore } from './paymentStore';
 import { useUserStore } from './userStore';
+import { useArchiveStore } from './archiveStore';
 import { usePersonalStore } from './personalStore';
 
 // ── Balance de un grupo específico para un usuario ───────────────────────────
@@ -66,6 +67,13 @@ export function useGroupBalance(groupId: string, userId: string): GroupBalanceEn
 
 export function useGroupExpenseCount(groupId: string): number {
   return useExpenseStore(s => s.expenses.filter(e => e.groupId === groupId && !e.isDeleted).length);
+}
+
+// ── Grupo archivado (solo lectura) ──────────────────────────────────────────
+
+// Se suscribe al dato y no a `isArchived`: archivarse con la pantalla abierta la repinta.
+export function useGrupoArchivado(groupId: string | undefined): boolean {
+  return useArchiveStore(s => !!groupId && s.isArchived(groupId));
 }
 
 // ── Te deben / Debés, deuda direccional y balances por persona ────────────────

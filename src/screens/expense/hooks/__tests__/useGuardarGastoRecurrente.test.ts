@@ -2,6 +2,7 @@ import { renderHook } from '@testing-library/react-native';
 
 import { useGuardarGasto, type FormularioDeGasto } from '../useGuardarGasto';
 import { useRecurringStore } from '@/src/store/recurringStore';
+import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { splitsDePlantilla } from '@/src/algorithms/recurringSplits';
@@ -34,7 +35,10 @@ function form(over: Partial<FormularioDeGasto>): FormularioDeGasto {
   } as FormularioDeGasto;
 }
 
-beforeEach(() => useRecurringStore.setState({ recurring: [] }));
+beforeEach(() => {
+  useRecurringStore.setState({ recurring: [] });
+  useGroupStore.setState({ groups: [{ id: 'g1', memberIds: ['a', 'b', 'c'], isDeleted: false } as never] });
+});
 
 describe('plantilla recurrente al guardar un gasto', () => {
   it('en porcentaje guarda los % y reproduce el reparto que vio el usuario', () => {

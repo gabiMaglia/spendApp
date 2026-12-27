@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import { hapticExito } from '@/src/utils/haptics';
 import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
+import { rechazaCambios } from '@/src/services/grupoCerrado';
 import { useRestoreExpense } from '@/src/screens/activity/hooks/useRestoreExpense';
 import { camposDePagador } from '@/src/screens/expense/pagadores';
 import type { RecurrenceValue } from '@/src/components/RecurrencePicker';
@@ -57,6 +58,8 @@ export type FormularioDeGasto = {
   recurrence: RecurrenceValue;
   needsAd: boolean;
   canSave: boolean;
+  /** Por qué no se puede guardar, para explicarlo si cambia con un aviso abierto. */
+  freno: { percentError: boolean; avisoPagadores?: string };
 };
 
 /**
@@ -274,6 +277,8 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
     return true;
   }
 
+  const cerrado = () => f.hasGroup && rechazaCambios(f.groupId, f.currentUser?.id, t);
+
   /** Devuelve true si guardó. */
   function guardar(): boolean {
     if (!f.canSave || !f.currentUser) return false;
@@ -282,7 +287,7 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
     // Cuando exista el anuncio, acá va: mostrarlo y guardar recién al terminar.
     // Hasta entonces `needsAd` es siempre false — un `return` seco dejaba el
     // botón muerto y la app sin poder guardar gastos, en silencio.
-    if (f.needsAd) return false;
+    if (f.needsAd || cerrado()) return false;
 
     const splitPayload = partesAGuardar();
 
@@ -293,10 +298,19 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
     return guardo;
   }
 
+  // Sin restaurar: se queda en la edición diciendo por qué no se guardó.
+  function explicarFreno() {
+    const { percentError, avisoPagadores } = f.freno;
+    if (percentError) Alert.alert(t('expense.percent_over_100'));
+    else if (avisoPagadores) Alert.alert(avisoPagadores);
+  }
+
   // El aviso queda abierto mientras llega la sync: al confirmar se guarda lo que
   // la pantalla muestra en ese momento (p. ej. sin quien salió del grupo).
   confirmarRestaurar.current = () => {
-    if (f.canSave && guardarEdicion(partesAGuardar(), true)) router.back();
+    if (cerrado()) return;
+    if (!f.canSave) { explicarFreno(); return; }
+    if (guardarEdicion(partesAGuardar(), true)) router.back();
   };
 
   return useUnaSolaVez(guardar);
