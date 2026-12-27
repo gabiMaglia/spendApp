@@ -3,7 +3,7 @@
  * mano: no se archiva, se saldan y borran gastos, y se traspasa.
  */
 import React from 'react';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 
 import GroupDetailScreen from '@/app/groups/[id]';
 import { applyDueRecurring } from '@/src/store/session';
@@ -15,6 +15,8 @@ import { usePaymentStore } from '@/src/store/paymentStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { cierreDeGrupo, cierreParaTraspaso } from '@/src/services/grupoCerrado';
 import { traspasarGrupo } from '@/src/services/groupTraspaso';
+import { cancelarRecurrente, pausarRecurrente, reanudarRecurrente } from '@/src/services/recurrentes';
+import { cuotasEnEspera } from '@/src/services/recurrentesDelTraspaso';
 import type { Expense, Group, RecurringExpense, User } from '@/src/types/models';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
@@ -75,7 +77,7 @@ it('lleno por recurrentes: no se archiva, se puede saldar y borrar, y no genera 
 it('el detalle muestra el mismo aviso y botón que al llegar a mano', () => {
   const r = render(<GroupDetailScreen />);
   expect(r.getByTestId(BANNER)).toBeTruthy();
-  expect(r.getByText('groups.limit_blocked_hint')).toBeTruthy();
+  expect(r.getByText('groups.limit_blocked_detail')).toBeTruthy();
 
   fireEvent.press(r.getByText('groups.limit_warning_action'));
   fireEvent.press(r.getByTestId('traspaso-confirmar-btn'));
@@ -127,6 +129,53 @@ it('las cuotas que genera otro teléfono no lo archivan ni lo traban, y no se du
 
   expect(cuotas().map(e => e.id)).toEqual([`rec_r1_${d(2, 10)}`, marzo.id]);
   expect(delGrupo(nuevo.id).map(e => e.amount)).toEqual([449 * 100 + 2 * 15000]);
+});
+
+describe('D-2: frenar una plantilla en un grupo lleno carga antes lo vencido', () => {
+  beforeEach(() => {
+    useRecurringStore.setState({
+      recurring: useRecurringStore.getState().recurring.map(t => ({ ...t, createdById: 'yo' })),
+    });
+    irA(d(4, 20));
+  });
+
+  it.each([
+    ['cancelar', () => cancelarRecurrente('r1')],
+    ['pausar y reanudar', () => { pausarRecurrente('r1'); reanudarRecurrente('r1'); }],
+  ])('%s', (_caso, frenar) => {
+    frenar();
+
+    expect(cuotas().map(e => e.date)).toEqual([d(2, 10), d(3, 10), d(4, 10)]);
+    const nuevo = traspasar();
+    expect(delGrupo(nuevo.id).map(e => e.amount)).toEqual([449 * 100 + 3 * 15000]);
+  });
+});
+
+describe('la hoja de traspaso avisa de las cuotas en espera', () => {
+  const LINEA = /groups\.traspaso_cuotas_en_espera/;
+  const abrir = () => {
+    const r = render(<GroupDetailScreen />);
+    fireEvent.press(r.getByText('groups.limit_warning_action'));
+    return r;
+  };
+  const casa = () => useGroupStore.getState().groups[0]!;
+
+  it('cuenta las que se van a cargar, sin las que ya llegaron', () => {
+    irA(d(4, 20));
+    expect(cuotasEnEspera(casa(), d(4, 20))).toBe(2);
+    const marzo = { ...cuotas()[0]!, id: `rec_r1_${d(3, 10)}`, date: d(3, 10) };
+    useExpenseStore.getState().mergeExpenses([marzo]);
+    expect(cuotasEnEspera(casa(), d(4, 20))).toBe(1);
+  });
+
+  it('muestra la línea cuando las hay', () => {
+    irA(d(4, 20));
+    expect(abrir().getByText(LINEA)).toHaveTextContent(/"count":2/);
+  });
+
+  it('no la muestra sin cuotas pendientes', () => {
+    expect(abrir().queryByText(LINEA)).toBeNull();
+  });
 });
 
 describe('archivado por límite sin marca: puede estar ya traspasado desde 1.0.9', () => {

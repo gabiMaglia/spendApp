@@ -46,7 +46,7 @@ export function AvisosDeGrupo({
         <View testID="traspaso-banner" style={[styles.avisoTraspaso, { backgroundColor: c.semantic.warningSoft }]}>
           <Text style={[Typography.bodyS, { color: c.semantic.warning }]}>
             {estaBloqueado(cantidadGastos)
-              ? t('groups.limit_blocked_hint')
+              ? t('groups.limit_blocked_detail')
               : t('groups.limit_warning_body', { count: cantidadGastos })}
           </Text>
           <Pressable

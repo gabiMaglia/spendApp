@@ -283,9 +283,10 @@ function rostersVigentes(): Record<string, string[]> {
  * cuenta. Es idempotente (cada plantilla recuerda su último vencimiento), así
  * que llamarlo de más no duplica nada.
  *
- * `traspasando`: el grupo que se está por traspasar, al que no le corre el tope.
+ * `sinTope`: el grupo al que no le corre el tope de gastos, porque se está por
+ * traspasar o por frenar una de sus plantillas.
  */
-export function applyDueRecurring(now: number = Date.now(), traspasando?: string): void {
+export function applyDueRecurring(now: number = Date.now(), sinTope?: string): void {
   const templates = useRecurringStore.getState().recurring;
   if (templates.length === 0) return;
 
@@ -302,7 +303,7 @@ export function applyDueRecurring(now: number = Date.now(), traspasando?: string
   // Uno lleno tampoco (T-369): queda igual que llenado a mano, sin archivar, y
   // al bajar del tope se pone al día.
   const gastos = useExpenseStore.getState().expenses;
-  const lleno = (groupId: string) => groupId !== traspasando
+  const lleno = (groupId: string) => groupId !== sinTope
     && estaBloqueado(gastos.filter(e => e.groupId === groupId && !e.isDeleted).length);
   const templatesActivas = templates.filter(t =>
     t.groupId === '' || (!isArchived(t.groupId) && !borrados.has(t.groupId) && !lleno(t.groupId)));
