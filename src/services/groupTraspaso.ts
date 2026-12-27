@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { Group } from '@/src/types/models';
-import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
-import { buildCarryOverExpenses } from '@/src/algorithms/groupCarryOver';
+import { buildCarryOverExpenses, saldosCierran } from '@/src/algorithms/groupCarryOver';
+import { saldosVisibles } from '@/src/algorithms/deudasDelGrupo';
 import { cierreParaTraspaso } from '@/src/services/grupoCerrado';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
@@ -94,7 +94,13 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   const { payments } = usePaymentStore.getState();
   // Con el saldo pendiente de un traspaso anterior, si lo hubiera.
   const libro = libroDeDeudas(grupoViejo, { groups: useGroupStore.getState().groups, expenses, payments });
-  const balances = calculateBalancesByCurrency(libro.expenses, libro.payments, grupoViejo.memberIds);
+  const balances = saldosVisibles(libro.expenses, libro.payments, grupoViejo.memberIds);
+
+  // Antes de escribir nada: el traspaso no queda a medias.
+  if (!saldosCierran(balances)) {
+    recordError({ message: 'traspaso cancelado: los saldos no cierran', fatal: false });
+    throw new Error('traspaso con saldos que no cierran');
+  }
 
   const generadas = cuotasGeneradas(grupoViejo.id, ahora + MARGEN_DE_CUOTA_MS);
   const nombresExistentes = useGroupStore.getState().groups
