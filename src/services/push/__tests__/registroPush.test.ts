@@ -181,8 +181,9 @@ describe('baja', () => {
     t.deps.hayRegistro.escribir(true);
     const enVuelo = t.reg.sincronizar();
     await jest.advanceTimersByTimeAsync(0); // ya está esperando el token
-    await t.reg.darDeBaja();
+    const baja = t.reg.darDeBaja(); // espera su turno detrás del alta
     soltar(T1);
+    await baja;
     await enVuelo;
     expect(t.registrar).not.toHaveBeenCalled();
   });
