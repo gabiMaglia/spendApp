@@ -4,7 +4,8 @@ import { Alert } from 'react-native';
 import { useAvisoDeSaldoSinCobrar } from '@/src/hooks/useAvisoDeSaldoSinCobrar';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
-import { gasto, grupo } from '@/src/test-utils/dosTelefonos';
+import { usePaymentStore } from '@/src/store/paymentStore';
+import { gasto, grupo, pago } from '@/src/test-utils/dosTelefonos';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
 jest.mock('react-i18next', () => ({
@@ -21,6 +22,8 @@ beforeEach(() => {
   alerta.mockClear();
   useGroupStore.setState({ groups: [grupo({ memberIds: ['a'] })] }); // B salió
   useExpenseStore.setState({ expenses: [e] });
+  // B pagó su parte antes de irse: tocar el gasto es lo que descuadra (T-400).
+  usePaymentStore.setState({ payments: [pago('pb', 'g-viejo', 'b', 'a', 50000)] });
 });
 
 it('avisa y no escribe hasta que se confirma', () => {
@@ -46,4 +49,14 @@ it.each([
   boton(1).onPress!();
   expect(escribir).not.toHaveBeenCalled();
   expect(alerta.mock.calls[1]![0]).toBe('expense.changed_while_confirming_title');
+});
+
+// Sin los pagos, borrar lo de alguien que ya pagó parece no mover nada.
+it('cuenta los pagos: borrar lo que quien salió ya pagó avisa', () => {
+  const tres = gasto({ id: 'e1', amount: 90000, splits: ['a', 'b', 'c']
+    .map(userId => ({ userId, amount: 30000, isPaid: false })) });
+  useGroupStore.setState({ groups: [grupo({ memberIds: ['a', 'b'] })] });
+  useExpenseStore.setState({ expenses: [tres] });
+  usePaymentStore.setState({ payments: [pago('pc', 'g-viejo', 'c', 'a', 30000)] });
+  expect(avisar()('e1', { isDeleted: true }, jest.fn())).toBe(true);
 });
