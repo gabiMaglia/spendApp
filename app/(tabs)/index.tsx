@@ -61,7 +61,8 @@ export default function PersonalScreen() {
   const barra = useRellenoBarraPestanas();
 
   const { cur, monthEntries, entriesOrdenadas, totalIncome, totalExpense, totalGroup,
-    totalSpent, positiveCarryover, pendientes, pendientesAFavor, personalPending } = usePersonalMonthTotals(activeMonth);
+    totalSpent, positiveCarryover, pendientes, pendientesAFavor, personalPending,
+    cargandoCotizaciones } = usePersonalMonthTotals(activeMonth);
   const { currentUser, owedToMe, youOwe, misGrupos, sinConvertirAFavor, sinConvertirEnContra,
     deudasPendientes } = usePersonalDebtsAndGroups();
   const movimientos = useMovimientosPersonales();
@@ -75,7 +76,7 @@ export default function PersonalScreen() {
     ? [{ currency: budget.currency, minor: budget.monthlyAmount }] : [];
   const aFavorSinConvertir = [...pendientesAFavor, ...(deudasPendientes ? [] : sinConvertirAFavor)];
   const enContraSinConvertir = deudasPendientes ? [] : sinConvertirEnContra;
-  const hayAviso = pendientes.length + aFavorSinConvertir.length
+  const hayAviso = !cargandoCotizaciones && pendientes.length + aFavorSinConvertir.length
     + enContraSinConvertir.length + presupuestoSinConvertir.length > 0;
   const handleRemove = useRemoveEntry();
 

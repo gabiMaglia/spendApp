@@ -3,6 +3,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { NavigationContext } from '@react-navigation/native';
 import GroupsScreen from '@/app/(tabs)/groups';
 import FriendsScreen from '@/app/(tabs)/friends';
+import PersonalScreen from '@/app/(tabs)/index';
 import { ensureRates } from '@/src/services/fx';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
@@ -10,12 +11,13 @@ import { useArchiveStore } from '@/src/store/archiveStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useSettingsStore } from '@/src/store/settingsStore';
+import { usePersonalStore } from '@/src/store/personalStore';
 import type { Expense, Group, User } from '@/src/types/models';
 
 /** T-340: un total al que le falta una moneda lo dice, en Grupos y en Amigos. */
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() }, useLocalSearchParams: () => ({}) }));
 jest.mock('@/src/services/fx', () => ({
   ...jest.requireActual('@/src/services/fx'),
   readCache: () => null,
@@ -66,6 +68,7 @@ describe.each([['Grupos', GroupsScreen], ['Amigos', FriendsScreen]])('%s', (_n, 
     await act(async () => {});
     expect(r.queryByText('fx.partial_title')).toBeNull();
   });
+
 });
 
 it('con la pestaña sin foco no salta encima de otra pantalla', async () => {
@@ -76,4 +79,24 @@ it('con la pestaña sin foco no salta encima de otra pantalla', async () => {
   await waitFor(() => expect(cotizar).toHaveBeenCalled());
   await act(async () => {});
   expect(r.queryByTestId('owed-EUR')).toBeNull();
+});
+
+describe('Personal (T-351)', () => {
+  beforeEach(() => {
+    usePersonalStore.setState({ entries: [{
+      id: 'p1', kind: 'expense', description: 'x', amount: 500, currency: 'USD',
+      category: 'other', date: Date.now(), createdAt: 0, updatedAt: 0, isDeleted: false,
+    }] as never });
+  });
+  afterEach(() => { usePersonalStore.setState({ entries: [] }); });
+
+  it('no avisa un total parcial mientras la cotización está en camino', () => {
+    cotizar.mockReturnValue(new Promise(() => {}));
+    expect(render(<PersonalScreen />).queryByText('fx.partial_title')).toBeNull();
+  });
+
+  it('si la cotización no llega, avisa', async () => {
+    const r = render(<PersonalScreen />);
+    expect(await r.findByTestId('unconverted-USD')).toBeTruthy();
+  });
 });

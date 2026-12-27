@@ -58,5 +58,6 @@ export function usePersonalMonthTotals(activeMonth: string) {
     totalIncome, totalExpense, totalGroup, totalSpent,
     positiveCarryover, negativeCarryover,
     pendientes, pendientesAFavor, personalPending,
+    cargandoCotizaciones: fxLoading,
   };
 }
