@@ -176,3 +176,21 @@ describe('adoptarRespaldoDeInvitado (T-249)', () => {
     expect(buildBackup().ownerId).toBe(DUENO.id);
   });
 });
+
+describe('lo que el diálogo dice que se pierde (T-411)', () => {
+  it('el nombre, la foto y las preferencias del invitado actual no quedan', () => {
+    useAuthStore.setState({ currentUser: user('invitado-nuevo', { name: 'Fulano', avatar: 'data:image/png;base64,AA' }) });
+    const s = useSettingsStore.getState();
+    s.setDisplayCurrency('EUR');
+    s.setSkin('default');
+    s.setNotifExpenses(false);
+    const respaldo = respaldoDeInvitado();
+
+    adoptarRespaldoDeInvitado(respaldo, respaldoDeInvitadoAdoptable(respaldo)!);
+
+    const yo = useAuthStore.getState().currentUser!;
+    expect([yo.name, yo.avatar]).toEqual(['Gabi', undefined]);
+    const ahora = useSettingsStore.getState();
+    expect([ahora.displayCurrency, ahora.skin, ahora.notifExpenses]).toEqual(['USD', 'aero', true]);
+  });
+});

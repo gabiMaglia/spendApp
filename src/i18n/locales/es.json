@@ -541,7 +541,7 @@
     "foreign_body": "Es de otra cuenta. Vas a importar sus datos, pero NO sus claves: no vas a poder sincronizar con esos grupos.",
     "foreign_confirm": "Importar igual",
     "guest_title": "Este respaldo es de un invitado",
-    "guest_body": "Podés seguir como {{name}}: recuperás tus grupos, claves y contactos como estaban. Si cancelás, no se importa nada.",
+    "guest_body": "Podés seguir como {{name}}: recuperás tus grupos, claves y contactos como estaban. Se pierden el nombre, la foto, la moneda, el diseño y los avisos que tengas ahora como invitado. Si cancelás, no se importa nada.",
     "guest_confirm": "Seguir como {{name}}"
   },
   "tabs": {
