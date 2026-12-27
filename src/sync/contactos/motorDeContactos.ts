@@ -12,7 +12,7 @@ import { secretosViejos } from './buzonesViejos';
 import { misIdentidades } from '@/src/store/identityAlias';
 import { encolar } from '@/src/sync/motor/relayQueue';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
-import { anotarLlegadas, recibirPendientes } from './llegadas';
+import { anotarLlegadas, anotarReenvios, recibirPendientes } from './llegadas';
 import { readCursorDeContactos, writeCursor, deviceId } from '@/src/sync/motor/cursor';
 import { flushScopedWrites, activeUserId } from '@/src/store/userScope';
 import { syncableGroupIds, publishNow } from '@/src/sync/motor/agendaDePublicacion';
@@ -275,6 +275,7 @@ async function drenarBuzon(
     flushScopedWrites();
     writeCursor(topic, r.cursor);
     anotarLlegadas(r.joinedGroups);
+    anotarReenvios(r.reenviados);
 
     // T-136: va ANTES del drainNow/joined-groups — ese bloque puede tirar y
     // se comería el aviso de un conflicto de clave ya persistido.

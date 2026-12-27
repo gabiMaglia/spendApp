@@ -11,6 +11,7 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { claveLocalVinoDeContacto, olvidarOfertas } from '@/src/sync/invitaciones/groupKeyOffers';
 import { marcarConTopic, limpiarPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
+import { salidasPendientes } from '@/src/sync/motor/publicacionPendiente';
 import { borrarCopiaDeGrupo } from '@/src/services/borrarCopiaDeGrupo';
 
 const storage = createSecureStorage('groupkeys');
@@ -30,6 +31,8 @@ type Llegada = {
   espera: number;
   /** Primera lectura que no lo trajo. */
   desde?: number;
+  /** Reingreso: releer el buzón desde cero antes de publicar nada. */
+  releer?: boolean;
 };
 
 export type GrupoLlegado = { groupId: string; avisar: boolean };
@@ -56,6 +59,22 @@ const nueva = (copia: boolean, avisar: boolean): Llegada => ({ copia, avisar, pr
 /** Claves recién adoptadas. Se anotan antes de bajar, por si la app se cierra. */
 export function anotarLlegadas(groupIds: string[]): void {
   for (const id of groupIds) guardar(id, nueva(Boolean(useGroupStore.getState().getById(id)), true));
+}
+
+/**
+ * La misma clave otra vez: quien la manda me cuenta adentro. Si mi copia me da
+ * por fuera (me sacaron y me volvieron a sumar, T-365) se relee el grupo.
+ */
+export function anotarReenvios(groupIds: string[]): void {
+  const saliendo = salidasPendientes();
+  for (const id of groupIds) {
+    const previa = leer()[id];
+    if (previa) {
+      guardar(id, { ...previa, proximo: 0, espera: 0, desde: undefined });
+    } else if (meFui(id) && !saliendo.includes(id)) {
+      guardar(id, { ...nueva(true, true), releer: true });
+    }
+  }
 }
 
 /** Claves sin grupo: lo que quedó así antes de que esto se anotara. */
@@ -95,6 +114,13 @@ async function recibir(cuenta: string | null, groupId: string, llegada: Llegada)
   if (!useGroupKeyStore.getState().getKey(groupId)) {
     guardar(groupId, undefined);
     return false;
+  }
+
+  if (llegada.releer) {
+    await marcarConTopic([groupId]);
+    if (activeUserId() !== cuenta) return false;
+    llegada = { ...llegada, releer: false };
+    guardar(groupId, llegada);
   }
 
   let leido = false;

@@ -2,14 +2,13 @@
  * T-360: salir de un grupo (o que te saquen) es definitivo frente a una clave
  * reenviada; un alta nueva sí llega. Dos teléfonos contra un buzón en memoria.
  */
-import { drainGroup, publishToGroup } from '@/src/sync/motor/relaySync';
-import { useGroupStore } from '@/src/store/groupStore';
+import { publishToGroup } from '@/src/sync/motor/relaySync';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePersonalStore } from '@/src/store/personalStore';
 import * as avisos from '@/src/services/notifications';
-import { purgarGrupoLocalmente } from '@/src/services/salirDelGrupo';
+import { expulsar } from '@/src/services/expulsarDelGrupo';
+import { sendGroupKey } from '@/src/sync/contactos/contactChannel';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
-import { conBaja } from '@/src/algorithms/roster';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { purgeMergedScopes } from '@/src/store/accountLink';
 import {
@@ -133,14 +132,16 @@ describe('la cuenta enlazada que sale figurando como invitado', () => {
 
 it('a quien sacaron, una clave reenviada no lo vuelve a meter', async () => {
   await losDosAdentro();
-  await anaReenvia();
-  useGroupStore.getState().updateGroup('grupo-2', { miembros: conBaja(grupo(), INVITADO.id, syncedNow() + 1).miembros });
+  await drainNow('grupo-2');
+  expect(expulsar('grupo-2', INVITADO.id, syncedNow() + 1)).toBe('ok');
   await publishToGroup('grupo-2', ANA.id, 'd-ana');
   tomar('inv');
-  purgarGrupoLocalmente('grupo-2');
+  await drainNow('grupo-2');
+  tomar('ana');
+  expect(await sendGroupKey(INVITADO.id, grupo(), 'd-ana')).toBe(true);
   (avisos.announce as jest.Mock).mockClear();
   await betoAbreLaApp();
-  noVolvio();
+  expect(grupo().memberIds).not.toContain(INVITADO.id);
   expect(teSumaron()).toBe(0);
 });
 

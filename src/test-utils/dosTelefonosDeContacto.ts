@@ -11,7 +11,6 @@ import { drainGroup, publishToGroup } from '@/src/sync/motor/relaySync';
 import { ofrecerFusionDeInvitado } from '@/src/screens/auth/cuentaDeLogin';
 import { rehydrateForActiveUser } from '@/src/store/session';
 import { useAuthStore, recordGuestAccount } from '@/src/store/authStore';
-import { purgeMergedScopes } from '@/src/store/accountLink';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { flushScopedWrites } from '@/src/store/userScope';
@@ -20,14 +19,11 @@ import {
 } from '@/src/store/identityStore';
 import { createSecureStorage, SECURE_IDS } from '@/src/utils/secureStorage';
 import type { User } from '@/src/types/models';
-
-import { useExpenseStore } from '@/src/store/expenseStore';
 import { sendGroupKey, ensureContactSecret } from '@/src/sync/contactos/contactChannel';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 import * as avisos from '@/src/services/notifications';
 import { salirDelGrupo } from '@/src/services/salirDelGrupo';
-import { usePersonalStore } from '@/src/store/personalStore';
-import { conAlta, conBaja } from '@/src/algorithms/roster';
+import { conAlta } from '@/src/algorithms/roster';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { drainContactsNow } from '@/src/sync/contactos/motorDeContactos';
 

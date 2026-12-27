@@ -149,7 +149,9 @@ export async function sendGroupKey(
  * `true` sólo si dejó una oferta nueva o cambiada: es lo que marca al grupo
  * para resolverlo en este lote.
  */
-export function registrarDropComoOferta(drop: GroupKeyDrop, myUserId: string): boolean {
+export function registrarDropComoOferta(
+  drop: GroupKeyDrop, myUserId: string, alRepetir?: () => void,
+): boolean {
   // Redundante con la criptografía —una entrega envuelta para otro no la puedo
   // abrir igual— y por eso ningún test puede matarlo. Se deja porque hace
   // explícita la intención y corta antes de gastar una operación de curva.
@@ -177,7 +179,10 @@ export function registrarDropComoOferta(drop: GroupKeyDrop, myUserId: string): b
 
   const local = useGroupKeyStore.getState().getKey(drop.groupId);
   if (local) {
-    if (local.key.toLowerCase() === key.toLowerCase()) return false; // ya la teníamos
+    if (local.key.toLowerCase() === key.toLowerCase()) { // ya la teníamos
+      alRepetir?.(); // no es oferta, pero sí señal de que me cuentan adentro (T-365)
+      return false;
+    }
 
     // T-132 criterio 4 (`qa/SEC3-2026-09-14.md`): esta guarda es la que hace
     // que S3-A1 NO se repita acá. Una clave local de `ensureKey`, QR o
