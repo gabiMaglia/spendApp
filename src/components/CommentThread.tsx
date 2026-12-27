@@ -7,6 +7,7 @@ import i18n from '@/src/i18n';
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { hapticConfirmar } from '@/src/utils/haptics';
+import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
 import { UserAvatar } from './UserAvatar';
 import type { ExpenseComment } from '@/src/types/models';
 import { mismaPersona } from '@/src/store/identityAlias';
@@ -49,12 +50,14 @@ export function CommentThread({
 
   const canSend = draft.trim().length > 0;
 
-  function send() {
-    if (!canSend) return;
+  // Escribir de nuevo lo vuelve a habilitar.
+  const send = useUnaSolaVez(() => {
+    if (!canSend) return false;
     hapticConfirmar();
     onAdd(draft.trim());
     setDraft('');
-  }
+    return true;
+  }, canSend);
 
   function confirmDelete(comment: ExpenseComment) {
     Alert.alert(t('comments.delete_title'), t('comments.delete_body'), [

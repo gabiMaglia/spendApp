@@ -140,6 +140,11 @@ export function getCachedNumberFormat(locale: string, decimales: number): Intl.N
   return formatter;
 }
 
+/** Un porcentaje en el idioma de la app, hasta dos decimales y sin el «%». */
+export function formatPercent(pct: number): string {
+  return new Intl.NumberFormat(getFormatLocale(), { maximumFractionDigits: 2 }).format(pct);
+}
+
 /**
  * Formatea un monto (ENTERO en menor unidad) con `Intl.NumberFormat` — SIEMPRE
  * usar esto, nunca `.toFixed()` ni división/multiplicación manual.

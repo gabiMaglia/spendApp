@@ -14,6 +14,7 @@ import {
   estaPublicacionPendiente, limpiarPublicacionPendiente,
 } from '@/src/sync/motor/publicacionPendiente';
 import { olvidarOfertas } from '@/src/sync/invitaciones/groupKeyOffers';
+import { anotarGrupoDejado } from '@/src/sync/contactos/buzonesViejos';
 
 /**
  * **Salir de un grupo, en el orden que importa** (T-089 · §5).
@@ -80,6 +81,7 @@ async function completarSalida(groupId: string): Promise<void> {
 
   // 3 · la copia local.
   purgarGrupoLocalmente(groupId);
+  anotarGrupoDejado(groupId);
   limpiarPublicacionPendiente(groupId);
 }
 

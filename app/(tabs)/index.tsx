@@ -61,16 +61,17 @@ export default function PersonalScreen() {
   const barra = useRellenoBarraPestanas();
 
   const { cur, monthEntries, entriesOrdenadas, totalIncome, totalExpense, totalGroup,
-    totalSpent, positiveCarryover, pendientes, pendientesAFavor, personalPending,
+    totalSpent, positiveCarryover, pendientes, pendientesAFavor, pendiente,
     cargandoCotizaciones } = usePersonalMonthTotals(activeMonth);
   const { currentUser, owedToMe, youOwe, misGrupos, sinConvertirAFavor, sinConvertirEnContra,
-    deudasPendientes } = usePersonalDebtsAndGroups();
+    deudasPendientes, meDebenPendiente } = usePersonalDebtsAndGroups();
   const movimientos = useMovimientosPersonales();
   useMonthRollover(usePersonalStore(s => s.lastSeenMonth), movimientos);
   const { budget, effectiveBudget, remaining, pct, hasBudget, owedInBudget, budgetUnavailable,
-    budgetPending, disponibleTrasSaldar } = useBudgetSummary({
+    budgetPending, disponibleTrasSaldar, disponiblePendiente, trasSaldarPendiente } = useBudgetSummary({
     totalIncome, positiveCarryover, totalSpent, owedToMe, youOwe,
     esMesActual: activeMonth === today,
+    pendiente: { ...pendiente, meDeben: meDebenPendiente, deudas: deudasPendientes },
   });
   const presupuestoSinConvertir = budgetUnavailable && !budgetPending
     ? [{ currency: budget.currency, minor: budget.monthlyAmount }] : [];
@@ -89,7 +90,10 @@ export default function PersonalScreen() {
   // quien prolija la primera letra, sin tocar el dato guardado.
   const firstName = capitalizar(currentUser?.name?.split(' ')[0] ?? 'vos');
 
+  const calculando = t('fx.calculating');
+  const espera = (p: boolean) => ({ pending: p, pendingLabel: calculando });
   const ingresoStat = {
+    ...espera(pendiente.ingreso),
     label: t('personal.summary_income'),
     value: `+${formatMoney(totalIncome, cur)}`,
     color: c.semantic.positive,
@@ -98,8 +102,8 @@ export default function PersonalScreen() {
   const irAVerTodos = () => router.push(rutaVerTodos(activeMonth) as never);
   const irAGrupos = () => router.navigate('/(tabs)/groups' as never);
   const gruposStat = { label: t('tabs.groups'), value: String(misGrupos.length), onPress: irAGrupos };
-  const personalStat = { label: t('personal.summary_personal'), value: formatMoney(totalExpense, cur) };
-  const gruposGastoStat = { label: t('personal.summary_groups'), value: formatMoney(totalGroup, cur), onPress: irAGrupos };
+  const personalStat = { ...espera(pendiente.personal), label: t('personal.summary_personal'), value: formatMoney(totalExpense, cur) };
+  const gruposGastoStat = { ...espera(pendiente.grupos), label: t('personal.summary_groups'), value: formatMoney(totalGroup, cur), onPress: irAGrupos };
 
   // Sin 'bottom': la tab bar ya reserva el inset del sistema (_layout.tsx); contarlo acá dejaba una franja muerta entre el contenido y la barra.
   return (
@@ -157,9 +161,10 @@ export default function PersonalScreen() {
               pct={pct}
               effectiveBudget={effectiveBudget}
               cur={cur}
-              personalPending={!!personalPending}
+              gastadoPendiente={pendiente.gastado}
+              disponiblePendiente={disponiblePendiente}
               owedInBudget={owedInBudget}
-              sinCotizacion={budgetUnavailable ? formatMoney(budget.monthlyAmount, budget.currency) : undefined}
+              sinCotizacion={budgetUnavailable && !budgetPending ? formatMoney(budget.monthlyAmount, budget.currency) : undefined}
               onOpenBudgetSheet={() => setShowBudgetSheet(true)}
             />
           </Panel>
@@ -187,6 +192,7 @@ export default function PersonalScreen() {
             <SplitStat
               noTop
               items={[{
+                ...espera(trasSaldarPendiente),
                 label: t('personal.available_after_debts'),
                 // formatMoney() siempre devuelve el valor absoluto (T-137): el
                 // signo hay que ponerlo a mano, si no un negativo se mostraba

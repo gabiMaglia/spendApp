@@ -47,8 +47,10 @@ export function SaldoNeto({
   const c = useC();
   const { tono, neto, desglose } = lecturaDeSaldo(owedToYou, youOwe);
 
+  // Con la cotización en camino no se puede decir a favor de quién está.
   const etiqueta =
-    tono === 'saldado' ? t('common.settled')
+    pending ? pendingLabel
+    : tono === 'saldado' ? t('common.settled')
     : tono === 'favor'
       ? (contraparte ? t('groups.net_they_owe_you', { name: contraparte }) : t('groups.net_in_favor'))
       : (contraparte ? t('groups.net_you_owe_them', { name: contraparte }) : t('groups.net_against'));

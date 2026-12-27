@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useCommentStore } from '@/src/store/commentStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
-import type { User } from '@/src/types/models';
+import type { Expense, User } from '@/src/types/models';
 
 /**
  * Callback ESTABLE (PO 2026-09-22, rendimiento en gama baja — mismo patrón
@@ -9,13 +9,18 @@ import type { User } from '@/src/types/models';
  * pasada directo por prop, así que envolver `EventRow` en `React.memo` no
  * servía de nada.
  */
-export function useRestoreExpense(currentUser: User | null): (expenseId: string) => void {
+export function useRestoreExpense(
+  currentUser: User | null,
+): (expenseId: string, cambios?: Partial<Expense>) => boolean {
   const updateExpense = useExpenseStore(st => st.updateExpense);
 
-  return useCallback((expenseId: string) => {
+  // `cambios`: una edición que entra en la misma escritura (T-334). Si el store
+  // la rechaza, el gasto tampoco se restaura.
+  return useCallback((expenseId: string, cambios?: Partial<Expense>) => {
     const gasto = useExpenseStore.getState().expenses.find(e => e.id === expenseId);
-    if (!gasto || !currentUser) return;
+    if (!gasto || !currentUser) return false;
     const restaurado = updateExpense(expenseId, {
+      ...cambios,
       isDeleted: false,
       // T-186: etiqueta LWW sin firma para que Actividad muestre quién
       // restauró, sin depender de ningún voto (el modo «con acuerdo» se sacó).
@@ -24,5 +29,6 @@ export function useRestoreExpense(currentUser: User | null): (expenseId: string)
     if (restaurado && gasto.isDeleted) {
       useCommentStore.getState().restoreForExpense(expenseId, gasto.updatedAt);
     }
+    return restaurado;
   }, [currentUser, updateExpense]);
 }

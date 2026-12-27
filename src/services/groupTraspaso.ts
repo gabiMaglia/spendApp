@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { Group } from '@/src/types/models';
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
 import { buildCarryOverExpenses } from '@/src/algorithms/groupCarryOver';
+import { idDePlantillaHeredera } from '@/src/algorithms/marcaDeReparto';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
@@ -12,7 +13,9 @@ import { announceGroupToContacts } from '@/src/sync/motor/relayEngine';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { truncar, MAX_TEXTO_CORTO } from '@/src/sync/nucleo/topes';
-import { announceRecurringTraspasoBlocked } from './notifications';
+import { applyDueRecurring } from '@/src/store/session';
+import { flushScopedWrites } from '@/src/store/userScope';
+import { recordError } from './errorLog';
 import { schedulePublish } from '@/src/store/publicarGrupo';
 import { conAlta, rosterDe } from '@/src/algorithms/roster';
 
@@ -62,6 +65,23 @@ function candidatoTruncado(base: string, n: number): string {
 }
 
 /**
+ * Conserva calendario, reparto, pagador, pausa y hasta dónde generó. El id es
+ * nuevo: mover la plantilla no llegaba a los demás teléfonos.
+ */
+function recrearRecurrentes(viejoId: string, nuevoId: string, createdById: string): void {
+  const { recurring, addRecurring, removeRecurring } = useRecurringStore.getState();
+  const ahora = syncedNow();
+  for (const vieja of recurring.filter(r => r.groupId === viejoId && !r.isDeleted)) {
+    const { k: _k, s: _s, rev: _rev, ...datos } = vieja;
+    addRecurring({ ...datos, id: idDePlantillaHeredera(vieja.id, uuidv4()), groupId: nuevoId, createdById, createdAt: ahora, updatedAt: ahora });
+    removeRecurring(vieja.id);
+  }
+  // El alta y la baja van al disco ya, junto con el resto del traspaso.
+  flushScopedWrites();
+  schedulePublish(nuevoId, undefined, { silenciosa: true });
+}
+
+/**
  * Traspasa un grupo a uno nuevo (T-058, PO 2026-09-20): no copia los gastos
  * viejos — cierra el balance del grupo viejo en uno o más `Expense` de
  * traspaso (uno por moneda, `buildCarryOverExpenses`) dentro del grupo
@@ -75,6 +95,13 @@ function candidatoTruncado(base: string, n: number): string {
  */
 export function traspasarGrupo(grupoViejo: Group, description: string, createdById: string): Group {
   const descripcionAcotada = truncar(description, MAX_TEXTO_CORTO);
+  // Lo ya vencido entra en el saldo que se traslada; la plantilla nueva sigue
+  // desde ahí.
+  try {
+    applyDueRecurring();
+  } catch (e) {
+    recordError({ message: `applyDueRecurring al traspasar: ${(e as Error)?.message ?? 'error'}`, fatal: false });
+  }
   const { expenses } = useExpenseStore.getState();
   const { payments } = usePaymentStore.getState();
   // Con el saldo pendiente de un traspaso anterior, si lo hubiera.
@@ -126,35 +153,18 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   void announceGroupToContacts(grupoNuevo.id, { notificar: false });
 
   useGroupStore.getState().updateGroup(grupoViejo.id, { supersededByGroupId: grupoNuevo.id });
+  // El viejo queda archivado y ahí ya no se materializa: cada recurrente vivo
+  // pasa a ser una plantilla NUEVA y mía en el grupo nuevo, y la vieja se
+  // cancela. Los demás reciben las dos cosas como cualquier registro (T-331).
+  // Termina volcando a disco: el archivado se escribe en el acto, y un corte
+  // ahí no puede dejar el viejo archivado sin grupo nuevo.
+  recrearRecurrentes(grupoViejo.id, grupoNuevo.id, createdById);
+
   useArchiveStore.getState().setArchived(grupoViejo.id, true, 'limit');
   anotarSucesorVisto(grupoViejo.id, grupoNuevo.id);
   // `updateGroup` no publica: sin esto los demás no se enteran del traspaso y
   // cuentan la deuda en los dos grupos (T-311).
   schedulePublish(grupoViejo.id);
-
-  // El grupo viejo queda archivado por límite (irrevocable) y sus recurrentes
-  // dejan de materializar ahí (guard de `session.ts`). Sin esto, "alquiler",
-  // "internet", etc. se congelarían para siempre en vez de seguir generando
-  // gastos en el grupo nuevo — que es adonde el usuario se mudó.
-  //
-  // T-172 (ítem 3, residual de T-152 ronda 2): `updateRecurring` puede
-  // BLOQUEAR el movimiento (devuelve `false`) si el núcleo ya estaba firmado
-  // y este aparato no pudo re-firmarlo (sin clave privada, mismo mecanismo
-  // que una edición de gasto — T-152 · D2). Antes eso sólo dejaba rastro en
-  // `errorLog`: la plantilla quedaba congelada en el grupo archivado sin que
-  // nadie lo viera. Se avisa UNA vez por traspaso, agregando todas las
-  // plantillas bloqueadas — no una por plantilla, que sería la misma clase de
-  // ruido que T-150 evitó del lado de quien invita.
-  let algunaRecurrenteBloqueada = false;
-  for (const r of useRecurringStore.getState().recurring) {
-    if (r.groupId === grupoViejo.id) {
-      const movida = useRecurringStore.getState().updateRecurring(r.id, { groupId: grupoNuevo.id });
-      if (!movida) algunaRecurrenteBloqueada = true;
-    }
-  }
-  if (algunaRecurrenteBloqueada) {
-    void announceRecurringTraspasoBlocked(grupoViejo.id, grupoViejo.name, grupoNuevo.id);
-  }
 
   return grupoNuevo;
 }

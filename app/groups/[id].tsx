@@ -61,7 +61,7 @@ export default function GroupDetailScreen() {
   const getUserName = useUserStore(s => s.getUserName);
 
   const [inviteVisible, setInviteVisible] = useState(false);
-  const { handleAddContact, handleAddMemberSinApp } = useAltaDeMiembro(group, () => setInviteVisible(false));
+  const { handleAddContact, handleAddMemberSinApp } = useAltaDeMiembro(group, () => setInviteVisible(false), inviteVisible);
 
   const timeline = useMemo(() => armarTimeline(allExpenses, allPayments, id), [allExpenses, allPayments, id]);
 

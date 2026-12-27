@@ -154,7 +154,7 @@ export default function NewExpenseScreen() {
   function handleGroupChange(id: string) {
     const newMembers = groups.find(g => g.id === id)?.memberIds ?? [];
     setGroupId(id);
-    reparto.reiniciarParaMiembros(newMembers);
+    reparto.reiniciarParaMiembros();
     setPayerId(newMembers.some(esYo) ? miIdEnElGrupo(newMembers) : (newMembers[0] ?? ''));
     setHoja(null);
   }

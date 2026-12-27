@@ -21,7 +21,7 @@ jest.mock('@/src/sync/contactos/contactInvite', () => ({
 }));
 jest.mock('@/src/sync/invitaciones/inviteEngine', () => ({ publishClaim: jest.fn(), processInvite: jest.fn(async () => []) }));
 jest.mock('@/src/sync/contactos/contactInviteEngine', () => ({ publishContactClaim: jest.fn(), processContactInvite: jest.fn(async () => false) }));
-jest.mock('@/src/store/identityStore', () => ({ listPendingJoins: jest.fn(() => []), listPendingContactClaims: jest.fn(() => []) }));
+jest.mock('@/src/store/identityStore', () => ({ listPendingJoins: jest.fn(() => []), listPendingContactClaims: jest.fn(() => []), joinYaUsado: () => false }));
 jest.mock('@/src/sync/motor/relayEngine', () => ({ deviceId: () => 'd1', startRelay: jest.fn(async () => {}), drainNow: jest.fn() }));
 jest.mock('@/src/utils/haptics', () => ({ hapticConfirmar: jest.fn(), hapticExito: jest.fn() }));
 jest.mock('@/src/store/identityAlias', () => ({ esYo: () => false }));
