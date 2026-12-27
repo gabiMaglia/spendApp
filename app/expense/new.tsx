@@ -15,7 +15,6 @@ import { useExpenseStore } from '@/src/store/expenseStore';
 import { DetailHeader, useRellenoDetailHeader } from '@/src/components/CollapsibleHeader';
 import { useColors, useSkinTokens } from '@/src/skins/useSkin';
 import { formatMoney } from '@/src/constants/currencies';
-import { useUserStore } from '@/src/store/userStore';
 import type { PersonalCategory } from '@/src/types/models';
 import { DejarDeRepetir } from '@/src/screens/recurrentes/components/DejarDeRepetir';
 import { miembrosDelReparto } from '@/src/screens/expense/repartoDeGasto';
@@ -41,6 +40,7 @@ import { ConQuien } from '@/src/screens/expense/components/ConQuien';
 import { TarjetaDescripcionMonto } from '@/src/screens/expense/components/TarjetaDescripcionMonto';
 import { FraseDeReparto } from '@/src/screens/expense/components/FraseDeReparto';
 import { BarraDeHerramientas } from '@/src/screens/expense/components/BarraDeHerramientas';
+import { useNombres } from '@/src/store/selectors';
 
 const FRASE_DE_REPARTO = {
   equal: 'expense.phrase_equally', percentage: 'expense.phrase_percentage',
@@ -62,7 +62,7 @@ export default function NewExpenseScreen() {
   // Aero: alta con la estructura de Splitwise (feat/reskin, variante B4).
   // Clásico conserva su formulario de bloques abiertos (T-210).
   const soft = useSkinTokens().flags.soft;
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
   // Aero: el header flota y el contenido arranca debajo de su tarjeta (T-227).
   const relleno = useRellenoDetailHeader();
 

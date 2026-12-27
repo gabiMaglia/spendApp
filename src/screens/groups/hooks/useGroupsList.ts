@@ -18,7 +18,9 @@ export function useGroupsList() {
   const allGroups   = useGroupStore(s => s.groups);
   const archivedIds = useArchiveStore(s => s.archivedIds);
   const setArchived = useArchiveStore(s => s.setArchived);
-  const canUnarchive = useArchiveStore(s => s.canUnarchive);
+  // Se suscribe a las razones: pasar a archivado por traspaso no cambia los ids.
+  const reasons     = useArchiveStore(s => s.reasons);
+  const canUnarchive = useCallback((id: string) => reasons[id] !== 'limit', [reasons]);
 
   const myGroups = useMemo(
     () => allGroups.filter(g => !g.isDeleted && (!currentUser || g.memberIds.some(esYo))),

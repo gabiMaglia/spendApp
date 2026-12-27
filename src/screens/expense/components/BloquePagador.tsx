@@ -10,9 +10,9 @@ import { Band } from '@/src/components/Band';
 import { TarjetaClasica } from '@/src/components/TarjetaClasica';
 import { PayerSplitter } from '@/src/components/PayerSplitter';
 import { UserAvatar } from '@/src/components/UserAvatar';
-import { useUserStore } from '@/src/store/userStore';
 import { useColors, useSkinTokens } from '@/src/skins/useSkin';
 import type { Payer } from '@/src/types/models';
+import { useNombres } from '@/src/store/selectors';
 
 /**
  * Quién pagó — SOLO con grupo (sin grupo = gasto personal, F-G). T-210 (PO
@@ -39,7 +39,7 @@ export function BloquePagador({
   const { t } = useTranslation();
   const c = useColors();
   const soft = useSkinTokens().flags.soft;
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
   const payerName = getUserName(payerId);
 
   const splitter = (

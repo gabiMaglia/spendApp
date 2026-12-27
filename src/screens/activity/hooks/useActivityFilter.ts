@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useGroupStore } from '@/src/store/groupStore';
-import { PERSONAL_ACTIVITY_KEY, type ActivityKind } from '@/src/store/selectors';
-import { useUserStore } from '@/src/store/userStore';
+import { PERSONAL_ACTIVITY_KEY, type ActivityKind, useNombres } from '@/src/store/selectors';
 import { searchActivity } from '@/src/algorithms/searchActivity';
 
 export const ALL_FILTER = '__all__';
@@ -9,7 +8,7 @@ export const ALL_FILTER = '__all__';
 /** Filtro por grupo (T-116, orden fijo: Todos, Personal, y después cada grupo) + búsqueda de texto. */
 export function useActivityFilter(feed: ActivityKind[]) {
   const groups = useGroupStore(s => s.groups);
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
 
   const [query, setQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState(ALL_FILTER);

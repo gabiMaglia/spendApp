@@ -48,9 +48,10 @@ export default function JoinGroupScreen() {
 
   const params = useLocalSearchParams();
   const currentUser = useAuthStore(s => s.currentUser);
-  const getById = useGroupStore(s => s.getById);
 
   const invite = useMemo(() => inviteFromParams(params as Record<string, unknown>), [params]);
+  // Se suscribe a la copia: el grupo puede llegar con la pantalla abierta.
+  const copia = useGroupStore(s => (invite ? s.getById(invite.groupId) : undefined));
   const [estado, setEstado] = useState<Estado>('listo');
   const vivo = useRef(true);
 
@@ -67,14 +68,14 @@ export default function JoinGroupScreen() {
 
   const yaSoyMiembro = Boolean(
     invite && currentUser &&
-    getById(invite.groupId)?.memberIds.some(esYo),
+    copia?.memberIds.some(esYo),
   );
 
   // T-354: ya entré con este link y no estoy (salí o me sacaron). Sin clave o
   // con la copia donde figuro afuera; con clave y sin copia, el grupo está bajando.
   const linkGastado = Boolean(
     invite && joinYaUsado(invite.token) &&
-    (!useGroupKeyStore.getState().getKey(invite.groupId) || getById(invite.groupId)),
+    (!useGroupKeyStore.getState().getKey(invite.groupId) || copia),
   );
 
   async function handleJoin() {
