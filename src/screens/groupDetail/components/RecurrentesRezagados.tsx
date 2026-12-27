@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ActionButton } from '@/src/components/ActionButton';
 import { InlineWarningBanner } from '@/src/components/InlineWarningBanner';
 import { useRecurrentesRezagados } from '@/src/screens/groupDetail/hooks/useRecurrentesRezagados';
-import { formatMoney } from '@/src/constants/currencies';
+import { useFormatos } from '@/src/hooks/useFormatos';
 import type { Group } from '@/src/types/models';
 
 /** T-396: recurrentes que quedaron en el grupo anterior, para pasarlos a este. */
@@ -13,6 +13,7 @@ export function RecurrentesRezagados({ group, getUserName }: {
   getUserName: (id: string) => string;
 }) {
   const { t } = useTranslation();
+  const { formatMoney } = useFormatos();
   const { rezagados, pasar } = useRecurrentesRezagados(group);
 
   return rezagados.map(r => {
