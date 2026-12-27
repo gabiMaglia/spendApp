@@ -60,6 +60,8 @@ export function tel(uid: string) {
   useAuthStore.setState({ currentUser: user(uid) });
   bucketsAbiertos().get('groupkeys')!.set('device_id', 'dev_' + uid);
   hydrateAll();
+  // Como al entrar en la app: cada teléfono tiene su propio perfil, y viaja.
+  if (!useUserStore.getState().getUserById(uid)) useUserStore.getState().addOrUpdateUser(user(uid));
 }
 export function kill() {
   parar(); discardScopedWrites(); hydrateAll();

@@ -8,6 +8,7 @@ import { borrarMundo, kill } from '@/src/test-utils/mundo/telefonos';
 import {
   en, ID, G, grupo, miembro, gastos, crearGrupo, contactos, gasto, sumarPorContacto, abrir, esperarCola, parar,
 } from '@/src/test-utils/mundo/gente';
+import { marcarConTopic, estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { salirDelGrupo } from '@/src/services/salirDelGrupo';
 import { expulsar } from '@/src/services/expulsarDelGrupo';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
@@ -30,6 +31,8 @@ async function correr(seed: number, faults: boolean) {
   borrarMundo(); vaciarBuzon(); const r = rng(seed); M.rnd = rng(seed * 7 + 3);
   reloj = 0;
   const spy = jest.spyOn(Date, 'now').mockImplementation(() => real() + reloj);
+  // En la mitad, el estado viejo queda en el buzón, como el de otro aparato.
+  M.sinCompactar = seed % 2 === 0;
   crearGrupo(); contactos('A', 'B'); contactos('A', 'C'); en('A'); gasto(); await abrir();
   const traza: string[] = [];
   /** El camino por el que cada quien quedó sumado la última vez, y si pasó por «expulsado». */
@@ -38,7 +41,7 @@ async function correr(seed: number, faults: boolean) {
   if (faults) { M.sendFail = 0.15; M.sendLost = 0.05; M.fetchFail = 0.1; }
   for (let i = 0; i < 45; i++) {
     const x = pick(['B', 'C', 'D']);
-    const op = pick(['contacto', 'link', 'salir', 'expulsar', 'gasto', 'gasto', 'abrirA', 'abrirX', 'abrirX', 'abrirX', ...(faults ? ['kill'] : [])]);
+    const op = pick(['contacto', 'link', 'salir', 'expulsar', 'gasto', 'gasto', 'abrirA', 'abrirX', 'abrirX', 'abrirX', 'releer', ...(faults ? ['kill'] : [])]);
     reloj += 60_000;
     let hecho = false;
     if (op === 'contacto' && x !== 'D') { en('A'); if (!miembro(x)) { await sumarPorContacto(x); hist[x]!.push('contacto'); hecho = true; } }
@@ -60,6 +63,8 @@ async function correr(seed: number, faults: boolean) {
     if (op === 'gasto') { en('A'); gasto(); await publishNow(G); hecho = true; }
     if (op === 'abrirA') { en('A'); await abrir(r() < 0.5); hecho = true; }
     if (op === 'abrirX') { en(x); await abrir(r() < 0.5); hecho = true; }
+    // Como al restaurar un respaldo: el grupo queda pendiente de releer entero.
+    if (op === 'releer') { en(pick(['A', x])); if (grupo()) { await marcarConTopic([G]); hecho = true; } }
     if (op === 'kill') { en(pick(['A', 'B', 'C', 'D'])); kill(); hecho = true; }
     if (hecho) traza.push(`${i}:${op}:${x}`);
   }
@@ -74,6 +79,7 @@ async function correr(seed: number, faults: boolean) {
   for (let k = 0; k < 2; k++) { reloj += 7 * 3600e3; for (const u of ['B', 'C', 'D', 'A']) { en(u); await abrir(true); } }
   for (const x of ['B', 'C', 'D']) {
     en(x);
+    if (enRoster.includes(x) && estaPendienteDeDrenaje(G)) fallas.push(`${x} quedó pendiente de leer y no publica; historia ${hist[x]!.join('>')}`);
     if (enRoster.includes(x)) {
       const falta = [...todos, nuevo].filter(g => !gastos().includes(g));
       if (!miembro(x) || falta.length) fallas.push(`${x} está en el roster pero no lo ve (miembro=${miembro(x)} copia=${!!grupo()} clave=${!!useGroupKeyStore.getState().getKey(G)} faltan ${falta.length}) historia ${hist[x]!.join('>')}`);

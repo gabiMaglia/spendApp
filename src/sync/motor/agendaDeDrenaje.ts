@@ -82,8 +82,11 @@ export async function drainNow(
     // T-146: `drainGroup` no devuelve un cursor por encima de una rebanada fallida.
     flushScopedWrites(); // T-315: datos en disco antes que el cursor
     writeCursor(topic, r.cursor);
-    // T-089: sólo se limpia con el buzón leído hasta el final (`r.completo`).
-    if (r.completo) {
+    // T-089: sólo se limpia con el buzón leído hasta el final. Alcanza con
+    // `alFondo`: lo retenido por dependencia son perfiles y comentarios, y su
+    // cupo vive en memoria, así que exigir `completo` trababa para siempre a
+    // quien abre y cierra la app.
+    if (r.alFondo) {
       terminarRelectura(topic);
       revisarMisPerfilesViejos(groupId); // T-338: con el buzón leído entero
       const estabaTrabado = estaPendienteDeDrenaje(groupId);

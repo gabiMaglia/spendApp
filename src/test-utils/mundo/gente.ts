@@ -16,6 +16,7 @@ import { startRelay, stopRelay, announceGroupToContacts, __resetReenvioClaves, c
 import { reintentarPublicacionesPendientes, __resetReintentos } from '@/src/sync/motor/agendaDePublicacion';
 import { olvidarPausaPorRitmo } from '@/src/sync/invitaciones/enviarUnaVez';
 import { conAlta } from '@/src/algorithms/roster';
+import { olvidarFallosDeAplicacion } from '@/src/sync/nucleo/drainFailures';
 import { syncedNow } from '@/src/utils/syncedClock';
 
 export const G = '11111111-1111-4111-8111-111111111111';
@@ -60,7 +61,8 @@ export async function sumarPorContacto(x: string) {
 }
 /** Abrir la app: arranque real completo (invitaciones, contactos, drenaje, reenvío) + reintentos. */
 export async function abrir(reiniciada = true) {
-  if (reiniciada) __resetReenvioClaves();
+  // Arranque en frío: lo que vive sólo en memoria no sobrevive.
+  if (reiniciada) { __resetReenvioClaves(); olvidarFallosDeAplicacion(); }
   olvidarPausaPorRitmo();
   await startRelay(); await esperarCola(); stopRelay();
   cancelPendingPublishes(); __resetReintentos(); await reintentarPublicacionesPendientes(); await esperarCola();
