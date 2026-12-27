@@ -7,6 +7,9 @@ import { hapticConfirmar, hapticExito } from '@/src/utils/haptics';
 import { formatMoney } from '@/src/constants/currencies';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useGroupStore } from '@/src/store/groupStore';
+import { useExpenseStore } from '@/src/store/expenseStore';
+import { usePaymentStore } from '@/src/store/paymentStore';
+import { gruposParaDeudasAhora } from '@/src/store/gruposParaDeudas';
 import { estaTraspasado } from '@/src/algorithms/libroDeDeudas';
 import { createInvite, inviteToLink } from '@/src/sync/invitaciones/groupInvite';
 import { ensureIdentity, saveInvite } from '@/src/store/identityStore';
@@ -69,42 +72,53 @@ export function useAccionesDeGrupo({
     } catch { /* el usuario canceló el share sheet */ }
   }
 
-  function handleLeave() {
-    if (!group || !currentUser) return;
+  /**
+   * El aviso que impide salir, o `null`. Lee los stores y no las props: se
+   * vuelve a mirar al confirmar, cuando ya pudo llegar algo por sync.
+   */
+  function frenoDeSalida(groupId: string, yoId: string): (() => void) | null {
+    const groups = gruposParaDeudasAhora();
+    const actual = groups.find(g => g.id === groupId);
+    if (!actual) return null;
 
     // T-311: su copia de este grupo es la que explica el saldo pendiente del
     // nuevo; salir la borraría. Se sale desde el grupo nuevo.
-    const { groups } = useGroupStore.getState();
-    if (estaTraspasado(group, groups)) {
-      const nuevo = groups.find(g => g.id === group.supersededByGroupId)!;
-      Alert.alert(
+    if (estaTraspasado(actual, groups)) {
+      const nuevo = groups.find(g => g.id === actual.supersededByGroupId)!;
+      return () => Alert.alert(
         t('group_detail.leave_superseded_title'),
         t('group_detail.leave_superseded_body', { group: nuevo.name }),
         [{ text: t('common.cancel'), style: 'cancel' }],
       );
-      return;
     }
 
     // T-228 (PO 2026-09-29): nadie sale con deuda viva, en ninguna dirección.
-    const deudas = deudasDeGrupo(allExpenses, allPayments, group, useGroupStore.getState().groups);
-    if (tieneDeudaViva(deudas, currentUser.id)) {
-      const yo = idCanonico(currentUser.id);
-      const debo = deudasDe(deudas, currentUser.id).some(d => d.deudor === yo);
-      Alert.alert(
-        t('group_detail.leave_blocked_title'),
-        conLineas(
-          t('group_detail.leave_needs_settle', { currencies: monedasConDeuda(deudas, currentUser.id).join(', ') }),
-          lineasDeCuentas(cuentasPorPersona(deudas, currentUser.id)),
-        ),
-        [
-          { text: t('common.cancel'), style: 'cancel' },
-          ...(debo
-            ? [{ text: t('group_detail.settle_debts'), onPress: () => router.push(`/settle/new?groupId=${group.id}` as any) }]
-            : []),
-        ],
-      );
-      return;
-    }
+    const deudas = deudasDeGrupo(
+      useExpenseStore.getState().expenses, usePaymentStore.getState().payments, actual, groups,
+    );
+    if (!tieneDeudaViva(deudas, yoId)) return null;
+
+    const yo = idCanonico(yoId);
+    const debo = deudasDe(deudas, yoId).some(d => d.deudor === yo);
+    return () => Alert.alert(
+      t('group_detail.leave_blocked_title'),
+      conLineas(
+        t('group_detail.leave_needs_settle', { currencies: monedasConDeuda(deudas, yoId).join(', ') }),
+        lineasDeCuentas(cuentasPorPersona(deudas, yoId)),
+      ),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        ...(debo
+          ? [{ text: t('group_detail.settle_debts'), onPress: () => router.push(`/settle/new?groupId=${groupId}` as any) }]
+          : []),
+      ],
+    );
+  }
+
+  function handleLeave() {
+    if (!group || !currentUser) return;
+    const freno = frenoDeSalida(group.id, currentUser.id);
+    if (freno) { freno(); return; }
 
     Alert.alert(
       t('group_detail.leave_title'),
@@ -115,6 +129,9 @@ export function useAccionesDeGrupo({
           text: t('group_detail.leave_confirm'),
           style: 'destructive',
           onPress: () => {
+            // La deuda o el traspaso pueden haber llegado con el aviso abierto.
+            const ahora = frenoDeSalida(group.id, currentUser.id);
+            if (ahora) { ahora(); return; }
             // Por el servicio y no por `leaveGroup` suelto: hay un orden que
             // importa —publicar la salida, marcar, y recién ahí purgar la copia
             // local— y está explicado en `salirDelGrupo` (T-089).

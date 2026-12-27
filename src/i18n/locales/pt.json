@@ -187,6 +187,7 @@
     "delete_title": "Excluir grupo",
     "delete_body": "“{{name}}” será excluído para todos os membros. As despesas deixam de aparecer. Não dá para desfazer.",
     "delete_body_with_debts": "“{{name}}” será excluído para todos os membros e não dá para desfazer. Estas contas abertas vão deixar de aparecer:\n\n{{lineas}}",
+    "delete_changed": "As contas mudaram enquanto o aviso estava aberto.",
     "debt_between": "{{from}} deve {{amounts}} a {{to}}",
     "leave_group": "Sair do grupo",
     "leave_title": "Sair do grupo",
@@ -324,6 +325,7 @@
     "friend_confirm_body": "Será registrado um pagamento para {{name}} em cada grupo:\n{{detalle}}",
     "friend_confirm_line": "{{group}}: {{amount}}",
     "friend_confirm_ok": "Quitar tudo",
+    "friend_confirm_changed": "Os valores mudaram enquanto o aviso estava aberto.",
     "done_title": "Quitado",
     "done_to": "para {{name}}",
     "done_to_many": "para {{count}} pessoas"

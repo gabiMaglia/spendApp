@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { pagosParaSaldarConAmigo, totalesPorMoneda } from '@/src/algorithms/saldoSinCompensar';
+import { pagosParaSaldarConAmigo, totalesPorMoneda, type PagoConAmigo } from '@/src/algorithms/saldoSinCompensar';
 import { motivoDeExceso } from '@/src/services/topeDeRegistro';
 import { useAuthStore } from '@/src/store/authStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
@@ -15,8 +15,14 @@ import { hapticExito, hapticAdvertencia } from '@/src/utils/haptics';
 import { useMomentoExito } from '@/src/hooks/useMomentoExito';
 import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
 import { armarPago } from '@/src/screens/settle/armarPago';
-import { useGruposParaDeudas } from '@/src/store/gruposParaDeudas';
+import { useGruposParaDeudas, gruposParaDeudasAhora } from '@/src/store/gruposParaDeudas';
 import { useFormatos } from '@/src/hooks/useFormatos';
+
+/** Lo que hace que dos tandas de pagos sean la misma escritura. */
+const huella = (pagos: PagoConAmigo[]) => pagos
+  .map(p => `${p.groupId}|${p.toUserId}|${p.currency}|${p.amount}`)
+  .sort()
+  .join(';');
 
 /**
  * Saldar desde Amigos (T-225, PO 2026-09-29): la totalidad de lo que le debo a
@@ -46,10 +52,30 @@ export function useSaldoConAmigo(amigoId: string) {
   // Dos toques abren dos diálogos: sólo el primer «Saldar» escribe.
   const guardar = useUnaSolaVez(escribir);
 
-  function escribir(): boolean {
-    if (!currentUser || pagos.some(p => rechazaCambios(p.groupId, currentUser.id, t))) return false;
+  /** Los de este instante: con el aviso abierto pudo llegar algo por sync. */
+  function pagosDeAhora(): PagoConAmigo[] {
+    if (!currentUser) return [];
+    return pagosParaSaldarConAmigo({
+      groups: gruposParaDeudasAhora(),
+      expenses: useExpenseStore.getState().expenses,
+      payments: usePaymentStore.getState().payments,
+      archivedIds: useArchiveStore.getState().archivedIds,
+      yo: currentUser.id,
+      amigo: amigoId,
+    });
+  }
+
+  /** Se escribe exactamente lo que se mostró, o no se escribe (T-384). */
+  function escribir(mostrados: PagoConAmigo[]): boolean {
+    if (!currentUser || mostrados.some(p => rechazaCambios(p.groupId, currentUser.id, t))) return false;
+    const ahora = pagosDeAhora();
+    if (huella(ahora) !== huella(mostrados)) {
+      if (ahora.length === 0) Alert.alert(t('settle.friend_nothing'));
+      else preguntar(ahora, t('settle.friend_confirm_changed'));
+      return false;
+    }
     const date = new Date();
-    const nuevos = pagos.map(p => armarPago(
+    const nuevos = mostrados.map(p => armarPago(
       { groupId: p.groupId, fromUserId: currentUser.id, toUserId: p.toUserId, amount: p.amount, currency: p.currency },
       date, currentUser.id,
     ));
@@ -63,7 +89,7 @@ export function useSaldoConAmigo(amigoId: string) {
     hapticExito();
     for (const pago of nuevos) registrarPago(pago);
     mostrar({
-      montos: totales.map(x => ({ minor: x.amount, code: x.currency })),
+      montos: totalesPorMoneda(mostrados).map(x => ({ minor: x.amount, code: x.currency })),
       titulo: t('settle.done_title'),
       detalle: t('settle.done_to', { name: nombre }),
     });
@@ -74,15 +100,20 @@ export function useSaldoConAmigo(amigoId: string) {
   function confirmar() {
     if (pagos.length === 0) return;
     hapticAdvertencia();
-    const detalle = pagos
+    preguntar(pagos);
+  }
+
+  function preguntar(aPagar: PagoConAmigo[], cambio?: string) {
+    const detalle = aPagar
       .map(p => t('settle.friend_confirm_line', { group: p.groupName, amount: formatMoney(p.amount, p.currency) }))
       .join('\n');
+    const cuerpo = t('settle.friend_confirm_body', { name: nombre, detalle });
     Alert.alert(
       t('settle.friend_confirm_title', { name: nombre }),
-      t('settle.friend_confirm_body', { name: nombre, detalle }),
+      cambio ? `${cambio}\n\n${cuerpo}` : cuerpo,
       [
         { text: t('common.cancel'), style: 'cancel' },
-        { text: t('settle.friend_confirm_ok'), onPress: guardar },
+        { text: t('settle.friend_confirm_ok'), onPress: () => guardar(aPagar) },
       ],
     );
   }

@@ -187,6 +187,7 @@
     "delete_title": "Delete group",
     "delete_body": "“{{name}}” will be deleted for every member. The expenses stop being visible. This can't be undone.",
     "delete_body_with_debts": "“{{name}}” will be deleted for every member and this can't be undone. These open balances will stop being visible:\n\n{{lineas}}",
+    "delete_changed": "The balances changed while this message was open.",
     "debt_between": "{{from}} owes {{to}} {{amounts}}",
     "leave_group": "Leave group",
     "leave_title": "Leave group",
@@ -324,6 +325,7 @@
     "friend_confirm_body": "A payment to {{name}} will be recorded in each group:\n{{detalle}}",
     "friend_confirm_line": "{{group}}: {{amount}}",
     "friend_confirm_ok": "Settle all",
+    "friend_confirm_changed": "The amounts changed while this message was open.",
     "done_title": "Settled",
     "done_to": "to {{name}}",
     "done_to_many": "to {{count}} people"
