@@ -17,6 +17,9 @@ import { borradasAcaEntre } from './cuentasBorradas';
  * la purga. Vence solo con el TTL de 30 días.
  *
  * Es el mismo `SyncDelta` de siempre, así que 1.0.7 y 1.0.9 lo entienden.
+ * Va además una variante `sinPerfil`, sólo datos: es la que se manda antes de
+ * purgar y la que se repone si la cuenta vuelve a entrar (T-395).
+ *
  * De perfiles van sólo los míos (y los de cuentas que ya borré en este
  * teléfono, T-352): los de los demás los publican ellos, y el
  * buzón no tiene por qué guardar sus nombres 30 días. Va también en los grupos
@@ -26,8 +29,9 @@ import { borradasAcaEntre } from './cuentasBorradas';
 /** Texto plano por sobre: en base64 entra holgado en el tope de 1 MB. */
 const MAX_BYTES_POR_SOBRE = 600_000;
 
-export async function estadosFinales(accountId: string, nombre: string): Promise<Record<string, string[]>> {
+export async function estadosFinales(accountId: string, nombre: string) {
   const finales: Record<string, string[]> = {};
+  const sinPerfil: Record<string, string[]> = {};
   for (const { groupId, epoch } of useGroupKeyStore.getState().keys) {
     try {
       const key = groupKeyBytes(groupId);
@@ -42,12 +46,17 @@ export async function estadosFinales(accountId: string, nombre: string): Promise
       const antes = await borradasAcaEntre(Object.keys(enElGrupo).filter(id => !mios.includes(id)));
       doc.users = [...mios, ...antes].map(id => perfilAnonimo(id, nombre));
 
+      const sigo = (doc.groups![0] as Group).memberIds?.some(id => mios.includes(id)) ?? false;
       const { privateKey } = ensureIdentity();
-      finales[await deriveTopic(key, epoch)] = enPedazos(doc, accountId)
+      const sellar = (d: adaptador.Documento) => enPedazos(d, accountId)
         .map(delta => signEnvelope(sealEnvelope(key, JSON.stringify(delta)), privateKey));
+      const topic = await deriveTopic(key, epoch);
+      finales[topic] = sellar(doc);
+      // Si me fui del grupo, sin mi salida: cancelado el borrado, no debe llegar.
+      sinPerfil[topic] = sellar({ ...doc, users: [], ...(sigo ? {} : { groups: [] }) });
     } catch { /* un grupo que no se arma no puede frenar el borrado */ }
   }
-  return finales;
+  return { finales, sinPerfil };
 }
 
 function perfilAnonimo(id: string, nombre: string): User {
@@ -85,6 +94,6 @@ function enPedazos(doc: adaptador.Documento, fromUserId: string): unknown[] {
       bytes += peso;
     }
   }
-  cerrar();
+  if (bytes > 0) cerrar();
   return pedazos;
 }

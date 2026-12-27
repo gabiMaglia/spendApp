@@ -37,6 +37,8 @@ export type DeleteJournal = {
    * y el reintento puede publicarlo sin las claves que el borrado destruyó.
    */
   finales?: Record<string, string[]>;
+  /** Como `finales`, sólo con los datos: ni perfil ni mi salida (T-395). */
+  sinPerfil?: Record<string, string[]>;
   /** Identidades que se borran con la cuenta (T-359). Sus alias se van con ella. */
   enlazadas?: string[];
   /** `sender` con el que salen los `finales`. */
@@ -56,12 +58,24 @@ export type DeleteJournal = {
   /**
    * La cuenta en el servidor (auditoría pre-tiendas, B-1). `'pendiente'` = no
    * se pudo borrar (sin red): la sesión del buzón se conserva y se reintenta al
-   * arrancar. Ausente en diarios anteriores: se trata como ya resuelta.
+   * arrancar. Falta sólo en lo guardado por versiones anteriores (ver `alDia`).
    */
   cuentaEnServidor?: 'pendiente' | 'borrada' | 'abandonada';
   /** Intentos que terminaron en «sin sesión»: tope para no reintentar para siempre. */
   intentosSinSesion?: number;
+  /** Lo escribió 1.0.7 o 1.0.9 y se cortó antes de llegar al servidor (T-389). */
+  deVersionAnterior?: boolean;
 };
+
+/**
+ * 1.0.7 y 1.0.9 anotan `'pendiente'` ANTES de llamar a `delete_my_account`: sin
+ * el campo, al servidor nunca se le pidió nada. Tampoco decían si era invitado, y
+ * el id no lo dice (los de Google y Apple también son UUID): se avisa igual.
+ */
+function alDia(j: DeleteJournal): DeleteJournal {
+  if (j.cuentaEnServidor) return j;
+  return { ...j, cuentaEnServidor: 'pendiente', deVersionAnterior: true };
+}
 
 /**
  * Uno por cuenta (T-352): borrar otra con uno pendiente no lo puede pisar. Van
@@ -76,7 +90,8 @@ export function readJournals(): DeleteJournal[] {
     // Un diario corrupto se descarta en vez de trabar el arranque para siempre:
     // lo peor que pasa es que queden sobres hasta el TTL de 30 días.
     return (Array.isArray(v) ? v : [v])
-      .filter(j => !!j && typeof j.accountId === 'string' && Array.isArray(j.pendientes));
+      .filter(j => !!j && typeof j.accountId === 'string' && Array.isArray(j.pendientes))
+      .map(alDia);
   } catch {
     return [];
   }

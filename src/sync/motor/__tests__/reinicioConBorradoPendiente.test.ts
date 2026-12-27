@@ -53,7 +53,13 @@ describe('T-269 · reinicio por cambio de cuenta con borrado pendiente', () => {
     expect(mockReabrir).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['borrada', 'abandonada', undefined] as const)(
+  it('un diario de 1.0.7/1.0.9 sin el dato NO la cierra: la cuenta está sin borrar (T-389)', () => {
+    writeJournal(diario(undefined));
+    reiniciarSyncPorCambioDeCuenta();
+    expect(mockReabrir).not.toHaveBeenCalled();
+  });
+
+  it.each(['borrada', 'abandonada'] as const)(
     'con la cuenta %s en el servidor la cierra: ya no hay reintento que la use',
     (estado) => {
       writeJournal(diario(estado));

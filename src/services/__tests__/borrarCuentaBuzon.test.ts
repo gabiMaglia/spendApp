@@ -299,12 +299,15 @@ describe('cortes entre la purga y el estado final', () => {
     for (const dato of ['Ana Secreta', 'ana.secreta', 'data:image']) expect(crudo).not.toContain(dato);
   });
 
-  it('si la purga falla no se publica encima, y el estado viejo sigue ahí', async () => {
+  it('si la purga falla no se publica el estado final, y el estado viejo sigue ahí', async () => {
     await escenario(true);
-    const antes = mockBuzon.length;
+    const antes = [...mockBuzon];
     mockRed = (fn) => (fn === 'delete_my_envelopes' ? { message: 'Network request failed' } : null);
     await borrar();
-    expect(mockBuzon).toHaveLength(antes);
+    // Sólo se agrega la prueba de envío (T-395): datos, sin el aviso.
+    expect(mockBuzon.slice(0, antes.length)).toEqual(antes);
+    expect(mockBuzon).toHaveLength(antes.length + 1);
+    expect((await planos(await topicDelGrupo())).join()).not.toContain('Cuenta borrada');
   });
 });
 
@@ -647,7 +650,10 @@ describe('cortes de fondo', () => {
     await borrarAMedias();
     mockAlPedir = (fn) => { if (fn === 'delete_my_envelopes') mockSesion = invitado('srv-beto', B); };
     await resumePendingDeletion();
-    expect(mockOrden.filter(o => o.startsWith('publica:'))).toEqual([]);
+    // Lo de antes de la purga es la prueba de envío (T-395), con la sesión propia.
+    const purga = mockOrden.findIndex(o => o.startsWith('purga:'));
+    expect(purga).toBeGreaterThanOrEqual(0);
+    expect(mockOrden.slice(purga).filter(o => o.startsWith('publica:'))).toEqual([]);
     expect(mockCuentasBorradas).toEqual([]);
   });
 
@@ -677,7 +683,7 @@ describe('cortes de fondo', () => {
     await corrida;
   });
 
-  it('con la cuota agotada no se sigue purgando', async () => {
+  it('con la cuota agotada no se purga lo que no se puede reponer, ni se sigue', async () => {
     await escenario(true);
     mockRed = (fn) => (fn === 'publish_envelope' ? { message: 'relay_quota_exceeded' } : null);
     await borrar();
@@ -685,7 +691,7 @@ describe('cortes de fondo', () => {
     writeJournal({ ...readJournal()!, pendientes: [delGrupo, 'otro'] });
     mockOrden.length = 0;
     await resumePendingDeletion();
-    expect(mockOrden).toEqual([`purga:${delGrupo}`]);
+    expect(mockOrden).toEqual([]);
   });
 
   it('un reintento que dispara durante el borrado no hace nada', async () => {

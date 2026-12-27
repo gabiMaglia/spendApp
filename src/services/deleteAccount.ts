@@ -4,6 +4,8 @@ import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { readJournal, readJournals, writeJournal, clearJournal, type DeleteJournal } from '@/src/store/deleteJournal';
+import { conservarFinales } from '@/src/store/estadoPorReponer';
+import { reponerEstado } from './reponerEstado';
 import { signOutOfDirectory } from '@/src/sync/sesion/directoryAuth';
 import { destruirIdentidadDelAparato } from '@/src/store/identityStore';
 import { clearErrors, recordError } from './errorLog';
@@ -229,6 +231,8 @@ async function reanudar(opts: { timeoutMs?: number }): Promise<DeleteOutcome | n
     r = (await reanudarUno(accountId, opts)) ?? r;
     if (r?.aviso) break;
   }
+  // Con algo que decir no se demora: sale en la vuelta siguiente.
+  if (!r?.aviso && !borrando) await conTimeout(reponerEstado(), opts.timeoutMs ?? TIMEOUT_REANUDAR_MS);
   return r;
 }
 
@@ -240,6 +244,7 @@ async function reanudarUno(cuenta: string, opts: { timeoutMs?: number }): Promis
   // Seguir sería borrarle la cuenta que está usando.
   if (entroDeNuevo(diario)) {
     cancelar(diario);
+    intentar(() => conservarFinales(diario, true));
     void olvidarCuentasBorradas([diario.accountId, ...(diario.enlazadas ?? [])]).catch(() => {});
     recordError({ message: 'borrado de cuenta: cancelado, la cuenta volvió a entrar', fatal: false });
     try { clearJournal(diario.accountId); } catch { /* … */ }
@@ -305,7 +310,7 @@ async function preparar(diario: DeleteJournal): Promise<void> {
     anonymizeSelf(nombre);
     // Se publica recién DESPUÉS de purgar (T-314): publicado antes, la purga se
     // lo llevaba y los demás seguían viendo nombre y foto.
-    diario.finales = await estadosFinales(accountId, nombre);
+    Object.assign(diario, await estadosFinales(accountId, nombre));
     // Sólo si queda alguien que pueda llegar a purgarlo (T-352).
     if (!diario.ultimaCuenta || invitadoDelAparato()) {
       await anotarCuentasBorradas([accountId, ...(diario.enlazadas ?? [])]);
