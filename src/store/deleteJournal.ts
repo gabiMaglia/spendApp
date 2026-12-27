@@ -45,6 +45,8 @@ export type DeleteJournal = {
   uidServidor?: string;
   /** Con `uidServidor` vacío dice que no hubo cuenta en el servidor. */
   invitado?: boolean;
+  /** El invitado tuvo cuenta en el servidor, aunque su sesión ya no esté (T-352). */
+  huboAlta?: boolean;
   /** `false` hasta que las salidas, el perfil anónimo y los `finales` están. */
   preparado?: boolean;
   /** Para rehacer la preparación si la app muere antes de terminarla. */

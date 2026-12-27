@@ -13,6 +13,7 @@ import { estadosFinales } from './estadoFinalDeBorrado';
 import { cerrarEnvios, abrirEnvios, esperarEnviosEnVuelo } from '@/src/sync/adaptadores/supabase/compuerta';
 import { vaciarCola } from '@/src/sync/motor/relayQueue';
 import { deviceId } from '@/src/sync/motor/cursor';
+import { huboAltaDeInvitado } from '@/src/sync/sesion/relaySessionStorage';
 import { borrarLoLocal, cerrarSesionDe, identidadesEnlazadas, intentar } from './barridoLocal';
 import {
   purgar, purgaEnCurso, cancelar, completarEnServidor, borrarCuentaSiToca, bajaDePushAntesDeBorrar, conTimeout, terminado, guardar,
@@ -140,6 +141,7 @@ async function borrarConEnviosCerrados(
     purgados: 0,
     ultimaCuenta: esLaUltimaCuenta(accountId, enlazadas),
     enlazadas,
+    huboAlta: huboAltaDeInvitado(accountId),   // antes del barrido, que se lo lleva
     startedAt: Date.now(),
   };
   try { writeJournal(diario); } catch { /* sin diario se borra igual, sin reintento */ }
@@ -266,7 +268,7 @@ async function reanudarUno(cuenta: string, opts: { timeoutMs?: number }): Promis
   }
   const r = resultado(diario, puedeDestruir);
   // Un invitado sin sesión nunca tuvo cuenta en el servidor: no hay qué avisar.
-  const habiaCuenta = !diario.invitado || !!diario.uidServidor;
+  const habiaCuenta = !diario.invitado || !!diario.uidServidor || !!diario.huboAlta;
   return diario.cuentaEnServidor === 'abandonada' && habiaCuenta ? { ...r, aviso: 'abandonado' } : r;
 }
 
