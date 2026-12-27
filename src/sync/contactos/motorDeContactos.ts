@@ -9,9 +9,10 @@ import {
 } from './contactChannel';
 import { avisarConflictosDelDrenaje } from '@/src/sync/invitaciones/keyConflictNotice';
 import { secretosViejos } from './buzonesViejos';
-import { misIdentidades } from '@/src/store/identityAlias';
+import { esYo, misIdentidades } from '@/src/store/identityAlias';
 import { encolar } from '@/src/sync/motor/relayQueue';
-import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
+import { estaPendienteDeDrenaje, marcarConTopic } from '@/src/sync/motor/pendingDrain';
+import { borrarCopiaDeGrupo } from '@/src/services/borrarCopiaDeGrupo';
 import { readCursorDeContactos, writeCursor, deviceId } from '@/src/sync/motor/cursor';
 import { flushScopedWrites, activeUserId } from '@/src/store/userScope';
 import { syncableGroupIds, publishNow } from '@/src/sync/motor/agendaDePublicacion';
@@ -242,6 +243,16 @@ export async function drainContactsNow(startRelay: () => Promise<void>): Promise
   return novedades;
 }
 
+/**
+ * ¿El grupo me da por fuera? La fecha del alta y de la baja ya las resolvió el
+ * merge del roster: una clave reenviada no lo cambia, un alta nueva sí.
+ */
+function meFui(groupId: string): boolean {
+  const mias = Object.entries(useGroupStore.getState().getById(groupId)?.miembros ?? {})
+    .filter(([id]) => esYo(id));
+  return mias.some(([, m]) => m.estado === 'out') && !mias.some(([, m]) => m.estado === 'in');
+}
+
 async function drenarBuzon(
   cuenta: string | null, secret: string, identidadesViejas: string[], startRelay: () => Promise<void>,
 ): Promise<number> {
@@ -260,22 +271,33 @@ async function drenarBuzon(
     if (activeUserId() !== cuenta) return 0;
 
     // Llegó la clave de un grupo nuevo: bajar su contenido y quedarse escuchando.
-    if (r.joinedGroups.length > 0) {
-      for (const groupId of r.joinedGroups) {
-        await drainNow(groupId);
-        if (activeUserId() !== cuenta) return 0;
+    const entraron: string[] = [];
+    for (const groupId of r.joinedGroups) {
+      await drainNow(groupId);
+      if (activeUserId() !== cuenta) return 0;
+      if (!meFui(groupId)) {
+        entraron.push(groupId);
+        continue;
       }
+      // T-360: era una clave reenviada después de salir o de que me sacaran.
+      // Se olvida el cursor para que un alta posterior se lea desde cero.
+      await marcarConTopic([groupId]);
+      if (activeUserId() !== cuenta) return 0;
+      // Sin congelar en Personal: lo mío ya se congeló al salir.
+      borrarCopiaDeGrupo(groupId);
+    }
+    if (entraron.length > 0) {
       void startRelay();
 
       // T-010: va DESPUÉS de drenar — recién ahí el grupo tiene nombre.
-      void announce(r.joinedGroups.map(groupId => ({
+      void announce(entraron.map(groupId => ({
         kind: 'joined' as const,
         groupId,
         groupName: useGroupStore.getState().getById(groupId)?.name ?? '',
       })).filter(n => n.groupName !== ''));
     }
 
-    return r.added + r.joinedGroups.length + r.conflictedGroups.length;
+    return r.added + entraron.length + r.conflictedGroups.length;
   } catch {
     return 0; // offline: se reintenta al próximo arranque o aviso
   }
