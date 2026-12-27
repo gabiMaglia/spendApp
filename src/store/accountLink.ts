@@ -11,7 +11,7 @@ import type { GroupInvite } from '@/src/sync/invitaciones/groupInvite';
 import type { Entrega } from './entregasStore';
 // Cargar `ranuras` registra TODAS: la purga y los guards dependen de eso.
 import {
-  MERGEABLE_STORES, DATA_KEY, kVistos, kPublicacionPendiente, kSalidaPendiente, kUsedJoins, kEntregas,
+  MERGEABLE_STORES, DATA_KEY, kVistos, kPublicacionPendiente, kSalidaPendiente, kAnuncioPendiente, kUsedJoins, kEntregas,
 } from './fusion/ranuras';
 import { mergeAlias, mergePendingDrain, mergeArchived, mergeBloqueos, mergeNotices } from './fusion/listas';
 import {
@@ -22,7 +22,7 @@ import { recordMerge } from './fusion/purga';
 
 export {
   RANURAS_FUSION, MERGEABLE_STORES, ALIAS_BASE, PENDIENTE_DRENAJE_BASE,
-  PUBLICACION_PENDIENTE_BASE, SALIDA_PENDIENTE_BASE,
+  PUBLICACION_PENDIENTE_BASE, SALIDA_PENDIENTE_BASE, ANUNCIO_PENDIENTE_BASE,
 } from './fusion/ranuras';
 export { MERGE_GRACE_DAYS, olvidarFusionesDe, barrerScope, purgeMergedScopes } from './fusion/purga';
 export { COBERTURA_FUSION, EXCLUIDOS_FUSION } from './fusion/cobertura';
@@ -60,6 +60,7 @@ export function mergeAccounts(fromAccountId: string, toAccountId: string): Merge
   mergePendingDrain(fromAccountId, toAccountId);
   mergePendingDrain(fromAccountId, toAccountId, kPublicacionPendiente); // T-252
   mergePendingDrain(fromAccountId, toAccountId, kSalidaPendiente); // T-252
+  mergePendingDrain(fromAccountId, toAccountId, kAnuncioPendiente); // T-393
   mergeInvites(fromAccountId, toAccountId);
   mergePendingJoins(fromAccountId, toAccountId);
   mergeInviteList<GroupInvite>(kUsedJoins, fromAccountId, toAccountId, viveDeGrupo);

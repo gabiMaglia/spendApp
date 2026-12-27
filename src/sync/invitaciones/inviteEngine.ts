@@ -299,7 +299,7 @@ async function redeem(grant: InviteGrant, invite: GroupInvite, myUserId: string)
     const baja = miBajaEn(useGroupStore.getState().getById(grant.groupId));
     const viejo = linkAnteriorAMiBaja(invite);
     const vuelvo = !viejo && clave?.toLowerCase() === local.key.toLowerCase() && meFui(grant.groupId);
-    if (vuelvo) await anotarEntradaPorLink(grant.groupId);
+    if (vuelvo) await anotarEntradaPorLink(grant.groupId, grant.grantedAt);
     // El ingreso por link está cerrado: o ya la teníamos, o decide el usuario
     // desde el aviso.
     // Un link gastado no se vuelve a marcar: eso lo revivía.
@@ -328,7 +328,7 @@ async function redeem(grant: InviteGrant, invite: GroupInvite, myUserId: string)
   useGroupKeyStore.getState().adoptKeys([
     { groupId: grant.groupId, key: clave, epoch: grant.epoch },
   ]);
-  await anotarEntradaPorLink(grant.groupId);
+  await anotarEntradaPorLink(grant.groupId, grant.grantedAt);
   marcarJoinUsado(invite, miBajaEn(useGroupStore.getState().getById(grant.groupId)));
   removePendingJoinsDeGrupo(grant.groupId);
   // T-172 (ítem 2, ronda 2/5): mismo motivo que arriba — el ingreso acaba de

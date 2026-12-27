@@ -141,7 +141,7 @@ describe('T-343 · la cuenta cambia en medio del drenaje', () => {
     await entrarAlGrupo('A');
     jest.mocked(drainGroup).mockImplementationOnce(async () => {
       login('OTRA');
-      return { ok: true, applied: 0, skipped: 0, cursor: 9, completo: true };
+      return { ok: true, applied: 0, skipped: 0, cursor: 9, completo: true, alFondo: true };
     });
     const alLeer = jest.fn();
 

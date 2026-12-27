@@ -44,7 +44,7 @@ jest.mock('@/src/sync/contactos/contactInviteEngine', () => ({ processAllContact
 // cada llamada sin tener que fabricar sobres cifrados reales.
 jest.mock('../relaySync', () => ({
   ...jest.requireActual('../relaySync'),
-  drainGroup: jest.fn(async () => ({ ok: true, applied: 0, skipped: 0, cursor: 1, completo: true })),
+  drainGroup: jest.fn(async () => ({ ok: true, applied: 0, skipped: 0, cursor: 1, completo: true, alFondo: true })),
   publishToGroup: jest.fn(async () => ({ ok: true, seq: 1 })),
   sigueSiendoLaClave: jest.fn(() => true),
 }));
@@ -95,7 +95,7 @@ beforeEach(() => {
   useGroupStore.setState({ groups: [], isLoading: false });
   useGroupKeyStore.setState({ keys: [] });
   mockSubscribeTopic.mockReset().mockImplementation(() => () => {});
-  mockDrainGroup.mockReset().mockResolvedValue({ ok: true, applied: 0, skipped: 0, cursor: 1, completo: true });
+  mockDrainGroup.mockReset().mockResolvedValue({ ok: true, applied: 0, skipped: 0, cursor: 1, completo: true, alFondo: true });
   mockPublishToGroup.mockReset().mockResolvedValue({ ok: true, seq: 1 });
   mockActiveInvites.mockReset().mockReturnValue([]);
   clearPublishFailures();
@@ -176,7 +176,7 @@ describe('T-252 · cola persistente de publicaciones', () => {
     grupoConClave('g1');
     marcarPublicacionPendiente('g1'); // quedó de la sesión anterior
     const orden: string[] = [];
-    mockDrainGroup.mockImplementation(async () => { orden.push('drain'); return { ok: true, applied: 0, skipped: 0, cursor: 1, completo: true }; });
+    mockDrainGroup.mockImplementation(async () => { orden.push('drain'); return { ok: true, applied: 0, skipped: 0, cursor: 1, completo: true, alFondo: true }; });
     mockPublishToGroup.mockImplementation(async () => { orden.push('publish'); return { ok: true, seq: 1 }; });
 
     await startRelay();

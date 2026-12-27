@@ -1,4 +1,5 @@
 import { mismaPersona } from '@/src/store/identityAlias';
+import { syncedNow } from '@/src/utils/syncedClock';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { sealEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
 import { toHex, fromHex } from '@/src/sync/nucleo/hexBytes';
@@ -93,7 +94,8 @@ export async function armarEntregaDeClave(
       senderWrapPublicKey: wrap.publicKey,
       senderIdentity: identity.publicKey,
       epoch: record.epoch,
-      sentAt: Date.now(),
+      // Hora corregida: quien la recibe la compara con las bajas.
+      sentAt: syncedNow(),
     };
 
     const drop: GroupKeyDrop = {

@@ -9,13 +9,15 @@ import { revisarMisPerfilesViejos } from '@/src/store/misPerfilesViejos';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { snapshot, noticesFor, type Snapshot } from '@/src/services/syncNotices';
 import { announce } from '@/src/services/notifications';
+import { esYo } from '@/src/store/identityAlias';
+import { miBajaEn } from '@/src/sync/invitaciones/miBaja';
 import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
 import { fromHex } from '@/src/sync/nucleo/hexBytes';
 import { drainGroup, sigueSiendoLaClave } from './relaySync';
 import { limpiarPendienteDeDrenaje, generacionDePendiente, estaPendienteDeDrenaje } from './pendingDrain';
 import { estaPublicacionPendiente } from './publicacionPendiente';
 import { readCursor, writeCursor, deviceId, empezarRelectura, terminarRelectura } from './cursor';
-import { syncableGroupIds, publishNow } from './agendaDePublicacion';
+import { syncableGroupIds, gruposTrabados, publishNow } from './agendaDePublicacion';
 
 /**
  * Drenaje (T-189): `drainNow` de un grupo, su debounce de avisos realtime, y
@@ -80,8 +82,11 @@ export async function drainNow(
     // T-146: `drainGroup` no devuelve un cursor por encima de una rebanada fallida.
     flushScopedWrites(); // T-315: datos en disco antes que el cursor
     writeCursor(topic, r.cursor);
-    // T-089: sólo se limpia con el buzón leído hasta el final (`r.completo`).
-    if (r.completo) {
+    // T-089: sólo se limpia con el buzón leído hasta el final. Alcanza con
+    // `alFondo`: lo retenido por dependencia son perfiles y comentarios, y su
+    // cupo vive en memoria, así que exigir `completo` trababa para siempre a
+    // quien abre y cierra la app.
+    if (r.alFondo) {
       terminarRelectura(topic);
       revisarMisPerfilesViejos(groupId); // T-338: con el buzón leído entero
       const estabaTrabado = estaPendienteDeDrenaje(groupId);
@@ -91,12 +96,19 @@ export async function drainNow(
       if (estabaTrabado && estaPublicacionPendiente(groupId)) void publishNow(groupId);
     }
     // T-010: `antes` siempre está seteado si `r.applied > 0` (ver `antesDeAplicar`).
-    if (r.applied > 0 && antes) void avisarDeLoNuevo(antes, userId);
+    // T-392: de un grupo que borré o del que salí no se avisa nada.
+    if (r.applied > 0 && antes && !yaNoEsMio(groupId)) void avisarDeLoNuevo(antes, userId);
     return r.applied;
   } catch {
     alLeer?.(false);
     return 0; // offline: se reintenta al próximo arranque o aviso
   }
+}
+
+/** Borrado, o con mi baja escrita en el roster. */
+function yaNoEsMio(groupId: string): boolean {
+  const grupo = useGroupStore.getState().getById(groupId);
+  return Boolean(grupo?.isDeleted) || (miBajaEn(grupo) > 0 && !grupo!.memberIds.some(esYo));
 }
 
 /** T-010: avisa de lo que llegó en esta bajada, sin frenar el sync si falla. */
@@ -202,7 +214,7 @@ export async function drainAll(alTerminar?: (leido: boolean) => void): Promise<n
   let total = 0;
   let buenas = 0;
   let malas = 0;
-  for (const groupId of syncableGroupIds()) {
+  for (const groupId of [...syncableGroupIds(), ...gruposTrabados()]) {
     total += await drainNow(groupId, ok => { if (ok) buenas++; else malas++; });
   }
   alTerminar?.(malas === 0 || buenas > 0);

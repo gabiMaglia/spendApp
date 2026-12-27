@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 
 it('con completo:true limpia la marca y persiste el cursor', async () => {
-  drainGroupMock.mockResolvedValue({ ok: true, applied: 3, skipped: 0, cursor: 9, completo: true });
+  drainGroupMock.mockResolvedValue({ ok: true, applied: 3, skipped: 0, cursor: 9, completo: true, alFondo: true });
   await drainNow('G');
   expect(estaPendienteDeDrenaje('G')).toBe(false);
   const rec = useGroupKeyStore.getState().getKey('G')!;
@@ -41,11 +41,17 @@ it('con completo:true limpia la marca y persiste el cursor', async () => {
 });
 
 it('con completo:false persiste el cursor pero NO limpia la marca', async () => {
-  drainGroupMock.mockResolvedValue({ ok: true, applied: 3, skipped: 0, cursor: 4, completo: false });
+  drainGroupMock.mockResolvedValue({ ok: true, applied: 3, skipped: 0, cursor: 4, completo: false, alFondo: false });
   await drainNow('G');
   expect(estaPendienteDeDrenaje('G')).toBe(true);
   const rec = useGroupKeyStore.getState().getKey('G')!;
   expect(readCursor(await deriveTopic(fromHex(rec.key), rec.epoch))).toBe(4);
+});
+
+it('leído hasta el fondo con algo retenido por dependencia: limpia la marca', async () => {
+  drainGroupMock.mockResolvedValue({ ok: true, applied: 3, skipped: 0, cursor: 4, completo: false, alFondo: true });
+  await drainNow('G');
+  expect(estaPendienteDeDrenaje('G')).toBe(false);
 });
 
 it('un drenaje fallido no toca ni cursor ni marca (como antes)', async () => {

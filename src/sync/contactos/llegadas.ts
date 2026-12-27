@@ -8,6 +8,7 @@ import { readScoped, writeScoped, activeUserId } from '@/src/store/userScope';
 import { esYo } from '@/src/store/identityAlias';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
+import { miBajaEn } from '@/src/sync/invitaciones/miBaja';
 import { claveLocalVinoDeContacto, olvidarOfertas } from '@/src/sync/invitaciones/groupKeyOffers';
 import { marcarConTopic, limpiarPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
@@ -39,10 +40,11 @@ type Llegada = {
   /** Reingreso: releer el buzón desde cero antes de publicar nada. */
   releer?: boolean;
   /**
-   * T-382: la anotó quien vuelve, sin entrega ni reenvío que digan que me
-   * sumaron. Leído hasta el final y sigo afuera, no se baja más.
+   * T-394: una baja mía posterior a esto, con el buzón leído entero, anula la
+   * llegada. Es mi baja al anotar, o la hora de la entrega o reenvío que dice
+   * que me sumaron si es anterior; 0 si no lo dice nadie (T-382).
    */
-  porMiCuenta?: boolean;
+  sello?: number;
 };
 
 export type GrupoLlegado = { groupId: string; avisar: boolean };
@@ -64,28 +66,36 @@ function guardar(groupId: string, llegada: Llegada | undefined): void {
   writeScoped(storage, K_LLEGADAS, JSON.stringify(lista));
 }
 
-const nueva = (copia: boolean, avisar: boolean): Llegada => ({ copia, avisar, proximo: 0, espera: 0 });
+const bajaDe = (groupId: string) => miBajaEn(useGroupStore.getState().getById(groupId));
+
+/** El sello de un aviso nuevo; nunca rebaja el que ya había. */
+const sellar = (groupId: string, dicho: number, previa?: Llegada) =>
+  Math.max(previa?.sello ?? 0, Math.min(dicho, bajaDe(groupId)));
+
+const nueva = (copia: boolean, avisar: boolean, sello: number): Llegada =>
+  ({ copia, avisar, proximo: 0, espera: 0, sello });
 
 /** Claves recién adoptadas. Se anotan antes de bajar, por si la app se cierra. */
 export function anotarLlegadas(groupIds: string[]): void {
-  for (const id of groupIds) guardar(id, nueva(Boolean(useGroupStore.getState().getById(id)), true));
+  for (const id of groupIds) guardar(id, nueva(Boolean(useGroupStore.getState().getById(id)), true, sellar(id, Infinity)));
 }
 
 /**
  * La misma clave otra vez: quien la manda me cuenta adentro. Si mi copia me da
  * por fuera (me sacaron y me volvieron a sumar, T-365) se relee el grupo.
  */
-export function anotarReenvios(groupIds: string[]): void {
+export function anotarReenvios(groupIds: string[], enviadoEn: Record<string, number> = {}): void {
   const saliendo = salidasPendientes();
   for (const id of groupIds) {
     const previa = leer()[id];
+    const sello = sellar(id, enviadoEn[id] ?? Infinity, previa);
     if (previa) {
       guardar(id, {
         ...previa, proximo: 0, espera: 0, vacio: undefined, ultima: undefined, abandonada: false,
-        porMiCuenta: false,
+        sello,
       });
     } else if (meFui(id) && !saliendo.includes(id)) {
-      guardar(id, { ...nueva(true, true), releer: true });
+      guardar(id, { ...nueva(true, true, sello), releer: true });
     }
   }
 }
@@ -94,9 +104,10 @@ export function anotarReenvios(groupIds: string[]): void {
  * Un link acaba de meterme (T-382). Con copia mía (me habían sacado) hay que
  * releer desde cero; queda anotado antes, por si la app se cierra.
  */
-export async function anotarEntradaPorLink(groupId: string): Promise<void> {
+export async function anotarEntradaPorLink(groupId: string, entregadaEn = Infinity): Promise<void> {
+  const sello = sellar(groupId, entregadaEn, leer()[groupId]);
   const copia = Boolean(useGroupStore.getState().getById(groupId));
-  guardar(groupId, { ...nueva(copia, false), releer: copia });
+  guardar(groupId, { ...nueva(copia, false, sello), releer: copia });
   // Ya, y no sólo al reintentar: quien llama baja el grupo enseguida.
   if (copia) await marcarConTopic([groupId]);
 }
@@ -106,13 +117,8 @@ export async function anotarEntradaPorLink(groupId: string): Promise<void> {
  * si la lectura no llega al final, se reintenta con las demás llegadas.
  */
 export async function releerPorMiCuenta(groupId: string): Promise<void> {
-  const previa = leer()[groupId];
-  await anotarEntradaPorLink(groupId);
-  const anotada = leer()[groupId];
-  // Una que espera por una entrega de A no se rebaja.
-  const llegada = { ...anotada, porMiCuenta: !previa || Boolean(previa.porMiCuenta) };
-  guardar(groupId, llegada);
-  await recibir(activeUserId(), groupId, llegada);
+  await anotarEntradaPorLink(groupId, 0);
+  await recibir(activeUserId(), groupId, leer()[groupId]!);
 }
 
 /**
@@ -131,7 +137,7 @@ function anotarSueltas(): void {
   const lista = leer();
   for (const { groupId } of useGroupKeyStore.getState().keys) {
     if (lista[groupId] || useGroupStore.getState().getById(groupId)) continue;
-    guardar(groupId, nueva(false, claveLocalVinoDeContacto(groupId)));
+    guardar(groupId, nueva(false, claveLocalVinoDeContacto(groupId), sellar(groupId, Infinity)));
   }
 }
 
@@ -195,7 +201,8 @@ async function recibir(cuenta: string | null, groupId: string, llegada: Llegada)
     return !grupo.isDeleted;
   }
   if (!leido) return false;
-  if (llegada.porMiCuenta) {
+  // Con el buzón leído entero, a esa baja no la sigue ningún alta.
+  if (llegada.copia && llegada.sello !== undefined && bajaDe(groupId) > llegada.sello) {
     guardar(groupId, undefined);
     return false;
   }

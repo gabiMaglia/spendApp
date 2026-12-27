@@ -211,13 +211,15 @@ export type DrainContactsResult = {
   conflictedGroups: string[];
   /** Grupos cuya clave ya teníamos y volvieron a mandar (T-365). */
   reenviados: string[];
+  /** Hora de envío del último reenvío de cada uno (reloj de quien manda). */
+  reenviadoEn: Record<string, number>;
   /** Nombre que traía el drop de cada grupo en conflicto. SIN VERIFICAR: lo escribe el remitente. */
   nombresDeDrop: Record<string, string>;
   cursor: number;
 };
 
 function sinNovedades(cursor: number): DrainContactsResult {
-  return { added: 0, joinedGroups: [], conflictedGroups: [], reenviados: [], nombresDeDrop: {}, cursor };
+  return { added: 0, joinedGroups: [], conflictedGroups: [], reenviados: [], reenviadoEn: {}, nombresDeDrop: {}, cursor };
 }
 
 /**
@@ -289,6 +291,7 @@ export async function drainContacts(
   /** Grupos con una oferta nueva en ESTE lote, con el nombre con que llegó. */
   const conOfertaNueva = new Map<string, string>();
   const reenviados = new Set<string>();
+  const reenviadoEn: Record<string, number> = {};
 
   for (const envelope of r.envelopes) {
     // Un sobre que no abre es basura de alguien que conoce el topic: se saltea
@@ -334,7 +337,10 @@ export async function drainContacts(
       continue;
     }
 
-    const repetida = () => { reenviados.add(msg.groupId); };
+    const repetida = () => {
+      reenviados.add(msg.groupId);
+      if (Number.isFinite(msg.sentAt)) reenviadoEn[msg.groupId] = Math.max(reenviadoEn[msg.groupId] ?? 0, msg.sentAt);
+    };
     if (registrarDropComoOferta(msg, me.id, repetida)) conOfertaNueva.set(msg.groupId, msg.groupName);
   }
 
@@ -349,7 +355,7 @@ export async function drainContacts(
     await announceContact(secreto, deviceId);
   }
 
-  return { added, joinedGroups, conflictedGroups, reenviados: [...reenviados], nombresDeDrop, cursor: r.cursor };
+  return { added, joinedGroups, conflictedGroups, reenviados: [...reenviados], reenviadoEn, nombresDeDrop, cursor: r.cursor };
 }
 
 /**

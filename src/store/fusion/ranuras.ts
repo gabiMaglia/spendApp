@@ -146,6 +146,9 @@ export const PUBLICACION_PENDIENTE_BASE = 'pending_publish_v1';
 export const SALIDA_PENDIENTE_BASE = 'pending_exit_v1';
 export const kPublicacionPendiente = ranura('groupkeys', PUBLICACION_PENDIENTE_BASE);
 export const kSalidaPendiente = ranura('groupkeys', SALIDA_PENDIENTE_BASE);
+/** T-393: grupos cuya clave espera a que su estado esté publicado. */
+export const ANUNCIO_PENDIENTE_BASE = 'pending_announce_v1';
+export const kAnuncioPendiente = ranura('groupkeys', ANUNCIO_PENDIENTE_BASE);
 
 /**
  * Invitaciones emitidas y joins aceptados-pendientes (T-098 · SEC L-4). Pasaron

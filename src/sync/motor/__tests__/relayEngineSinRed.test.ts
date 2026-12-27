@@ -37,6 +37,7 @@ jest.mock('@/src/sync/contactos/motorDeContactos', () => ({
   anunciarMiTarjeta: jest.fn(async () => {}),
   reenviarClavesDeGrupo: jest.fn(async () => {}),
   drainContactsNow: jest.fn(async () => {}),
+  entregarAnunciosPendientes: jest.fn(async () => {}),
   announceGroupToContacts: jest.fn(),
   __resetReenvioClaves: jest.fn(),
 }));
@@ -49,7 +50,7 @@ const grupo = (id: string) => ({
   id, name: id, memberIds: [ME], currency: 'ARS', createdAt: 0, createdById: ME, updatedAt: 1, isDeleted: false,
 } as unknown as Group);
 const sinRed = { ok: false, reason: 'network' };
-const leido = { ok: true, applied: 0, skipped: 0, cursor: 0, completo: true };
+const leido = { ok: true, applied: 0, skipped: 0, cursor: 0, completo: true, alFondo: true };
 
 function releer(): Promise<boolean> {
   return new Promise(resolve => {
