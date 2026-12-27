@@ -17,6 +17,7 @@ import { esSkinId, SKIN_INICIAL } from '@/src/skins/registry';
 import { conAlta, rosterDe } from '@/src/algorithms/roster';
 import { esYo, aliasPersistidos, restaurarAlias } from '@/src/store/identityAlias';
 import { schedulePublish, anunciarMiTarjeta } from '@/src/sync/motor/relayEngine';
+import { conservarCopias } from '@/src/sync/contactos/llegadas';
 import { marcarConTopic } from '@/src/sync/motor/pendingDrain';
 import { exportarContactos, restaurarContactos } from '@/src/sync/contactos/contactChannel';
 import { syncedNow } from '@/src/utils/syncedClock';
@@ -66,6 +67,8 @@ export const INCLUIDOS_BACKUP: Record<string, string> = {
 
 /** Módulo scopeado por cuenta → por qué el backup NO lo exporta. */
 export const EXCLUIDOS_BACKUP: Record<string, string> = {
+  'sync/contactos/llegadas':
+    'group_arrivals_v1: reintentos en curso de este teléfono (T-360). Las claves sin grupo que traiga el respaldo se vuelven a anotar solas.',
   'sync/contactos/buzonesViejos':
     'Secretos de los buzones de identidades viejas (T-353). No van al archivo en claro: sirven para recibir entregas envueltas a las claves de ESTE aparato, que un teléfono nuevo no tiene.',
   'sync/adaptadores/hushsplit/almacen':
@@ -197,6 +200,7 @@ export function applyBackup(backup: BackupFile): void {
    * tiene sus stores recién reemplazados y necesita el mismo reset.
    */
   void marcarConTopic(backup.groups.map(g => g.id));
+  conservarCopias(backup.groups.map(g => g.id));
 
   // El nombre del perfil sale de authStore (no de userStore): refrescar el
   // usuario de sesión con su registro restaurado, si viene en el backup.

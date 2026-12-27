@@ -13,6 +13,7 @@ import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
 import { fromHex } from '@/src/sync/nucleo/hexBytes';
 import { conBaja } from '@/src/algorithms/roster';
 import { syncedNow } from '@/src/utils/syncedClock';
+import { applyBackup, buildBackup } from '@/src/services/backup';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { announce } from '@/src/services/notifications';
 import {
@@ -33,6 +34,7 @@ jest.mock('@/src/sync/motor/relayEngine', () => ({
   startRelay: async () => {},
   reiniciarSyncPorCambioDeCuenta: () => {},
   schedulePublish: () => {},
+  anunciarMiTarjeta: async () => {},
   publishNow: (id: string) => jest.requireActual<typeof import('@/src/sync/motor/agendaDePublicacion')>('@/src/sync/motor/agendaDePublicacion').publishNow(id),
 }));
 jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
@@ -71,6 +73,20 @@ beforeEach(async () => {
   topic = await deriveTopic(fromHex(CLAVE), 1);
   reiniciarTelefonos();
 });
+
+async function abreCadaSemana(semanas: number): Promise<void> {
+  for (let i = 0; i <= semanas; i++) {
+    salto = i * 7 * DIA;
+    await betoAbreLaApp();
+  }
+}
+
+const gastoMio = () => ({
+  id: 'mio', groupId: 'grupo-2', description: 'Pan', amount: 100, currency: 'ARS',
+  paidById: INVITADO.id, splits: [{ userId: INVITADO.id, amount: 100 }],
+  splitMode: 'equal', category: 'food', date: 1, createdAt: 1, createdById: INVITADO.id,
+  updatedAt: 1, isDeleted: false,
+}) as never;
 
 const pedidosDelGrupo = () => buzon.pedidos.filter(t => t === topic).length;
 
@@ -180,9 +196,7 @@ describe('el buzón del grupo está vacío', () => {
 
   it('pasado el plazo suelta la clave, y un reenvío posterior la trae', async () => {
     await anaMandaSinPublicar();
-    await betoAbreLaApp();
-    salto = 31 * DIA;
-    await betoAbreLaApp();
+    await abreCadaSemana(5);
     expect(useGroupKeyStore.getState().getKey('grupo-2')).toBeUndefined();
     await betoAbreLaApp();
     await anaPublica();
@@ -233,4 +247,90 @@ it('afuera como invitado pero adentro con la cuenta, el grupo se queda', async (
   await betoAbreLaApp();
   expect(grupo().memberIds).toContain(GOOGLE.id);
   expect(teSumaron()).toBe(1);
+});
+
+describe('el reloj adelantado y después corregido', () => {
+  it('no deja el reintento para dentro de un año', async () => {
+    await anaMandaSinPublicar();
+    salto = 365 * DIA;
+    await betoAbreLaApp();
+    await anaPublica();
+    salto = 0;
+    await betoAbreLaApp();
+    llego();
+  });
+
+  it('un salto del reloj no suelta la clave antes de tiempo', async () => {
+    await anaMandaSinPublicar();
+    await betoAbreLaApp();
+    salto = 365 * DIA;
+    await betoAbreLaApp();
+    expect(tieneElGrupo()).toBe(true);
+  });
+});
+
+describe('restaurar un respaldo con una llegada pendiente', () => {
+  it('no borra el grupo restaurado ni sus gastos', async () => {
+    await losDosAdentro();
+    tomar('inv');
+    useExpenseStore.getState().addExpense(gastoMio());
+    const respaldo = buildBackup();
+    await betoSale();
+    await anaReenvia();
+    await sinBajada();
+    applyBackup(respaldo);
+    await asentarMarcas();
+    await betoAbreLaApp();
+    expect(grupo()).toBeDefined();
+    expect(useExpenseStore.getState().expenses.map(e => e.id)).toContain('mio');
+  });
+
+  it('el que estaba por llegar y no viene en el respaldo llega igual', async () => {
+    await quedanDeContactos();
+    tomar('inv');
+    const respaldo = buildBackup();
+    await anaLoSumaAUnGrupo();
+    await sinBajada();
+    applyBackup(respaldo);
+    await asentarMarcas();
+    await betoAbreLaApp();
+    llego();
+  });
+});
+
+describe('una clave que llegó por link', () => {
+  /** La clave está en el teléfono sin ninguna entrega de contacto detrás. */
+  async function claveDeLink(): Promise<void> {
+    tomar('inv');
+    useGroupKeyStore.getState().adoptKeys([{ groupId: 'grupo-2', key: CLAVE, epoch: 1 }]);
+    await asentarMarcas();
+  }
+
+  it('no se suelta aunque el buzón siga vacío pasado el plazo, y se deja de pedir', async () => {
+    await quedanDeContactos();
+    await claveDeLink();
+    await abreCadaSemana(5);
+    expect(tieneElGrupo()).toBe(true);
+    const pedidos = pedidosDelGrupo();
+    salto = 60 * DIA;
+    await betoAbreLaApp();
+    expect(pedidosDelGrupo()).toBe(pedidos);
+  });
+
+  it('no se borra la copia aunque el grupo lo dé por afuera', async () => {
+    await quedanDeContactos();
+    tomar('ana');
+    useGroupStore.getState().addGroup({
+      id: 'grupo-2', name: 'Asado', memberIds: [ANA.id],
+      miembros: { [ANA.id]: { estado: 'in', at: 1 }, [INVITADO.id]: { estado: 'out', at: 2 } },
+      currency: 'ARS', createdById: ANA.id, createdAt: 1, updatedAt: 1, isDeleted: false,
+    } as never);
+    useGroupKeyStore.getState().adoptKeys([{ groupId: 'grupo-2', key: CLAVE, epoch: 1 }]);
+    await asentarMarcas();
+    await anaPublica();
+    await claveDeLink();
+    await betoAbreLaApp();
+    expect(grupo()).toBeDefined();
+    expect(tieneElGrupo()).toBe(true);
+  });
 });

@@ -21,6 +21,8 @@ const ESPERA_INICIAL_MS = 60_000;
 const ESPERA_MAXIMA_MS = 6 * 60 * 60 * 1000;
 /** El buzón guarda 30 días: leerlo vacío todo ese tiempo es que nadie publica. */
 const PLAZO_MS = 30 * 24 * 60 * 60 * 1000;
+/** Lo más que cuenta para el plazo entre dos lecturas: el reloj puede saltar. */
+const PASO_MAXIMO_MS = 7 * 24 * 60 * 60 * 1000;
 
 type Llegada = {
   /** El grupo ya estaba en el teléfono: no se borra pase lo que pase. */
@@ -29,8 +31,11 @@ type Llegada = {
   avisar: boolean;
   proximo: number;
   espera: number;
-  /** Primera lectura que no lo trajo. */
-  desde?: number;
+  /** Tiempo acumulado sin que las lecturas lo traigan, y la última de ellas. */
+  vacio?: number;
+  ultima?: number;
+  /** De un link y pasado el plazo: no se pide más. */
+  abandonada?: boolean;
   /** Reingreso: releer el buzón desde cero antes de publicar nada. */
   releer?: boolean;
 };
@@ -70,10 +75,23 @@ export function anotarReenvios(groupIds: string[]): void {
   for (const id of groupIds) {
     const previa = leer()[id];
     if (previa) {
-      guardar(id, { ...previa, proximo: 0, espera: 0, desde: undefined });
+      guardar(id, {
+        ...previa, proximo: 0, espera: 0, vacio: undefined, ultima: undefined, abandonada: false,
+      });
     } else if (meFui(id) && !saliendo.includes(id)) {
       guardar(id, { ...nueva(true, true), releer: true });
     }
+  }
+}
+
+/**
+ * Un respaldo acaba de traer estos grupos: ya no son algo recién bajado que se
+ * pueda descartar. Se siguen reintentando.
+ */
+export function conservarCopias(groupIds: string[]): void {
+  for (const id of groupIds) {
+    const previa = leer()[id];
+    if (previa) guardar(id, { ...previa, copia: true, proximo: 0 });
   }
 }
 
@@ -104,10 +122,16 @@ export async function recibirPendientes(cuenta: string | null): Promise<GrupoLle
   const entraron: GrupoLlegado[] = [];
   for (const [groupId, llegada] of Object.entries(leer())) {
     if (activeUserId() !== cuenta) break;
-    if (llegada.proximo > Date.now()) continue;
+    if (!toca(llegada)) continue;
     if (await recibir(cuenta, groupId, llegada)) entraron.push({ groupId, avisar: llegada.avisar });
   }
   return entraron;
+}
+
+/** Una espera más larga que la máxima es de un reloj que se corrigió. */
+function toca({ abandonada, proximo }: Llegada): boolean {
+  const falta = proximo - Date.now();
+  return !abandonada && (falta <= 0 || falta > ESPERA_MAXIMA_MS);
 }
 
 async function recibir(cuenta: string | null, groupId: string, llegada: Llegada): Promise<boolean> {
@@ -155,10 +179,11 @@ async function recibir(cuenta: string | null, groupId: string, llegada: Llegada)
 
 function postergar(groupId: string, llegada: Llegada): void {
   const ahora = Date.now();
-  const desde = llegada.desde ?? ahora;
-  if (ahora - desde < PLAZO_MS) {
+  const paso = Math.max(ahora - (llegada.ultima ?? ahora), 0);
+  const vacio = (llegada.vacio ?? 0) + Math.min(paso, PASO_MAXIMO_MS);
+  if (vacio < PLAZO_MS) {
     const espera = Math.min(Math.max(llegada.espera * 2, ESPERA_INICIAL_MS), ESPERA_MAXIMA_MS);
-    guardar(groupId, { ...llegada, desde, espera, proximo: ahora + espera });
+    guardar(groupId, { ...llegada, vacio, ultima: ahora, espera, proximo: ahora + espera });
   } else if (llegada.copia) {
     guardar(groupId, undefined);
   } else if (llegada.avisar) {
@@ -169,6 +194,6 @@ function postergar(groupId: string, llegada: Llegada): void {
     guardar(groupId, undefined);
   } else {
     // La de un link no vuelve a llegar sola: se conserva y no se pide más.
-    guardar(groupId, { ...llegada, proximo: Number.MAX_SAFE_INTEGER });
+    guardar(groupId, { ...llegada, abandonada: true });
   }
 }
