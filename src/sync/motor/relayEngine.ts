@@ -1,6 +1,6 @@
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useAuthStore } from '@/src/store/authStore';
-import { readJournal } from '@/src/store/deleteJournal';
+import { hayCuentaPendienteEnServidor } from '@/src/store/deleteJournal';
 import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
 import { fromHex } from '@/src/sync/nucleo/hexBytes';
 import { subscribeTopic, isRelayConfigured } from '@/src/sync/adaptadores/supabase/relay';
@@ -227,6 +227,6 @@ export function reiniciarSyncPorCambioDeCuenta(): void {
   vaciarCola();
   useNovedadesEnCamino.getState().reiniciar(); // T-309: no arrastrar la búsqueda de la cuenta anterior
   // T-314: se conserva sólo mientras no entre nadie; otra persona no la hereda.
-  if (readJournal()?.cuentaEnServidor === 'pendiente' && !useAuthStore.getState().currentUser) return;
+  if (hayCuentaPendienteEnServidor() && !useAuthStore.getState().currentUser) return;
   void reabrirSesionAnonima();
 }

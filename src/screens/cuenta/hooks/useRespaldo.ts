@@ -4,6 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 
 import { compartirArchivoTemporal } from '@/src/services/compartirArchivoTemporal';
+import { borrarArchivo } from '@/src/services/cacheDeArchivos';
 import {
   buildBackup, serializeBackup, parseBackup, applyBackup, backupFileName,
 } from '@/src/services/backup';
@@ -93,7 +94,10 @@ export function useRespaldo() {
     try {
       const res = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
       if (res.canceled || !res.assets?.[0]) return;
-      const raw = await new File(res.assets[0].uri).text();
+      // T-367: la copia está en claro; se borra apenas se leyó, salga como salga.
+      const { uri } = res.assets[0];
+      let raw: string;
+      try { raw = await new File(uri).text(); } finally { borrarArchivo(uri); }
       const backup = parseBackup(raw);
 
       // T-249: un invitado sin datos que restaura el respaldo de SU identidad de

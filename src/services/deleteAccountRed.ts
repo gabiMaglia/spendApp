@@ -29,9 +29,14 @@ export function purgar(diario: DeleteJournal, puedeSeguir = async () => true): P
   // Una sola a la vez por diario: dos corridas publicarían el estado final dos veces.
   const clave = claveDe(diario);
   if (purgaEnCurso(diario)) return enVuelo.get(clave)!.corrida;
-  const corrida = purgarPendientes(diario, puedeSeguir).finally(() => { enVuelo.delete(clave); });
-  enVuelo.set(clave, { corrida, desde: Date.now() });
-  return corrida;
+  const turno = { desde: Date.now(), corrida: Promise.resolve() };
+  // La corrida colgada que vuelve cuando ya la reemplazaron (T-352) no sigue:
+  // ni publica ni anota encima de la nueva.
+  const vigente = () => enVuelo.get(clave) === turno;
+  enVuelo.set(clave, turno);
+  turno.corrida = purgarPendientes(diario, puedeSeguir, vigente)
+    .finally(() => { if (vigente()) enVuelo.delete(clave); });
+  return turno.corrida;
 }
 
 /** Pasado esto, una corrida se da por colgada y no frena a la siguiente. */
@@ -44,7 +49,10 @@ export function purgaEnCurso(diario: DeleteJournal): boolean {
   return !!previa && Date.now() - previa.desde < CORRIDA_COLGADA_MS;
 }
 
-async function purgarPendientes(diario: DeleteJournal, puedeSeguir: () => Promise<boolean>): Promise<void> {
+async function purgarPendientes(
+  diario: DeleteJournal, puedeSeguir: () => Promise<boolean>, vigente: () => boolean,
+): Promise<void> {
+  const sigue = async () => (await puedeSeguir()) && vigente();
   for (const topic of [...diario.pendientes]) {
     // Entre un topic y otro pudo cancelarse o entrar alguien.
     if (cancelados.has(claveDe(diario))) return;
@@ -52,18 +60,21 @@ async function purgarPendientes(diario: DeleteJournal, puedeSeguir: () => Promis
     // con la prenda del aparato. Los diarios de 1.0.9 no dicen cuál es cuál.
     const conSesion = !!diario.finales?.[topic] || diario.preparado === undefined;
     if (!(conSesion ? await puedeSeguir() : nadieMas(diario))) continue;
+    if (!vigente()) return;
     let r;
     try {
       r = await deleteMyEnvelopes(topic);
     } catch {
       continue;   // se reintenta después
     }
+    if (!vigente()) return;
 
     if (r.ok || r.reason === 'no_pledge') {
       // `no_pledge`: este aparato no tiene con qué probar que escribió eso
       // (reinstalación, sobres anteriores a T-088). Reintentarlo no lo arregla:
       // lo levanta el TTL de 30 días.
-      const envio = await publicarFinal(diario, topic, puedeSeguir);
+      const envio = await publicarFinal(diario, topic, sigue);
+      if (!vigente()) return;
       // Con la cuota agotada no se sigue: purgar sin poder reponer deja al grupo sin nada.
       if (envio === 'sin_cuota') break;
       if (envio === 'pendiente') continue;
@@ -123,8 +134,11 @@ function nadieMas(diario: DeleteJournal): boolean {
 /** Sólo si sigue siendo el diario vigente: cancelado o terminado, no revive. */
 export function guardar(diario: DeleteJournal): void {
   try {
-    const vigente = readJournal();
-    if (vigente && claveDe(vigente) === claveDe(diario)) writeJournal(diario);
+    const vigente = readJournal(diario.accountId);
+    if (!vigente || claveDe(vigente) !== claveDe(diario)) return;
+    // Otro borrado pudo dejarle a éste la prenda mientras corría (T-352).
+    if (vigente.ultimaCuenta) diario.ultimaCuenta = true;
+    writeJournal(diario);
   } catch { /* … */ }
 }
 
