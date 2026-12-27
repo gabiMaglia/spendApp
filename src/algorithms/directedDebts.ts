@@ -31,9 +31,9 @@ export type Transferencia = {
 /**
  * Agrupa transferencias en deudas direccionales.
  *
- * IMPORTANTE: las transferencias tienen que venir simplificadas **por grupo**,
- * no de un pozo con todos los grupos juntos. Simplificar el pozo entero es
- * exactamente lo que netea entre grupos, que es lo que este modelo evita.
+ * IMPORTANTE: las transferencias tienen que venir calculadas **por grupo**, no de
+ * un pozo con todos los grupos juntos: eso netearía entre grupos, que es lo que
+ * este modelo evita.
  */
 export function directedDebts(transferencias: Transferencia[], me: string): DirectedDebt[] {
   const porClave = new Map<string, DirectedDebt>();

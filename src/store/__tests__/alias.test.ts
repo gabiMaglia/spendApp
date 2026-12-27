@@ -202,6 +202,8 @@ describe('la plata', () => {
     expect(deudas.length).toBeGreaterThan(0);
     for (const d of deudas) {
       expect(mismaPersona(d.deudor, d.acreedor)).toBe(false);
+      // Sin unir los ids, la mitad vieja aparecería como un deudor o acreedor más.
+      expect([d.deudor, d.acreedor]).not.toContain(VIEJA);
     }
   });
 });
@@ -274,6 +276,8 @@ describe('propiedad: partir a una persona en dos ids no crea ni destruye plata',
       expect(deudas.length).toBeGreaterThan(0);
       for (const d of deudas) {
         expect(mismaPersona(d.deudor, d.acreedor)).toBe(false);
+        // Sin unir los ids, la mitad vieja aparecería como un deudor o acreedor más.
+        expect([d.deudor, d.acreedor]).not.toContain(VIEJA);
       }
     });
   }

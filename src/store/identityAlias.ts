@@ -25,9 +25,9 @@ import { proveedoresDeCuenta } from './authStore';
  *    mis dos ids en uno solo **antes** de que la aritmética los vea. Va en los
  *    tres puntos de ENTRADA del cálculo (ADR-008 §9) y **en ningún sitio de
  *    comparación**: repartir `esYo()` por la aritmética no arregla nada y rompe
- *    plata, porque los dos ids siguen existiendo como dos nodos y la
- *    simplificación puede emitir una transferencia de una mitad de la persona a
- *    la otra (ADR-008 §4, medido).
+ *    plata, porque los dos ids siguen existiendo como dos nodos y el cálculo
+ *    puede emitir una deuda de una mitad de la persona a la otra (ADR-008 §4,
+ *    medido).
  *
  * **Lo que este módulo NO puede hacer, y hay un guard que lo impide:** llegar al
  * cable. `idCanonico` no puede aparecer en el cierre de imports del armado del

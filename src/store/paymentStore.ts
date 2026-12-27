@@ -21,7 +21,6 @@ interface PaymentStoreState {
   addPayment: (payment: Payment) => void;
   /** Varios de una vez: se guardan todos en una sola escritura, o ninguno. */
   addPayments: (nuevos: Payment[]) => void;
-  /** `false` = la edición NO se guardó (T-152 · D2). Ver `expenseStore.updateExpense`. */
   mergePayments: (incoming: Payment[], now?: number) => void;
   hydrate: () => void;
 }
