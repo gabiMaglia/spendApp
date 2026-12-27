@@ -13,7 +13,6 @@ const PERMITIDOS: Record<string, string> = {
   'src/algorithms/calculateBalances.ts': 'la definición',
   'src/algorithms/deudasDelGrupo.ts': 'la definición',
   'src/algorithms/settlementStatus.ts': 'la definición',
-  'src/algorithms/globalBalances.ts': 'sin llamadores',
   'src/algorithms/movimientosDerivados.ts': 'consumo personal, no deuda',
   'src/algorithms/historialConContacto.ts': 'historial de registros, no saldo',
   'src/services/csvExport.ts': 'lista los pagos guardados, no calcula saldo',

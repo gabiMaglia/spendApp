@@ -2,7 +2,6 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { ActionButton } from '@/src/components/ActionButton';
-import { ExpenseCard } from '@/src/components/ExpenseCard';
 import { Fab } from '@/src/components/Fab';
 import { GroupCard } from '@/src/components/GroupCard';
 import { ESCALA_PRESION } from '@/src/constants/movimiento';
@@ -27,7 +26,6 @@ describe('feedback de presión común', () => {
     ['ActionButton', () => <ActionButton action={() => {}} label="Saldar" testID="t" />, 't'],
     ['Fab', () => <Fab onPress={() => {}} icon="add" backgroundColor="#000" testID="t" />, 't'],
     ['GroupCard', () => <GroupCard name="Casa" memberIds={['a']} balance={0} onPress={() => {}} testID="t" />, 't'],
-    ['ExpenseCard', () => <ExpenseCard title="Cena" payerName="Ana" date="2026-01-01" amount={100} onPress={() => {}} testID="t" />, 't'],
   ];
 
   it.each(casos)('%s escala al presionar y vuelve al soltar', (_n, vista, testID) => {

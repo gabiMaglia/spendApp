@@ -4,13 +4,11 @@ import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScopedLazy } from './userScope';
 import { leerBlobArreglo } from './leerBlob';
 import { mergeByIdLevels } from './mergeLevels';
-import { siguienteUpdatedAt } from './relojDelMerge';
-import { signOnCreate, signOnEdit } from '@/src/sync/confianza/signOnWrite';
+import { signOnCreate } from '@/src/sync/confianza/signOnWrite';
 import { schedulePublish } from '@/src/store/publicarGrupo';
 import { migratePaymentAmounts } from './moneyMigration';
 import type { Payment } from '@/src/types/models';
 import { syncedNow } from '@/src/utils/syncedClock';
-import { recordError } from '@/src/services/errorLog';
 
 const storage = createSecureStorage('payments');
 const KEY = 'data_v1';
@@ -24,7 +22,6 @@ interface PaymentStoreState {
   /** Varios de una vez: se guardan todos en una sola escritura, o ninguno. */
   addPayments: (nuevos: Payment[]) => void;
   /** `false` = la edición NO se guardó (T-152 · D2). Ver `expenseStore.updateExpense`. */
-  updatePayment: (id: string, patch: Partial<Payment>) => boolean;
   mergePayments: (incoming: Payment[], now?: number) => void;
   hydrate: () => void;
 }
@@ -50,30 +47,6 @@ export const usePaymentStore = create<PaymentStoreState>((set, get) => ({
     for (const groupId of new Set(nuevos.map(p => p.groupId))) {
       if (groupId) schedulePublish(groupId);
     }
-  },
-
-  updatePayment: (id, patch) => {
-    const actual = get().payments.find(p => p.id === id);
-    if (!actual) return true;
-
-    const ahora = syncedNow();
-    const firmado = signOnEdit('payment', actual, {
-      ...actual, ...patch, updatedAt: siguienteUpdatedAt(actual.updatedAt, ahora),
-    });
-    if (firmado === null) {
-      recordError({
-        message: 'signOnEdit bloqueado: no se pudo re-firmar una edición propia de un pago ya firmado',
-        fatal: false,
-      });
-      return false;
-    }
-
-    const payments = get().payments.map(p => (p.id === id ? firmado : p));
-    persist(payments);
-    set({ payments });
-
-    if (firmado.groupId) schedulePublish(firmado.groupId);
-    return true;
   },
 
   // Merge por niveles (T-041 · S7) con tope de reloj (T-144). Ver comentario

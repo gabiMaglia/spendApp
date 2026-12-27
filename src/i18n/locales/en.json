@@ -460,10 +460,6 @@
       "forget_confirm_body": "The group, its expenses and the keys that arrived are deleted from this phone. Nothing is published.",
       "forget_confirm": "Delete"
     },
-    "synced": "Synced",
-    "syncing": "Syncing…",
-    "pending": "Pending changes",
-    "offline": "Offline",
     "failure_title": "This group stopped syncing",
     "failure_too_large": "The group built up more data than fits in one send. Your expenses are saved on this phone, but the others aren't receiving them.",
     "failure_no_key": "This device is missing the group's key. Ask someone in the group to share access with you again.",
