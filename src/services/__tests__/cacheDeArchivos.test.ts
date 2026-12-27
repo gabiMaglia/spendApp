@@ -49,6 +49,7 @@ beforeEach(() => {
   mockMientrasSeComparte = () => {};
   for (const id of SECURE_IDS) createSecureStorage(id).clearAll();
   clearJournal();
+  limpiarCacheDeArchivos();   // un arranque previo: deja las marcas
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
 

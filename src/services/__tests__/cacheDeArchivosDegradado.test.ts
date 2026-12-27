@@ -4,7 +4,7 @@
  */
 import { limpiarCacheDeArchivos } from '../cacheDeArchivos';
 import { resumePendingDeletion } from '../deleteAccount';
-import { purgeMergedScopes } from '@/src/store/accountLink';
+import { purgeMergedScopes, mergeAccounts, barrerScope } from '@/src/store/accountLink';
 import { writeJournal, readJournal } from '@/src/store/deleteJournal';
 import {
   bootstrapSecureStorage, createSecureStorage, almacenDegradado, __resetSecureStorage,
@@ -98,7 +98,6 @@ it.each([
   ['un registro que no es objeto', () => gastos().set('data_v1::u:u1', '[1]')],
   ['un dato que no es texto', () => gastos().set('data_v1::u:u1', true)],
   ['un respaldo de blob corrupto', () => { gastos().set('data_v1::u:u1', '[]'); gastos().set('data_v1.corrupto::u:u1', '[{"recei'); }],
-  ['una cuenta conocida sin su dato de gastos', () => gastos().delete('data_v1::u:u1')],
   ['el índice de cuentas ilegible', () => createSecureStorage('auth').set('acct::known', '[{')],
 ])('con %s el recibo sigue en el arranque siguiente', async (_n, romper) => {
   romper();
@@ -125,10 +124,53 @@ describe('los otros borrados sin vuelta atrás', () => {
   });
 });
 
-it('una cuenta ya absorbida y purgada no frena la limpieza', async () => {
-  const auth = createSecureStorage('auth');
-  auth.set('acct::known', JSON.stringify([{ accountId: 'u1', label: 'u1' }, { accountId: 'apple:1', label: 'a' }]));
-  auth.set('alias_v1::u:u1', JSON.stringify(['apple:1']));
+/** MMKV descartó el archivo dañado: abre bien y vacío. */
+const descartar = (id: string) => mockDiscos.get(id)!.clear();
+const queda = () => { expect(disco.has(RECIBO)).toBe(true); expect(disco.has(HUERFANO)).toBe(true); };
+
+it('el primer arranque sano sólo deja la marca; el siguiente ya limpia', async () => {
+  mockDiscos.clear();
+  await arrancar();
+  queda();
   await arrancar();
   expect(disco.has(HUERFANO)).toBe(false);
+});
+
+it('una cuenta que sólo usa finanzas personales no frena la limpieza', async () => {
+  gastos().delete('data_v1::u:u1');
+  disco.delete(RECIBO);
+  await arrancar();
+  expect(disco.has(HUERFANO)).toBe(false);
+});
+
+it.each(['expenses', 'auth'])('vaciado el bucket %s, no se limpia en ningún arranque posterior', async id => {
+  descartar(id);
+  await arrancar();
+  queda();
+  // El buzón repone gastos, sin las rutas locales: no prueba nada.
+  gastos().set('data_v1::u:u1', JSON.stringify([{ id: 'g1' }]));
+  await arrancar();
+  await arrancar();
+  queda();
+});
+
+it('en un teléfono sólo con invitado, vaciado el bucket de gastos tampoco', async () => {
+  createSecureStorage('auth').delete('acct::known');
+  descartar('expenses');
+  await arrancar();
+  await arrancar();
+  queda();
+});
+
+it('las marcas sobreviven a fusionar, purgar y borrar una cuenta, y no son de nadie', async () => {
+  createSecureStorage('auth').set('acct::merged_scopes', JSON.stringify([{ scope: 'viejo', at: 1 }]));
+  mergeAccounts('u1', 'u2');
+  expect(purgeMergedScopes()).toEqual(['viejo']);
+  barrerScope('u1');
+  barrerScope('u2');
+  createSecureStorage('auth').delete('acct::known');
+  disco.delete(RECIBO);
+  await arrancar();
+  expect(disco.has(HUERFANO)).toBe(false);
+  expect(gastos().getAllKeys().filter(k => k.includes('::u:'))).toEqual([]);
 });

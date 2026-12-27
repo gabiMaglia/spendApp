@@ -38,10 +38,22 @@ function arreglo(raw: string | undefined): unknown[] {
 }
 
 /**
- * Que no haya excepción no alcanza: los recibos los nombran sólo los gastos, y
- * tienen que estar todos y enteros.
+ * La marca va en el bucket de gastos y en `auth`. MMKV descarta un archivo
+ * dañado sin avisar: se abre vacío, y la marca se va con él. Con una sola no se
+ * limpia más (lo que el buzón reponga no trae las rutas locales). Con ninguna
+ * es el primer arranque: se escriben y ése tampoco limpia.
  */
-function gastosCompletos(): boolean {
+const MARCA = 'marca::cache_intacta';
+
+function mismoAlmacen(): boolean {
+  const buckets = [createSecureStorage('expenses'), createSecureStorage('auth')];
+  const marcas = buckets.filter(b => b.getBoolean(MARCA) === true).length;
+  if (marcas === 0) buckets.forEach(b => b.set(MARCA, true));
+  return marcas === buckets.length;
+}
+
+/** Que no haya excepción no alcanza: los recibos los nombran los gastos. */
+function datosLegibles(): boolean {
   const gastos = createSecureStorage('expenses');
   const claves = gastos.getAllKeys();
   // Hubo un blob ilegible: lo que se rescató puede no nombrar todo.
@@ -51,26 +63,16 @@ function gastosCompletos(): boolean {
     if (!arreglo(gastos.getString(k)).every(x => !!x && typeof x === 'object')) return false;
   }
   const auth = createSecureStorage('auth');
-  const lista = (k: string) => (auth.contains(k) ? arreglo(auth.getString(k)) : []);
-  // Las absorbidas en otra cuenta se purgan: no tener gastos es lo esperado.
-  const absorbidas = new Set<unknown>(
-    (lista('acct::merged_scopes') as { scope: string }[]).map(m => m.scope),
-  );
-  for (const k of auth.getAllKeys()) {
-    if (k.startsWith('alias_v1::u:')) lista(k).filter(id => !k.endsWith(`::u:${id}`)).forEach(id => absorbidas.add(id));
-  }
-  return (lista('acct::known') as { accountId: string }[]).every(
-    a => typeof a?.accountId === 'string'
-      && (absorbidas.has(a.accountId) || claves.includes(`data_v1::u:${a.accountId}`)),
-  );
+  if (auth.contains('acct::known')) arreglo(auth.getString('acct::known'));
+  return true;
 }
 
 /** Todo lo guardado, de todas las cuentas; `null` ante cualquier duda. */
 function loGuardado(): string | null {
   try {
-    if (almacenDegradado()) return null;
+    if (almacenDegradado() || !mismoAlmacen()) return null;
     flushScopedWrites();
-    if (!gastosCompletos()) return null;
+    if (!datosLegibles()) return null;
     return SECURE_IDS.map(id => {
       const s = createSecureStorage(id);
       return s.getAllKeys().map(k => s.getString(k) ?? '').join('\n');
