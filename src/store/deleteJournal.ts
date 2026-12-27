@@ -1,4 +1,5 @@
 import { createSecureStorage } from '@/src/utils/secureStorage';
+import { RE_UUID } from '@/src/utils/linkCompacto';
 
 /**
  * El diario del borrado de cuenta (T-074 §4).
@@ -56,12 +57,24 @@ export type DeleteJournal = {
   /**
    * La cuenta en el servidor (auditoría pre-tiendas, B-1). `'pendiente'` = no
    * se pudo borrar (sin red): la sesión del buzón se conserva y se reintenta al
-   * arrancar. Ausente en diarios anteriores: se trata como ya resuelta.
+   * arrancar. Falta sólo en lo guardado por versiones anteriores (ver `alDia`).
    */
   cuentaEnServidor?: 'pendiente' | 'borrada' | 'abandonada';
   /** Intentos que terminaron en «sin sesión»: tope para no reintentar para siempre. */
   intentosSinSesion?: number;
+  /** Lo escribió 1.0.7 o 1.0.9 y se cortó antes de llegar al servidor (T-389). */
+  deVersionAnterior?: boolean;
 };
+
+/**
+ * 1.0.7 y 1.0.9 anotan `'pendiente'` ANTES de llamar a `delete_my_account`: sin
+ * el campo, al servidor nunca se le pidió nada. Tampoco decían si era invitado;
+ * su id es un UUID del aparato, y el de Google o Apple no.
+ */
+function alDia(j: DeleteJournal): DeleteJournal {
+  if (j.cuentaEnServidor) return j;
+  return { ...j, cuentaEnServidor: 'pendiente', deVersionAnterior: true, invitado: RE_UUID.test(j.accountId) };
+}
 
 /**
  * Uno por cuenta (T-352): borrar otra con uno pendiente no lo puede pisar. Van
@@ -76,7 +89,8 @@ export function readJournals(): DeleteJournal[] {
     // Un diario corrupto se descarta en vez de trabar el arranque para siempre:
     // lo peor que pasa es que queden sobres hasta el TTL de 30 días.
     return (Array.isArray(v) ? v : [v])
-      .filter(j => !!j && typeof j.accountId === 'string' && Array.isArray(j.pendientes));
+      .filter(j => !!j && typeof j.accountId === 'string' && Array.isArray(j.pendientes))
+      .map(alDia);
   } catch {
     return [];
   }

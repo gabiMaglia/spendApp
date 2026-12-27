@@ -172,7 +172,7 @@ export async function borrarCuentaDelServidor(diario: DeleteJournal): Promise<bo
   } catch {
     return false;
   }
-  if (r.ok || r.reason === 'not_configured') {
+  if (r.ok || r.reason === 'not_configured' || USUARIO_INEXISTENTE.test(r.detail ?? '')) {
     diario.cuentaEnServidor = 'borrada';
     guardar(diario);
     return true;
@@ -195,6 +195,9 @@ export async function borrarCuentaDelServidor(diario: DeleteJournal): Promise<bo
 
 const MAX_INTENTOS_SIN_SESION = 5;
 
+/** La respuesta de Auth a un token de un usuario ya borrado (no la de «falta la función»). */
+const USUARIO_INEXISTENTE = /user_not_found|user from sub claim in jwt does not exist|user not found/i;
+
 /** Pasado esto, la cuenta del servidor se borra aunque no se haya publicado todo. */
 export const PLAZO_BORRADO_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -210,7 +213,9 @@ export async function completarEnServidor(diario: DeleteJournal, presupuestoMs: 
   const duenio = await duenioDeLaSesion(diario);
 
   if (duenio !== 'propia') {
-    if (duenio === 'ajena' && vencido) abandonar(diario, 'plazo vencido sin su sesión');
+    // En un diario de una versión anterior no se espera el plazo: la persona cree
+    // que ya borró, y su sesión perdida sólo vuelve si entra, que cancela.
+    if (duenio === 'ajena' && (vencido || diario.deVersionAnterior)) abandonar(diario, 'sin su sesión');
     return;
   }
   if (diario.cuentaEnServidor !== 'pendiente') return;
