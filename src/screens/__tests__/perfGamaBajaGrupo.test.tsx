@@ -130,25 +130,51 @@ describe('T-204 — Detalle de grupo', () => {
    * (`src/screens/groups/components/InvitarPorUsernameSheet.tsx`), montado
    * sólo con el modal abierto — la pantalla, cerrada, no se entera.
    */
-  it('un contacto nuevo ajeno al grupo NO re-renderiza la pantalla (T-209)', () => {
+  /**
+   * T-364 cambió este caso: la pantalla se suscribe a los pares id-nombre para
+   * que un renombre se vea, así que un alta ajena ahora la repinta UNA vez. No
+   * se evita sin anotar durante el render qué ids se mostraron, y eso se
+   * descartó. Lo que sigue importando: lo que no toca nombres no repinta, y una
+   * bajada de varios usuarios cuesta un solo repintado.
+   */
+  function contarRenders() {
     const estado = { renders: 0 };
     const onRender: ProfilerOnRenderCallback = () => { estado.renders += 1; };
-
     render(
       <Profiler id="grupo-ajeno" onRender={onRender}>
         <GroupDetailScreen />
       </Profiler>,
     );
-    const rendersTrasMontaje = estado.renders;
+    const montaje = estado.renders;
+    return () => estado.renders - montaje;
+  }
+
+  it('un cambio de usuario que no toca su nombre NO re-renderiza la pantalla (T-209)', () => {
+    act(() => { useUserStore.setState(s => ({ users: [...s.users, usuario('contactoViejo')] })); });
+    const extra = contarRenders();
 
     act(() => {
-      useUserStore.setState(s => ({ users: [...s.users, usuario('contactoNuevo')] }));
+      useUserStore.setState(s => ({
+        users: s.users.map(u => (u.id === 'contactoViejo'
+          ? { ...u, updatedAt: 99, avatarDigest: 'x', email: 'x@y.z' } : u)),
+      }));
     });
 
-    console.log('[T-209][Grupo] rendersTrasMontaje=%s rendersTrasContactoAjeno=%s',
-      rendersTrasMontaje, estado.renders);
+    expect(extra()).toBe(0);
+  });
 
-    expect(estado.renders).toBe(rendersTrasMontaje);
+  it('varios contactos nuevos en una bajada cuestan como mucho un repintado (T-209)', () => {
+    const extra = contarRenders();
+    // Un repintado de esta pantalla son más de un commit: se mide, no se supone.
+    act(() => { useGroupStore.setState(s => ({ groups: [...s.groups] })); });
+    const unRepintado = extra();
+    expect(unRepintado).toBeGreaterThan(0);
+
+    act(() => {
+      useUserStore.getState().mergeUsers(['n1', 'n2', 'n3'].map(usuario));
+    });
+
+    expect(extra() - unRepintado).toBeLessThanOrEqual(unRepintado);
   });
 
   // T-209: el modal sigue mostrando altas ajenas mientras está ABIERTO — el

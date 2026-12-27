@@ -17,23 +17,19 @@ beforeEach(() => {
 });
 
 // Las filas memoizadas reciben esta función: si cambia de más, se repinta toda la lista (T-320).
-it('la función de nombres cambia cuando cambia un nombre mostrado, y sólo entonces', () => {
+it('la función de nombres cambia cuando cambia un par id-nombre, y sólo entonces', () => {
   const { result } = renderHook(() => useNombres());
   const primera = result.current;
-  expect(primera('beto')).toBe('Beto');
-  expect(primera('caro')).toBe('Usuario');
   act(() => { useUserStore.setState({ users: [beto({ updatedAt: 9, email: 'b@x.y' })] }); });
-  act(() => { useUserStore.setState({ users: [beto(), beto({ id: 'ajeno', name: 'Otro' })] }); });
   expect(result.current).toBe(primera);
   act(() => { useUserStore.setState({ users: [beto({ name: 'Roberto' })] }); });
   expect(result.current).not.toBe(primera);
   expect(result.current('beto')).toBe('Roberto');
   const segunda = result.current;
-  // El perfil que llega tarde y la cuenta borrada también son un cambio de nombre.
-  act(() => { useUserStore.setState({ users: [beto({ name: 'Roberto' }), beto({ id: 'caro', name: 'Caro' })] }); });
+  act(() => { useUserStore.setState({ users: [beto({ name: 'Roberto', deletedAt: 5 })] }); });
   expect(result.current).not.toBe(segunda);
   const tercera = result.current;
-  act(() => { useUserStore.setState({ users: [beto({ name: 'Roberto', deletedAt: 5 })] }); });
+  act(() => { useUserStore.setState({ users: [] }); });
   expect(result.current).not.toBe(tercera);
 });
 
