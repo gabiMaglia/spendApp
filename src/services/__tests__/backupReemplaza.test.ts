@@ -11,6 +11,7 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useSettingsStore } from '@/src/store/settingsStore';
 import { useLangStore } from '@/src/store/langStore';
 import { schedulePublish } from '@/src/sync/motor/relayEngine';
+import { restaurarAlias } from '@/src/store/identityAlias';
 import type { Group, User } from '@/src/types/models';
 
 /** ARQ-3 (T-325): restaurar REEMPLAZA, y lo que vuelve es lo que se exportó. */
@@ -128,6 +129,60 @@ describe('re-entrada a mis grupos', () => {
     expect(useGroupStore.getState().getById('con-clave')!.memberIds).toContain('yo');
     expect(useGroupStore.getState().getById('sin-clave')!.memberIds).toEqual(['otro']);
     expect(schedulePublish).not.toHaveBeenCalledWith('sin-clave', expect.anything(), expect.anything());
+  });
+
+  // T-408: el alta es para quien no figura. Si el respaldo me muestra afuera, me
+  // sacaron o me fui: volver necesita que me sumen de nuevo.
+  const restaurarCon = (miembros: Group['miembros'], aliases: string[] = []) => {
+    const grupo = {
+      ...base('g'), name: 'g', currency: 'ARS', createdById: 'otro', miembros,
+      memberIds: Object.keys(miembros).filter(id => miembros[id]!.estado === 'in'),
+    } as Group;
+    useAuthStore.setState({ currentUser: { ...base('yo'), name: 'Yo' } as User });
+    useGroupStore.setState({ groups: [grupo] });
+    useGroupKeyStore.setState({ keys: [{ groupId: 'g', key: 'a'.repeat(64), epoch: 0 }] as never });
+
+    applyBackup({ ...parseBackup(serializeBackup(buildBackup())), aliases });
+
+    return useGroupStore.getState().getById('g')!;
+  };
+  const otro = { estado: 'in', at: 1 } as const;
+
+  it('no me da de alta en un grupo donde el respaldo me muestra afuera', () => {
+    const g = restaurarCon({ otro, yo: { estado: 'out', at: 50 } });
+
+    expect(g.memberIds).toEqual(['otro']);
+    expect(g.miembros.yo).toEqual({ estado: 'out', at: 50 });
+    expect(schedulePublish).not.toHaveBeenCalled();
+  });
+
+  it('tampoco si la que quedó afuera es una identidad mía que sólo conoce el respaldo', () => {
+    const g = restaurarCon({ otro, invitado: { estado: 'out', at: 50 } }, ['invitado']);
+
+    expect(g.memberIds).toEqual(['otro']);
+    expect(schedulePublish).not.toHaveBeenCalled();
+  });
+
+  it('ni si esa identidad sólo la conoce este teléfono', () => {
+    useAuthStore.setState({ currentUser: { ...base('yo'), name: 'Yo' } as User });
+    restaurarAlias(['invitado']);
+
+    const g = restaurarCon({ otro, invitado: { estado: 'out', at: 50 } });
+
+    expect(g.memberIds).toEqual(['otro']);
+    restaurarAlias([]);
+  });
+
+  it('una identidad mía afuera no frena el alta si con otra sigo adentro', () => {
+    const g = restaurarCon(
+      { otro, viejo: { estado: 'out', at: 50 }, invitado: { estado: 'in', at: 60 } }, ['viejo', 'invitado'],
+    );
+
+    expect(g.memberIds).toContain('yo');
+  });
+
+  it('que otra persona esté afuera no cambia nada', () => {
+    expect(restaurarCon({ otro, ajeno: { estado: 'out', at: 50 } }).memberIds).toContain('yo');
   });
 });
 
