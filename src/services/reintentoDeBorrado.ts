@@ -18,7 +18,9 @@ export function iniciarReintentoDeBorrado(): () => void {
       if (!r?.aviso) return;
       // Claves literales: el guard de claves muertas las busca así.
       const texto = r.aviso === 'cancelado' ? i18n.t('account_delete.cancelado') : i18n.t('account_delete.abandonado');
-      Alert.alert(i18n.t('account_delete.title'), texto);
+      // Sin «tu cuenta»: cuando se abandona puede haber otra persona adentro.
+      const titulo = r.aviso === 'cancelado' ? i18n.t('account_delete.title') : i18n.t('account_delete.row');
+      Alert.alert(titulo, texto);
     }).catch(() => {});
   };
   // Quien vuelve a entrar se entera en el momento, no a los 60 s.
