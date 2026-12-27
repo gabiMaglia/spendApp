@@ -6,7 +6,7 @@
 #   scripts/supabase-int.sh 010    # el buzón como está hoy en producción
 #   scripts/supabase-int.sh 011a   # + la migración aditiva
 #   scripts/supabase-int.sh 011b   # + el corte
-#   scripts/supabase-int.sh 013    # + 012 (borrar cuenta) + push (T-297, ADR-018)
+#   scripts/supabase-int.sh 013    # + 012 (borrar cuenta) + push (T-297, ADR-018) + 015
 #   scripts/supabase-int.sh 014    # + topes y cuota del buzón (T-319)
 #
 # Escribe `tools/supabase-int/int.env` (gitignored) para `npm run test:int`.
@@ -43,6 +43,8 @@ if [[ "$STAGE" == "013" || "$STAGE" == "014" ]]; then
   aplicar "$RAIZ/supabase/012_borrar_mi_cuenta.sql"
   aplicar "$RAIZ/supabase/013a_push_tablas.sql"
   aplicar "$RAIZ/supabase/013b_push_disparo.sql"
+  # 015 va después de 013a: que la revoca para `anon` si se vuelve a pegar.
+  aplicar "$RAIZ/supabase/015_baja_push_sin_sesion.sql"
 fi
 if [[ "$STAGE" == "014" ]]; then aplicar "$RAIZ/supabase/014_buzon_topes.sql"; fi
 

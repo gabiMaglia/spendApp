@@ -37,3 +37,13 @@ it.each([
   mockIdioma = idioma;
   expect(render(<ExpenseDetailScreen />).getAllByText(esperada).length).toBeGreaterThan(0);
 });
+
+it('al cambiar de idioma con el detalle abierto, la fecha se actualiza', () => {
+  mockIdioma = 'es';
+  const r = render(<ExpenseDetailScreen />);
+
+  mockIdioma = 'en';
+  r.rerender(<ExpenseDetailScreen />);
+
+  expect(r.getAllByText(/December 26, 2026/).length).toBeGreaterThan(0);
+});

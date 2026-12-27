@@ -1,5 +1,6 @@
 import React from 'react';
-import { render, fireEvent } from '@testing-library/react-native';
+import { Alert } from 'react-native';
+import { act, render, fireEvent } from '@testing-library/react-native';
 import GroupDetailScreen from '@/app/groups/[id]';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
@@ -7,6 +8,7 @@ import { useUserStore } from '@/src/store/userStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
+import { HojaDeTraspaso } from '@/src/screens/groupDetail/components/HojaDeTraspaso';
 import type { User, Group, Expense } from '@/src/types/models';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
@@ -107,4 +109,17 @@ describe('aviso y botón de traspaso en el detalle del grupo', () => {
     expect(r.queryByTestId('traspaso-banner')).toBeNull();
     expect(r.queryByTestId('traspaso-manual-btn')).toBeNull();
   });
+});
+
+it('T-362: el traspaso llega con la hoja abierta y confirmar no duplica la deuda', () => {
+  const aviso = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  useExpenseStore.setState({ expenses: gastos(2) });
+  const r = render(<GroupDetailScreen />);
+  fireEvent.press(r.getByTestId('traspaso-manual-btn'));
+  act(() => { useArchiveStore.getState().setArchived('g1', true, 'limit'); });
+  fireEvent.press(r.getByTestId('traspaso-confirmar-btn'));
+  expect(useGroupStore.getState().groups).toHaveLength(1);
+  expect(aviso).toHaveBeenCalledWith('groups.archived_readonly_title', 'groups.archived_readonly_hint');
+  expect(r.UNSAFE_getByType(HojaDeTraspaso).props.visible).toBe(false);
+  aviso.mockRestore();
 });

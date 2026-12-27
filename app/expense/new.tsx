@@ -131,12 +131,15 @@ export default function NewExpenseScreen() {
   const canSave = description.trim().length > 0 && amount > 0 && !decimalesNoAdmitidos && !reparto.percentError
     && (!hasGroup || members.length > 0) && payersOk && !grupoArchivado && !grupoBloqueadoPorLimite;
 
+  const avisoPagadores = !original || diferencia === 0 ? undefined
+    : t(diferencia > 0 ? 'payers.missing' : 'payers.over', { amount: formatMoney(Math.abs(diferencia), currency) });
   const guardar = useGuardarGasto({
     currentUser, isEditMode, expenseId, personalEntryId: editingPersonal ? personalEntryId : undefined, existingExpense, original, hasGroup, groupId, group,
     paraGuardar: reparto.paraGuardar, repartoIntacto: reparto.intacto,
     description, amount, currency, category, date, note, receiptUri, isIncome,
     payerId, multiPayer, payers, splits: reparto.splits, splitMode: reparto.splitMode,
     recurrence, needsAd, canSave,
+    freno: { percentError: reparto.percentError, avisoPagadores },
   });
 
   // Lo que dice la frase de Aero («Pagado por vos y dividido en partes iguales»).
@@ -147,8 +150,6 @@ export default function NewExpenseScreen() {
   const resumen = reparto.splitMode === 'equal' && amount > 0 && participan > 0
     ? t('expense.phrase_each', { amount: formatMoney(reparto.splits[0]?.amount ?? 0, currency), count: participan })
     : t('expense.phrase_between', { count: participan });
-  const avisoPagadores = !original || diferencia === 0 ? undefined
-    : t(diferencia > 0 ? 'payers.missing' : 'payers.over', { amount: formatMoney(Math.abs(diferencia), currency) });
 
   // ── Handlers ───────────────────────────────────────────────────────────────
   function handleGroupChange(id: string) {

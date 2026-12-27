@@ -15,13 +15,35 @@ export function idHeredado(templateId: string, uuid: string): string {
   return `${base(templateId)}~${uuid}`;
 }
 
+type Indice = Map<string, string[]>;
+
+/** Por lista de plantillas: se arma una vez y sirve para todas las cuotas (T-366). */
+const indices = new WeakMap<readonly RecurringExpense[], Indice>();
+
+const clave = (groupId: string, templateId: string) => `${groupId}\n${base(templateId)}`;
+
+/** Las herederas posibles (`<origen>~…`) por grupo y origen. */
+function indiceDe(recurrentes: readonly RecurringExpense[]): Indice {
+  let indice = indices.get(recurrentes);
+  if (indice) return indice;
+  indice = new Map();
+  for (const r of recurrentes) {
+    if (!r.id.includes('~')) continue;
+    const k = clave(r.groupId, r.id);
+    const ids = indice.get(k);
+    if (ids) ids.push(r.id);
+    else indice.set(k, [r.id]);
+  }
+  indices.set(recurrentes, indice);
+  return indice;
+}
+
 /** Sólo cuenta la que está EN el grupo nuevo: por el viejo no se puede escribir ahí. */
 export function tieneHeredera(
   templateId: string, nuevoId: string, recurrentes: readonly RecurringExpense[],
 ): boolean {
-  const prefijo = `${base(templateId)}~`;
   // Con el mismo id no es heredera: es la mudanza de la 1.0.9.
-  return recurrentes.some(r => r.groupId === nuevoId && r.id !== templateId && r.id.startsWith(prefijo));
+  return !!indiceDe(recurrentes).get(clave(nuevoId, templateId))?.some(id => id !== templateId);
 }
 
 /**
