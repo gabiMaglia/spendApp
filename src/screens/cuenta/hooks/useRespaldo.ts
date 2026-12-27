@@ -12,6 +12,7 @@ import { listErrors } from '@/src/services/errorLog';
 import { exportarDiagnostico } from '@/src/services/exportDiagnostico';
 import { useExportarCsv } from '@/src/screens/cuenta/hooks/useExportarCsv';
 import { useLiveValue } from '@/src/hooks/useLiveValue';
+import { useAuthStore } from '@/src/store/authStore';
 import { esYo } from '@/src/store/identityAlias';
 import { respaldoDeInvitadoAdoptable, adoptarRespaldoDeInvitado } from '@/src/services/adoptarRespaldoDeInvitado';
 import { claveDeErrorDeImport } from '@/src/screens/cuenta/perfilDeCuenta';
@@ -91,6 +92,28 @@ export function useRespaldo() {
     );
   }
 
+  /**
+   * «Seguir como…» descarta al invitado actual: con el aviso abierto pudo llegar
+   * algo o cambiar la sesión, así que se vuelve a mirar (T-413).
+   */
+  function seguirComo(backup: ReturnType<typeof parseBackup>, invitado: string | undefined) {
+    if (almacenDegradado()) {
+      Alert.alert(t('backup.import_error_title'), t('backup.sin_almacen'));
+      return;
+    }
+    const dueno = respaldoDeInvitadoAdoptable(backup);
+    if (!dueno || useAuthStore.getState().currentUser?.id !== invitado) {
+      Alert.alert(t('backup.import_error_title'), t('backup.guest_changed'));
+      return;
+    }
+    try {
+      adoptarRespaldoDeInvitado(backup, dueno);
+      avisarSinClavesSiHaceFalta(backup);
+    } catch {
+      Alert.alert(t('backup.import_error_title'));
+    }
+  }
+
   async function handleImport() {
     // Con un bucket caído el respaldo propio se lee como ajeno y entra sin claves
     // ni membresía: no se importa nada (T-374).
@@ -112,22 +135,13 @@ export function useRespaldo() {
       // su propio respaldo se leería como ajeno).
       const dueno = respaldoDeInvitadoAdoptable(backup);
       if (dueno) {
+        const invitado = useAuthStore.getState().currentUser?.id;
         Alert.alert(
           t('backup.guest_title'),
           t('backup.guest_body', { name: dueno.name }),
           [
             { text: t('common.cancel'), style: 'cancel' },
-            {
-              text: t('backup.guest_confirm', { name: dueno.name }),
-              onPress: () => {
-                try {
-                  adoptarRespaldoDeInvitado(backup, dueno);
-                  avisarSinClavesSiHaceFalta(backup);
-                } catch {
-                  Alert.alert(t('backup.import_error_title'));
-                }
-              },
-            },
+            { text: t('backup.guest_confirm', { name: dueno.name }), onPress: () => seguirComo(backup, invitado) },
           ],
         );
         return;
