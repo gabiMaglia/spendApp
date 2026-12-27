@@ -9,9 +9,13 @@ import {
 } from './contactChannel';
 import { avisarConflictosDelDrenaje } from '@/src/sync/invitaciones/keyConflictNotice';
 import { secretosViejos } from './buzonesViejos';
-import { misIdentidades } from '@/src/store/identityAlias';
+import { esYo, misIdentidades } from '@/src/store/identityAlias';
 import { encolar } from '@/src/sync/motor/relayQueue';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
+import {
+  anotarAnuncio, olvidarAnuncio, anunciosPendientes, estaPublicacionPendiente,
+  marcarPublicacionPendiente,
+} from '@/src/sync/motor/publicacionPendiente';
 import { anotarLlegadas, anotarReenvios, recibirPendientes } from './llegadas';
 import { readCursorDeContactos, writeCursor, deviceId } from '@/src/sync/motor/cursor';
 import { flushScopedWrites, activeUserId } from '@/src/store/userScope';
@@ -150,6 +154,8 @@ export async function reenviarClavesDeGrupo(adoptados: string[] = []): Promise<v
   for (const groupId of ids) {
     const group = useGroupStore.getState().getById(groupId);
     if (!group) continue;
+    // T-393: con algo sin publicar, la clave espera a que salga.
+    if (estaPublicacionPendiente(groupId)) { anotarAnuncio(groupId); continue; }
 
     const prioridad = prioridadAlta.has(groupId) ? 'alta' : 'normal';
     for (const memberId of group.memberIds) {
@@ -178,7 +184,7 @@ export async function reenviarClavesDeGrupo(adoptados: string[] = []): Promise<v
  * Le manda la clave del grupo a cada miembro que ya sea contacto conocido —
  * a los que no son contactos les queda el link de invitación. Pasa por
  * `relayQueue` con prioridad `alta`; devuelve cuántos se ENCOLARON (el envío
- * es diferido).
+ * es diferido). Sin el estado publicado no sale ninguna: queda anotada.
  */
 export async function announceGroupToContacts(
   groupId: string, opts: { notificar?: boolean } = {},
@@ -187,23 +193,49 @@ export async function announceGroupToContacts(
   const group = useGroupStore.getState().getById(groupId);
   if (!me || !group) return 0;
 
+  marcarAdopciones([groupId]); // conserva prioridad alta si esto se regenera en un próximo arranque
+  // Antes de cualquier espera, por si la app se cierra: la clave queda anotada y
+  // esperando a una publicación que incluya a la persona.
+  anotarAnuncio(groupId);
+  marcarPublicacionPendiente(groupId);
+
   // El estado se publica ANTES de repartir claves (si no, el invitado abre un
   // buzón vacío). T-089: se drena primero y no se fuerza — si la guarda lo
   // bloquea, ni la publicación ni el reparto de claves salen.
   await drainNow(groupId);
   if (estaPendienteDeDrenaje(groupId)) return 0;
-  await publishNow(groupId, opts);
+  const publicado = await publishNow(groupId, opts);
+  if ((publicado && !publicado.ok) || useAuthStore.getState().currentUser?.id !== me.id) return 0;
 
-  marcarAdopciones([groupId]); // conserva prioridad alta si esto se regenera en un próximo arranque
-  const owner = me.id; // T-147 (punto 4): mismo criterio que `reenviarClavesDeGrupo`.
+  olvidarAnuncio(groupId);
+  return encolarClaves(groupId, me.id);
+}
 
+/** T-393: lo que esperaba a una publicación. Va después de reintentarlas. */
+export async function entregarAnunciosPendientes(): Promise<void> {
+  const me = useAuthStore.getState().currentUser;
+  if (!me) return;
+  for (const groupId of anunciosPendientes()) {
+    const group = useGroupStore.getState().getById(groupId);
+    if (!group || group.isDeleted || !group.memberIds.some(esYo)) { olvidarAnuncio(groupId); continue; }
+    if (estaPublicacionPendiente(groupId) || estaPendienteDeDrenaje(groupId)) continue;
+    olvidarAnuncio(groupId);
+    encolarClaves(groupId, me.id);
+  }
+}
+
+/** Con la app cerrada a mitad de la cola, el reenvío del arranque las repone. */
+function encolarClaves(groupId: string, owner: string): number {
+  const group = useGroupStore.getState().getById(groupId);
+  if (!group) return 0;
   let encolados = 0;
   for (const memberId of group.memberIds) {
-    if (memberId === me.id) continue;
+    if (esYo(memberId)) continue;
     encolados++;
     encolar({
       prioridad: 'alta',
       ejecutar: async () => {
+        // T-147 (punto 4): el dueño se fija al encolar.
         if ((useAuthStore.getState().currentUser?.id ?? null) !== owner) return 'descartar';
         try {
           const r = await sendGroupKeyResultado(memberId, group, deviceId());
@@ -217,7 +249,6 @@ export async function announceGroupToContacts(
       },
     });
   }
-
   return encolados;
 }
 

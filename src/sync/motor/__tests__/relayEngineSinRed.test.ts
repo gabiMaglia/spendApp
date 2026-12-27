@@ -37,6 +37,7 @@ jest.mock('@/src/sync/contactos/motorDeContactos', () => ({
   anunciarMiTarjeta: jest.fn(async () => {}),
   reenviarClavesDeGrupo: jest.fn(async () => {}),
   drainContactsNow: jest.fn(async () => {}),
+  entregarAnunciosPendientes: jest.fn(async () => {}),
   announceGroupToContacts: jest.fn(),
   __resetReenvioClaves: jest.fn(),
 }));

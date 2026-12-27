@@ -16,7 +16,7 @@ import { deviceId } from './cursor';
 import { marcarCanal, olvidarCanal, startPolling, stopPolling } from './poll';
 import { syncableGroupIds, cancelPendingPublishes, reintentarPublicacionesPendientes } from './agendaDePublicacion';
 import { drainNow, scheduleDrain, cancelPendingDrains, drainAll } from './agendaDeDrenaje';
-import { anunciarMiTarjeta, reenviarClavesDeGrupo, drainContactsNow } from '@/src/sync/contactos/motorDeContactos';
+import { anunciarMiTarjeta, reenviarClavesDeGrupo, drainContactsNow, entregarAnunciosPendientes } from '@/src/sync/contactos/motorDeContactos';
 import { subscribeInvites, subscribeContacts, crearOnInviteNews } from '@/src/sync/invitaciones/suscripciones';
 import { vaciarCola } from './relayQueue';
 import { renovarSinRomper } from './renovacion';
@@ -145,6 +145,7 @@ async function arrancarCadenaDeSync(permitirCaptcha: boolean, aviso: { hecho: bo
   // T-252: lo que quedó sin publicar en la sesión anterior (sin señal, app
   // muerta dentro del debounce). Va DESPUÉS de drenar: guarda de T-089.
   await reintentarPublicacionesPendientes();
+  await entregarAnunciosPendientes(); // T-393: ya publicado, ahora las claves
   await renovarSinRomper(); // T-267
   await ejecutarGanchoPostSync();
 }
@@ -186,6 +187,7 @@ async function releerTodo(): Promise<void> {
       avisada = true;
       avisarLectura(sesionOk && leido);
       await reintentarPublicacionesPendientes();
+      await entregarAnunciosPendientes(); // T-393
       await renovarSinRomper(); // T-267
       await ejecutarGanchoPostSync();
       // T-316: si salió un pedido, hay un buzón nuevo que escuchar.

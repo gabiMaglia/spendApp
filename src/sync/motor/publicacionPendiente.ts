@@ -1,6 +1,8 @@
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped } from '@/src/store/userScope';
-import { PUBLICACION_PENDIENTE_BASE, SALIDA_PENDIENTE_BASE } from '@/src/store/accountLink';
+import {
+  PUBLICACION_PENDIENTE_BASE, SALIDA_PENDIENTE_BASE, ANUNCIO_PENDIENTE_BASE,
+} from '@/src/store/accountLink';
 
 /**
  * **Cola persistente de publicaciones (T-252).**
@@ -113,4 +115,25 @@ export function limpiarSalidaPendiente(groupId: string): void {
 
 export function salidasPendientes(): string[] {
   return [...leer(SALIDA_PENDIENTE_BASE)];
+}
+
+/**
+ * T-393: grupos cuya clave no sale todavía. Quien la recibiera leería un estado
+ * donde no figura. Sobrevive al cierre de la app.
+ */
+export function anotarAnuncio(groupId: string): void {
+  const set = leer(ANUNCIO_PENDIENTE_BASE);
+  if (set.has(groupId)) return;
+  set.add(groupId);
+  guardar(ANUNCIO_PENDIENTE_BASE, set);
+}
+
+export function olvidarAnuncio(groupId: string): void {
+  const set = leer(ANUNCIO_PENDIENTE_BASE);
+  if (!set.delete(groupId)) return;
+  guardar(ANUNCIO_PENDIENTE_BASE, set);
+}
+
+export function anunciosPendientes(): string[] {
+  return [...leer(ANUNCIO_PENDIENTE_BASE)];
 }

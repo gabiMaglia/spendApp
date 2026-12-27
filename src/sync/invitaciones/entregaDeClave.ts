@@ -51,10 +51,10 @@ export async function entregarClave(
 
   // Primero el estado del grupo, después la llave para leerlo. Al revés, el
   // invitado abriría un buzón vacío y se quedaría sin grupo.
-  // Sólo `pending_drain` retiene la clave (un respaldo restaurado recién); otro
-  // fallo, de red o de cuota, lo reintenta la cola de publicación.
+  // T-393: sin publicar, quien la recibe lee un estado donde no figura. La
+  // entrega queda pendiente y se reintenta en cada vuelta.
   const publicado = await publishNow(groupId);
-  if (!publicado.ok && publicado.reason === 'pending_drain') return;
+  if (publicado && !publicado.ok) return;
 
   const record = useGroupKeyStore.getState().getKey(groupId);
   if (!record || !sigoSiendoYo()) return;
