@@ -149,7 +149,7 @@
     "empty_archived_body": "Deslizá un grupo hacia la izquierda para sacarlo de la lista principal. No se borra: sus gastos y saldos quedan intactos.",
     "archived_hint": "Los grupos archivados no suman a los balances.",
     "archived_readonly_title": "Grupo archivado",
-    "archived_readonly_hint": "Este grupo está archivado — no se pueden cargar gastos",
+    "archived_readonly_hint": "Este grupo está archivado — no se pueden cargar gastos ni pagos",
     "limit_warning_body": "Este grupo tiene {{count}} gastos — se recomienda traspasarlo a uno nuevo antes de llegar a 450",
     "limit_warning_action": "Crear grupo nuevo",
     "limit_blocked_hint": "Este grupo llegó al límite de 450 gastos — traspasalo a uno nuevo desde su pantalla de detalle",

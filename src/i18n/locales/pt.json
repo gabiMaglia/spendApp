@@ -149,7 +149,7 @@
     "empty_archived_body": "Deslize um grupo para a esquerda para tirá-lo da lista principal. Nada é apagado: as despesas e os saldos ficam intactos.",
     "archived_hint": "Grupos arquivados não somam aos saldos.",
     "archived_readonly_title": "Grupo arquivado",
-    "archived_readonly_hint": "Este grupo está arquivado — não é possível adicionar despesas",
+    "archived_readonly_hint": "Este grupo está arquivado — não é possível adicionar despesas nem pagamentos",
     "limit_warning_body": "Este grupo tem {{count}} despesas — recomendamos transferi-lo para um novo antes de chegar a 450",
     "limit_warning_action": "Criar novo grupo",
     "limit_blocked_hint": "Este grupo atingiu o limite de 450 despesas — transfira-o para um novo na tela de detalhes",
