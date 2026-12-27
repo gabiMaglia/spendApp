@@ -7,6 +7,7 @@ import { resumePendingDeletion } from '../deleteAccount';
 import { readJournal, clearJournal } from '@/src/store/deleteJournal';
 import { useAuthStore } from '@/src/store/authStore';
 import { useUserStore } from '@/src/store/userStore';
+import { idEstable } from '@/src/utils/accountIdentity';
 import { createSecureStorage, SECURE_IDS } from '@/src/utils/secureStorage';
 import type { User } from '@/src/types/models';
 
@@ -36,8 +37,9 @@ const relay = jest.requireMock('@/src/sync/adaptadores/supabase/relay') as {
   deleteMyAccount: jest.Mock; deleteMyEnvelopes: jest.Mock;
 };
 
-const YO = '109345678901234567890';
-const OTRA = '998877665544332211000';
+// Ids de cuenta como los arma la app (T-188a): tienen forma de UUID.
+const YO = idEstable('google:109345678901234567890');
+const OTRA = idEstable('google:998877665544332211000');
 const INVITADO = '3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c';
 
 const perfil = (id: string, over: Partial<User> = {}): User => ({
@@ -150,13 +152,19 @@ it('volvió a entrar con la misma cuenta: se cancela, no se le borra', async () 
   expect(relay.deleteMyAccount).not.toHaveBeenCalled();
 });
 
-it('invitado sin cuenta en el servidor: se cierra sin declarar ninguna', async () => {
-  diarioViejo(INVITADO);
+// La forma del id no dice quién era: ante la duda se avisa (el texto es condicional).
+it.each([
+  ['Google', YO],
+  ['Apple', idEstable('apple:001122.0f9e8d7c6b5a.1234')],
+  ['anterior a T-188a (uuidv4)', '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d'],
+  ['un invitado, que no se puede distinguir', INVITADO],
+])('cuenta de %s sin sesión: se avisa', async (_n, id) => {
+  diarioViejo(id);
 
   const r = await resumePendingDeletion();
 
   expect(relay.deleteMyAccount).not.toHaveBeenCalled();
-  expect(r?.aviso).toBeUndefined();
+  expect(r?.aviso).toBe('abandonado');
   expect(readJournal()).toBeNull();
 });
 

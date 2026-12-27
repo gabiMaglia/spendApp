@@ -1,5 +1,4 @@
 import { createSecureStorage } from '@/src/utils/secureStorage';
-import { RE_UUID } from '@/src/utils/linkCompacto';
 
 /**
  * El diario del borrado de cuenta (T-074 §4).
@@ -68,12 +67,12 @@ export type DeleteJournal = {
 
 /**
  * 1.0.7 y 1.0.9 anotan `'pendiente'` ANTES de llamar a `delete_my_account`: sin
- * el campo, al servidor nunca se le pidió nada. Tampoco decían si era invitado;
- * su id es un UUID del aparato, y el de Google o Apple no.
+ * el campo, al servidor nunca se le pidió nada. Tampoco decían si era invitado, y
+ * el id no lo dice (los de Google y Apple también son UUID): se avisa igual.
  */
 function alDia(j: DeleteJournal): DeleteJournal {
   if (j.cuentaEnServidor) return j;
-  return { ...j, cuentaEnServidor: 'pendiente', deVersionAnterior: true, invitado: RE_UUID.test(j.accountId) };
+  return { ...j, cuentaEnServidor: 'pendiente', deVersionAnterior: true };
 }
 
 /**
