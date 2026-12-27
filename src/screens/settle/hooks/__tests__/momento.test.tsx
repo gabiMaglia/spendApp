@@ -4,6 +4,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { useGuardarSaldo } from '@/src/screens/settle/hooks/useGuardarSaldo';
 import { useSaldoConAmigo } from '@/src/screens/settle/hooks/useSaldoConAmigo';
 import { useAuthStore } from '@/src/store/authStore';
+import { useGroupStore } from '@/src/store/groupStore';
 import { hapticExito } from '@/src/utils/haptics';
 import { motivoDeExceso } from '@/src/services/topeDeRegistro';
 import { pagosParaSaldarConAmigo } from '@/src/algorithms/saldoSinCompensar';
@@ -38,6 +39,9 @@ beforeEach(() => {
   mockExceso.mockReturnValue(null);
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   useAuthStore.setState({ currentUser: yo } as never);
+  useGroupStore.setState({
+    groups: ['g1', 'g2', 'g3'].map(id => ({ id, memberIds: ['yo', 'ana', 'beto'], isDeleted: false })),
+  } as never);
 });
 
 describe('momento de cierre — saldo en grupo (T-290)', () => {
