@@ -10,7 +10,7 @@ import { anonymizeSelf } from './anonymizeSelf';
 import { topicsDeLaCuenta } from './deleteTopics';
 import { gruposParaSalir } from './salidasAlBorrar';
 import { estadosFinales } from './estadoFinalDeBorrado';
-import { anotarCuentasBorradas } from './cuentasBorradas';
+import { anotarCuentasBorradas, olvidarCuentasBorradas, purgarCuentasBorradas } from './cuentasBorradas';
 import { cerrarEnvios, abrirEnvios, esperarEnviosEnVuelo } from '@/src/sync/adaptadores/supabase/compuerta';
 import { vaciarCola } from '@/src/sync/motor/relayQueue';
 import { deviceId } from '@/src/sync/motor/cursor';
@@ -232,6 +232,7 @@ async function reanudarUno(cuenta: string, opts: { timeoutMs?: number }): Promis
   // Seguir sería borrarle la cuenta que está usando.
   if (entroDeNuevo(diario)) {
     cancelar(diario);
+    void olvidarCuentasBorradas([diario.accountId, ...(diario.enlazadas ?? [])]).catch(() => {});
     recordError({ message: 'borrado de cuenta: cancelado, la cuenta volvió a entrar', fatal: false });
     try { clearJournal(diario.accountId); } catch { /* … */ }
     return { ...SIN_CUENTA, aviso: 'cancelado' };
@@ -315,6 +316,7 @@ function salir(diario: DeleteJournal): void {
   cerrarSesionDe(diario.accountId, diario.cuentaEnServidor === 'pendiente');
   diario.salio = true;
   guardar(diario);
+  intentar(purgarCuentasBorradas);
 }
 
 function resultado(diario: DeleteJournal, prendaDestruida: boolean): DeleteOutcome {

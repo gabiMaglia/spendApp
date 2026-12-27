@@ -3,8 +3,10 @@
  * purga el topic con la prenda del aparato y se lleva el último aviso de la
  * primera, así que el suyo lo tiene que volver a decir.
  */
-import { deleteAccount } from '../deleteAccount';
-import { readJournal, clearJournal } from '@/src/store/deleteJournal';
+import { deleteAccount, resumePendingDeletion } from '../deleteAccount';
+import { purgarCuentasBorradas } from '../cuentasBorradas';
+import { readJournal, writeJournal, clearJournal } from '@/src/store/deleteJournal';
+import { guardar } from '../deleteAccountRed';
 import { useAuthStore } from '@/src/store/authStore';
 import { useUserStore } from '@/src/store/userStore';
 import { useGroupStore } from '@/src/store/groupStore';
@@ -98,4 +100,50 @@ it('lo que se recuerda no es el id', async () => {
   await borrar();
   expect(auth.getString('acct::borradas')).toBeDefined();
   expect(auth.getString('acct::borradas')).not.toContain('u1');
+});
+
+describe('la huella de la cuenta borrada (O-2, O-4)', () => {
+  const huella = () => auth.getString('acct::borradas');
+  const vieja = () => auth.set('acct::borradas', JSON.stringify([{ d: 'x', at: Date.now() - 31 * 24 * 60 * 60_000 }]));
+
+  it('a los 30 días se borra de verdad', () => {
+    conocidas('u2');
+    vieja();
+    purgarCuentasBorradas();
+    expect(huella()).toBeUndefined();
+  });
+
+  it('sin otra cuenta ni invitado que la necesite, no queda', async () => {
+    entrar('u1'); entrar('u2'); entrar('u1');
+    await borrar();
+    expect(huella()).toBeDefined();
+    entrar('u2');
+    await borrar();
+    expect(huella()).toBeUndefined();
+  });
+
+  it('con un invitado en el teléfono se conserva', async () => {
+    entrar('u1');
+    auth.set('guest_pending', 'inv');
+    await borrar();
+    expect(huella()).toBeDefined();
+  });
+
+  it('cancelado el borrado porque volvió a entrar, se la olvida', async () => {
+    entrar('u1'); entrar('u2'); entrar('u1');
+    await borrar();
+    entrar('u1');
+    await resumePendingDeletion();
+    await new Promise(r => setTimeout(r, 20));
+    expect(huella() ?? '[]').toBe('[]');
+  });
+});
+
+it('la corrida en vuelo no pisa que otro borrado le dejó la prenda (O-5)', () => {
+  const base = { accountId: 'u1', pendientes: ['t'], purgados: 0, startedAt: 1, ultimaCuenta: false };
+  writeJournal({ ...base, ultimaCuenta: true });
+  const enVuelo = { ...base };
+  guardar(enVuelo);
+  expect(readJournal('u1')!.ultimaCuenta).toBe(true);
+  expect(enVuelo.ultimaCuenta).toBe(true);
 });

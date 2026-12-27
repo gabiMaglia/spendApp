@@ -135,7 +135,10 @@ function nadieMas(diario: DeleteJournal): boolean {
 export function guardar(diario: DeleteJournal): void {
   try {
     const vigente = readJournal(diario.accountId);
-    if (vigente && claveDe(vigente) === claveDe(diario)) writeJournal(diario);
+    if (!vigente || claveDe(vigente) !== claveDe(diario)) return;
+    // Otro borrado pudo dejarle a éste la prenda mientras corría (T-352).
+    if (vigente.ultimaCuenta) diario.ultimaCuenta = true;
+    writeJournal(diario);
   } catch { /* … */ }
 }
 

@@ -7,7 +7,7 @@
  */
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { digestOfJson } from '@/src/sync/nucleo/manifest';
-import { useAuthStore } from '@/src/store/authStore';
+import { useAuthStore, invitadoDelAparato } from '@/src/store/authStore';
 
 const KEY = 'acct::borradas';
 /** El TTL del buzón: pasado, el aviso ya habría vencido solo. */
@@ -29,6 +29,23 @@ function vigentes(): Borrada[] {
 export async function anotarCuentasBorradas(ids: readonly string[]): Promise<void> {
   const nuevas = await Promise.all(ids.map(async id => ({ d: await digestOfJson(id), at: Date.now() })));
   storage().set(KEY, JSON.stringify([...vigentes(), ...nuevas]));
+}
+
+/** Volvió a entrar: su borrado se canceló. */
+export async function olvidarCuentasBorradas(ids: readonly string[]): Promise<void> {
+  const fuera = new Set(await Promise.all(ids.map(id => digestOfJson(id))));
+  storage().set(KEY, JSON.stringify(vigentes().filter(b => !fuera.has(b.d))));
+}
+
+/** Lo vencido se borra de verdad, y todo si ya no queda quién lo vuelva a decir. */
+export function purgarCuentasBorradas(): void {
+  try {
+    if (storage().getString(KEY) === undefined) return;
+    const queda = useAuthStore.getState().identitySnapshot().known.length > 0 || invitadoDelAparato() !== null;
+    const v = queda ? vigentes() : [];
+    if (v.length > 0) storage().set(KEY, JSON.stringify(v));
+    else storage().delete(KEY);
+  } catch { /* se reintenta en el próximo arranque */ }
 }
 
 /** Cuáles de `ids` se borraron acá. Quien volvió a entrar tiene perfil de nuevo y no cuenta. */

@@ -4,11 +4,18 @@
  */
 import { deleteAccount, resumePendingDeletion } from '../deleteAccount';
 import { writeJournal, clearJournal } from '@/src/store/deleteJournal';
-import { useAuthStore } from '@/src/store/authStore';
+import { useAuthStore, recordGuestAccount } from '@/src/store/authStore';
 import { useUserStore } from '@/src/store/userStore';
 import { ensureIdentity, ensureOwnerPledge } from '@/src/store/identityStore';
 import { createSecureStorage, SECURE_IDS } from '@/src/utils/secureStorage';
 import { createStorage } from '@/src/utils/createStorage';
+import { rehydrateForActiveUser } from '@/src/store/session';
+import { usePersonalStore } from '@/src/store/personalStore';
+import { buildBackup } from '@/src/services/backup';
+import { respaldoDeInvitadoAdoptable, adoptarRespaldoDeInvitado } from '@/src/services/adoptarRespaldoDeInvitado';
+import { ofrecerFusionDeInvitado } from '@/src/screens/auth/cuentaDeLogin';
+import { flushScopedWrites } from '@/src/store/userScope';
+import { Alert } from 'react-native';
 import type { User } from '@/src/types/models';
 
 jest.mock('@/src/sync/adaptadores/supabase/relay', () => ({
@@ -17,10 +24,11 @@ jest.mock('@/src/sync/adaptadores/supabase/relay', () => ({
   deleteMyEnvelopes: jest.fn(async () => ({ ok: true, deleted: 0 })),
   deleteMyAccount: jest.fn(async () => ({ ok: true })),
 }));
+jest.mock('@/src/screens/auth/directorio', () => ({ probarOtroProveedor: async () => false }));
 jest.mock('@/src/sync/sesion/directoryAuth', () => ({ signOutOfDirectory: jest.fn(async () => {}) }));
 jest.mock('@/src/sync/motor/relayEngine', () => ({
-  olvidarCursor: jest.fn(), stopRelay: jest.fn(), cancelPendingPublishes: jest.fn(),
-  reiniciarSyncPorCambioDeCuenta: jest.fn(), schedulePublish: jest.fn(),
+  startRelay: jest.fn(async () => {}), olvidarCursor: jest.fn(), stopRelay: jest.fn(), cancelPendingPublishes: jest.fn(),
+  reiniciarSyncPorCambioDeCuenta: jest.fn(), schedulePublish: jest.fn(), anunciarMiTarjeta: jest.fn(),
 }));
 jest.mock('@/src/services/push/iniciarPush', () => ({ darDeBajaPush: jest.fn(async () => {}) }));
 jest.mock('../deleteTopics', () => ({ topicsDeLaCuenta: jest.fn(async () => []) }));
@@ -108,6 +116,52 @@ it('la otra cuenta de proveedor ya fundida tampoco deja datos ni retiene la iden
 
   expect(quedaDe('apple:1')).toEqual([]);
   expect(r.prendaDestruida).toBe(true);
+});
+
+it('una identidad a la que apunta otro proveedor no se toca', async () => {
+  alias('u1', ['u9']);
+  auth.set('acct::p:apple:9', 'u9');
+  sembrar('u9');
+  await borrar();
+  expect(quedaDe('u9')).toHaveLength(9);
+  expect(auth.getString('acct::p:apple:9')).toBe('u9');
+});
+
+it('el invitado que hoy está en el teléfono no se toca si se contestó «No sumar» (B-1)', async () => {
+  const entrar = (u: User) => { useAuthStore.getState().setUser(u); rehydrateForActiveUser(); };
+  const comoInvitado = (id: string) => {
+    entrar({ ...YO, id, name: 'Invitado', email: '', authProvider: 'guest' });
+    recordGuestAccount(id);
+  };
+  const entrarConGoogle = (sumar: boolean) => {
+    const alerta = jest.spyOn(Alert, 'alert').mockImplementation((_t, _b, b) => { b?.[sumar ? 1 : 0]?.onPress?.(); });
+    useAuthStore.getState().signOut();
+    entrar(YO);
+    ofrecerFusionDeInvitado(((k: string) => k) as never, YO.id, YO.name);
+    alerta.mockRestore();
+  };
+  const gasto = (description: string) => usePersonalStore.getState().addEntry({
+    id: description, amount: 1, currency: 'ARS', description, date: 1, type: 'expense',
+    createdAt: 1, updatedAt: 1, isDeleted: false,
+  } as never);
+
+  comoInvitado('inv-viejo');
+  gasto('antes');
+  const respaldo = buildBackup();
+  entrarConGoogle(true);
+  useAuthStore.getState().signOut();
+  comoInvitado('inv-nuevo');
+  adoptarRespaldoDeInvitado(respaldo, respaldoDeInvitadoAdoptable(respaldo)!);
+  rehydrateForActiveUser();
+  gasto('despues');
+  flushScopedWrites();
+  entrarConGoogle(false);
+  expect(createSecureStorage('personal').getString('entries_v1::u:inv-viejo')).toContain('despues');
+
+  await borrar();
+
+  expect(createSecureStorage('personal').getString('entries_v1::u:inv-viejo')).toContain('despues');
+  expect(auth.getString('guest_pending')).toBe('inv-viejo');
 });
 
 const diario = { accountId: 'u1', pendientes: [], purgados: 0, ultimaCuenta: false, startedAt: Date.now(), preparado: true };

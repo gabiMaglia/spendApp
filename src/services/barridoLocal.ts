@@ -2,7 +2,7 @@
  * El barrido del teléfono al borrar la cuenta (T-074; salió de
  * `deleteAccount.ts` por el tope de líneas).
  */
-import { useAuthStore, forgetAccount, proveedoresDeCuenta } from '@/src/store/authStore';
+import { useAuthStore, forgetAccount, proveedoresDeCuenta, invitadoDelAparato } from '@/src/store/authStore';
 import { barrerScope, olvidarFusionesDe, ALIAS_BASE } from '@/src/store/accountLink';
 import { purgeUser } from '@/src/store/tierStore';
 import { discardScopedWrites, congelarScope, liberarScope } from '@/src/store/userScope';
@@ -40,7 +40,11 @@ export function identidadesEnlazadas(accountId: string): string[] {
       .filter(cuenta => cuenta !== accountId && !candidatas.has(cuenta))
       .flatMap(lista),
   );
-  return [...candidatas].filter(id => !deOtras.has(id) && !proveedoresDeCuenta(id).includes(id));
+  // El invitado que hoy está en el teléfono sigue siendo alguien: se pudo
+  // contestar «No sumar» (B-1). Y si algún proveedor lleva a él, es una cuenta.
+  return [...candidatas].filter(
+    id => !deOtras.has(id) && id !== invitadoDelAparato() && proveedoresDeCuenta(id).length === 0,
+  );
 }
 
 /** Todo lo que lleva el id de la cuenta o el de sus identidades, de todos los buckets. */
