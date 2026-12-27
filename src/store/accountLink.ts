@@ -15,7 +15,7 @@ import {
 } from './fusion/ranuras';
 import { mergeAlias, mergePendingDrain, mergeArchived, mergeBloqueos, mergeNotices } from './fusion/listas';
 import {
-  mergeInviteList, mergeInvites, mergePendingJoins, mergeContactInvites, mergePendingContactClaims,
+  mergeInviteList, viveDeGrupo, mergeInvites, mergePendingJoins, mergeContactInvites, mergePendingContactClaims,
 } from './fusion/invitaciones';
 import { mergeSettings, mergeGroupKeys, mergeContactPeers, mergePersonal, mergeProfiles } from './fusion/registros';
 import { recordMerge } from './fusion/purga';
@@ -62,7 +62,7 @@ export function mergeAccounts(fromAccountId: string, toAccountId: string): Merge
   mergePendingDrain(fromAccountId, toAccountId, kSalidaPendiente); // T-252
   mergeInvites(fromAccountId, toAccountId);
   mergePendingJoins(fromAccountId, toAccountId);
-  mergeInviteList<GroupInvite>(kUsedJoins, fromAccountId, toAccountId);
+  mergeInviteList<GroupInvite>(kUsedJoins, fromAccountId, toAccountId, viveDeGrupo);
   mergeInviteList<Entrega>(kEntregas, fromAccountId, toAccountId, () => true); // T-356: no vencen
   mergeContactInvites(fromAccountId, toAccountId);
   mergePendingContactClaims(fromAccountId, toAccountId);

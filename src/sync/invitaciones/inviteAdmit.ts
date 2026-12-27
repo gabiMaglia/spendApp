@@ -8,7 +8,7 @@ import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { getPeer } from '@/src/sync/contactos/contactChannel';
 import { inviteCreadaEn, type GroupInvite, type InviteClaim } from './groupInvite';
-import { clockOffsetMs, syncedNow } from '@/src/utils/syncedClock';
+import { syncedNow } from '@/src/utils/syncedClock';
 import { recordError } from '@/src/services/errorLog';
 import { announceInviteFull } from '@/src/services/notifications';
 import { admiteUnMiembroMas } from '@/src/sync/nucleo/topes';
@@ -51,9 +51,15 @@ export async function admit(
   // restaurado). Escribirle el alta le ganaría por LWW a un renombrado o a un
   // borrado posteriores: se lee ANTES de mirarlo, y si no se puede, no se toca
   // nada y se reintenta.
-  if (useGroupKeyStore.getState().getKey(claim.groupId) && estaPendienteDeDrenaje(claim.groupId)) {
-    await drainNow(claim.groupId);
-    if (estaPendienteDeDrenaje(claim.groupId)) {
+  // T-382: con un link que nadie canjeó se lee igual: una salida suya sin leer
+  // haría que no se le dé de alta y la baja le ganara después.
+  const sinCanjear = !findInviteToken(invite.groupId, invite.token)!.claimedBy;
+  if (useGroupKeyStore.getState().getKey(claim.groupId)
+    && (sinCanjear || estaPendienteDeDrenaje(claim.groupId))) {
+    // Hasta el final: lo que no leí puede ser justo su salida (T-356).
+    let leido = false;
+    await drainNow(claim.groupId, (ok, alFondo) => { leido = ok && alFondo === true; });
+    if (!leido || estaPendienteDeDrenaje(claim.groupId)) {
       diferidas.set(invite.token, invite);
       return false;
     }
@@ -78,10 +84,10 @@ export async function admit(
 
   // T-354 / T-361: quien quedó afuera (expulsado o salió) no vuelve con un link
   // de antes, usado o no; a los demás les sigue sirviendo. Necesita uno nuevo.
-  // La baja está sellada con la hora corregida: la del link se corrige igual.
+  // La baja y el link van sellados con la hora corregida.
   const baja = group.miembros?.[claim.userId];
   if (baja?.estado === 'out'
-    && (actual.claimedBy === claim.userId || baja.at > inviteCreadaEn(invite) + clockOffsetMs())) return false;
+    && (actual.claimedBy === claim.userId || baja.at > inviteCreadaEn(invite))) return false;
 
   /**
    * SEC-06 (T-151): un reclamo a nombre de alguien que YA es miembro no puede
