@@ -16,9 +16,9 @@ import { recordError } from '@/src/services/errorLog';
  * **con una entrada en el diagnóstico por cada intento**, que es lo que el
  * PO puede exportar cuando alguien dice «me falta un gasto».
  *
- * En memoria a propósito: tras reiniciar la app se vuelve a intentar 3 veces
- * más. Un fallo transitorio (un store a medio hidratar) se recupera solo; uno
- * permanente deja tres líneas más en el log y sigue sin trabar nada.
+ * Esta cuenta es la de la sesión. La que sobrevive a cerrar la app, para que
+ * una rebanada rota no trabe el grupo de quien abre y cierra, está en
+ * `motor/fallosPersistidos.ts` (T-404).
  */
 
 export const DRAIN_MAX_REINTENTOS = 3;
