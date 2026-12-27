@@ -22,7 +22,7 @@ import { esYo } from '@/src/store/identityAlias';
 import { useColors } from '@/src/skins/useSkin';
 import { useContadorDeRenders } from '@/src/hooks/useContadorDeRenders';
 import { useVentanaPorScroll } from '@/src/hooks/useVentanaPorScroll';
-import { armarTimeline, deudasDeGrupo, lineasDeDeudas } from '@/src/screens/groupDetail/detalleDeGrupo';
+import { armarTimeline } from '@/src/screens/groupDetail/detalleDeGrupo';
 import { useAltaDeMiembro } from '@/src/screens/groupDetail/hooks/useAltaDeMiembro';
 import { useAccionesDeGrupo } from '@/src/screens/groupDetail/hooks/useAccionesDeGrupo';
 import { AvisosDeGrupo } from '@/src/screens/groupDetail/components/AvisosDeGrupo';
@@ -95,7 +95,7 @@ export default function GroupDetailScreen() {
   });
 
   const { handleShareInvite, handleLeave, handleExpel } = useAccionesDeGrupo({
-    group, currentUser, allExpenses, allPayments, getUserName,
+    group, currentUser, getUserName,
   });
 
   if (!group) {
@@ -114,13 +114,6 @@ export default function GroupDetailScreen() {
   // Grupo de dos: el saldo nombra a la otra persona («Marina te debe»).
   const otros = group.memberIds.filter(uid => !esYo(uid));
   const contraparte = soyMiembro && otros.length === 1 ? getUserName(otros[0]).split(' ')[0] : undefined;
-  // T-228: borrar el grupo avisa quién le debe a quién. Se calcula sólo con el
-  // menú abierto (T-320): recorre todo el historial y cada veredicto
-  // re-renderiza. Sin memo a propósito: depende también de la cuenta y los alias.
-  const avisoDeDeudas = menuVisible ? lineasDeDeudas(
-    deudasDeGrupo(allExpenses, allPayments, group, allGroups), getUserName,
-    t as unknown as (k: string, o: Record<string, string>) => string,
-  ) : '';
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.safe, { backgroundColor: c.bg }]}>
@@ -187,7 +180,6 @@ export default function GroupDetailScreen() {
         onAddPerson={() => { if (!rechazaAltas(group.id, currentUser?.id, t)) setInviteVisible(true); }}
         onShareInvite={() => { void handleShareInvite(); }}
         onLeave={handleLeave}
-        lineasDeDeudas={avisoDeDeudas}
       />
 
       <HojaDeTraspaso

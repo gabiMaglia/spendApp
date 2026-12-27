@@ -81,8 +81,9 @@ describe('el formato del binario', () => {
     const perfil = eas().build['apk-directo'];
     expect(perfil?.android?.buildType).toBe('apk');
     expect(perfil?.environment).toBe('production');
-    // No consume un versionCode del remoto: el APK no se sube a Play.
-    expect(perfil?.autoIncrement).not.toBe(true);
+    // T-390: con Play en pausa, el APK es como se actualiza Android. Sin número
+    // propio, el suyo depende de qué job del pipeline arranque primero.
+    expect(perfil?.autoIncrement).toBe(true);
   });
 });
 

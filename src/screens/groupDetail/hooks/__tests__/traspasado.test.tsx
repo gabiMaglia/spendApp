@@ -45,7 +45,7 @@ it('del grupo traspasado no se sale: se avisa desde dónde', () => {
   useGroupStore.setState({ groups });
   const alerta = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const { result } = renderHook(() => useAccionesDeGrupo({
-    group: viejo, currentUser: { id: 'a' } as User, allExpenses: expenses, allPayments: [], getUserName: nombre,
+    group: viejo, currentUser: { id: 'a' } as User, getUserName: nombre,
   }));
   result.current.handleLeave();
 
@@ -63,7 +63,7 @@ it('si ya salí del grupo nuevo, del viejo se puede salir', () => {
   const alerta = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   alerta.mockClear();
   const { result } = renderHook(() => useAccionesDeGrupo({
-    group: viejo, currentUser: { id: 'a' } as User, allExpenses: expenses, allPayments: [], getUserName: nombre,
+    group: viejo, currentUser: { id: 'a' } as User, getUserName: nombre,
   }));
   result.current.handleLeave();
 

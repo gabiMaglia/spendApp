@@ -36,7 +36,7 @@ afterEach(() => { jest.restoreAllMocks(); });
 type Alta = ReturnType<typeof useAltaDeMiembro>;
 const alta = () => renderHook(() => useAltaDeMiembro(enStore(), () => {}, true)).result;
 const acciones = () => renderHook(() => useAccionesDeGrupo({
-  group: enStore(), currentUser: YO, allExpenses: [], allPayments: [], getUserName: (id: string) => id,
+  group: enStore(), currentUser: YO, getUserName: (id: string) => id,
 })).result;
 
 describe.each([

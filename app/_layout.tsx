@@ -14,6 +14,7 @@ import 'react-native-get-random-values';
 import '@/src/i18n'; // inicializar i18next antes de cualquier render
 import { bootstrapSecureStorage, consumirAvisoDatosPerdidos } from '@/src/utils/secureStorage';
 import { verificarAparato } from '@/src/sync/sesion/aparatoClonado';
+import { ofrecerFusionPendiente } from '@/src/screens/auth/fusionDeInvitado';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Colors } from '@/src/constants/colors';
 import { syncAndroidNavigationBar } from '@/src/services/androidNavigationBar';
@@ -102,6 +103,7 @@ function AuthGuard() {
       if (!active) return;
       hydrate();                 // carga la sesión (cuál cuenta está activa)
       rehydrateForActiveUser();  // carga los datos SCOPEADOS de esa cuenta
+      ofrecerFusionPendiente(t);
 
       // Un borrado de cuenta que quedó a medias —sin red, o con la app cerrada
       // en el medio— se termina acá. No bloquea: el arranque no espera a la
