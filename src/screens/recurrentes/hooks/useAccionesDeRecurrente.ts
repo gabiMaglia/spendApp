@@ -13,7 +13,9 @@ export function useAccionesDeRecurrente() {
   const yo = useAuthStore(s => s.currentUser?.id);
 
   const alternar = useCallback((plantilla: RecurringExpense) => {
-    if (rechazaCambios(plantilla.groupId, yo, t)) return;
+    // Reanudar agrega gastos; pausar y cancelar los cortan, y el archivado es
+    // local: tienen que poder salir aunque acá el grupo esté cerrado (T-362).
+    if (!plantilla.isActive && rechazaCambios(plantilla.groupId, yo, t)) return;
     const ok = plantilla.isActive ? pausarRecurrente(plantilla.id) : reanudarRecurrente(plantilla.id);
     if (!ok) Alert.alert(t('recurrentes.error_title'), t('recurrentes.error_body'));
   }, [t, yo]);
@@ -25,10 +27,10 @@ export function useAccionesDeRecurrente() {
       t(plantilla.groupId === '' ? 'recurrentes.cancel_body_personal' : 'recurrentes.cancel_body_group'),
       [
         { text: t('common.go_back'), style: 'cancel' },
-        { text: t('recurrentes.stop'), style: 'destructive', onPress: () => { if (!rechazaCambios(plantilla.groupId, yo, t)) cancelarRecurrente(plantilla.id); } },
+        { text: t('recurrentes.stop'), style: 'destructive', onPress: () => cancelarRecurrente(plantilla.id) },
       ],
     );
-  }, [t, yo]);
+  }, [t]);
 
   return { alternar, cancelar };
 }

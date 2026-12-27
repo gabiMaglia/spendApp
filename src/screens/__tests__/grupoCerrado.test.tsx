@@ -114,13 +114,14 @@ describe.each([
     expect(titulos()).toEqual([titulo]);
   });
 
-  it('pausar o cancelar un recurrente no escribe', () => {
+  it('reanudar un recurrente no escribe', () => {
+    const pausada = { ...plantilla, isActive: false };
+    useRecurringStore.setState({ recurring: [pausada] });
     const { result } = renderHook(() => useAccionesDeRecurrente());
-    act(() => { result.current.cancelar(plantilla); });
-    const confirmar = boton('recurrentes.stop');
     cerrar();
-    act(() => { result.current.alternar(plantilla); confirmar(); });
-    expect(useRecurringStore.getState().recurring).toEqual([plantilla]);
+    act(() => { result.current.alternar(pausada); });
+    expect(useRecurringStore.getState().recurring).toEqual([pausada]);
+    expect(titulos()).toEqual([titulo]);
   });
 
   it('traspasar no crea otro grupo', () => {
