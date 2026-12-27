@@ -59,7 +59,7 @@ export const INCLUIDOS_BACKUP: Record<string, string> = {
   'store/groupKeyStore':   'groupKeys',
   'store/archiveStore':    'archived (ids + reasons)',
   'store/bloqueoStore':    'bloqueados (T-235)',
-  'store/settingsStore':   'settings (displayCurrency, skin, toggles de notificación — NO reduceAnimations, ver BackupFile.settings)',
+  'store/settingsStore':   'settings (displayCurrency, lastPersonalCurrency, skin, toggles de notificación — NO reduceAnimations, ver BackupFile.settings)',
   'store/identityAlias':   'aliases',
   'sync/contactos/contactPeers':     'contacts.peers + contacts.cardSent',
   'sync/contactos/contactChannel':   'contacts.secret — a diferencia de la FUSIÓN (que lo excluye porque adoptar el de otra cuenta invalidaría códigos ya mostrados), el backup SÍ lo lleva: es un archivo propio para restaurar en OTRO dispositivo, no una fusión de dos cuentas activas — no hay códigos ajenos que invalidar.',
@@ -142,6 +142,7 @@ export function buildBackup(): BackupFile {
       notifDeletions:   useSettingsStore.getState().notifDeletions,
       notifInvites:     useSettingsStore.getState().notifInvites,
       notifSettlements: useSettingsStore.getState().notifSettlements,
+      lastPersonalCurrency: useSettingsStore.getState().lastPersonalCurrency ?? undefined,
     },
     contacts: exportarContactos(),
     aliases:  aliasPersistidos(),
@@ -259,6 +260,9 @@ export function applyBackup(backup: BackupFile): void {
       useSettingsStore.getState().setNotifDeletions(s.notifDeletions);
       useSettingsStore.getState().setNotifInvites(s.notifInvites);
       useSettingsStore.getState().setNotifSettlements(s.notifSettlements);
+      if (esMonedaSoportada(s.lastPersonalCurrency)) {
+        useSettingsStore.getState().setLastPersonalCurrency(s.lastPersonalCurrency);
+      }
       // Mismo criterio: un idioma inválido no pisa el que ya estaba elegido.
       if (s.language === 'auto' || SUPPORTED_LANGUAGES.includes(s.language as SupportedLanguage)) {
         useLangStore.getState().setLanguage(s.language);
