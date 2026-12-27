@@ -163,5 +163,6 @@ describe('T-362: el grupo se cierra con Saldar abierto', () => {
     act(() => { useArchiveStore.getState().setArchived('g1', true, razón); });
     p.guardar();
     expect(pagos()).toEqual([]);
+    expect(p.r.getByText('groups.archived_readonly_hint')).toBeTruthy();
   });
 });

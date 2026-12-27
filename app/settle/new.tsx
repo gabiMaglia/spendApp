@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, type View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -28,6 +28,7 @@ import { useDeudaDelPar } from '@/src/screens/settle/hooks/useDeudaDelPar';
 import { useGuardarSaldo } from '@/src/screens/settle/hooks/useGuardarSaldo';
 import { SelectorModoSaldo } from '@/src/screens/settle/components/SelectorModoSaldo';
 import { HeroSaldo } from '@/src/screens/settle/components/HeroSaldo';
+import { AvisoDeBloqueo } from '@/src/components/AvisoDeBloqueo';
 import { TarjetaTransferencia } from '@/src/screens/settle/components/TarjetaTransferencia';
 import { FilasGrupoYFecha } from '@/src/screens/settle/components/FilasGrupoYFecha';
 import { HojasDeSaldo } from '@/src/screens/settle/components/HojasDeSaldo';
@@ -250,16 +251,19 @@ function SaldarEnGrupo() {
           {/* El botón de la app, no un Pressable con estilo propio: es la
               regla del proyecto y lo que hace que «guardar» se vea igual en
               todas las pantallas. */}
-          <ButtonRack placement="inline" style={[styles.alFondo, { marginBottom: base }]}>
-            <ActionButton
-              testID="settle-save"
-              label={t('settle.title')}
-              size="lg"
-              full
-              disabled={!canSave}
-              action={handleSave}
-            />
-          </ButtonRack>
+          <View style={styles.alFondo}>
+            {grupoArchivado && <AvisoDeBloqueo texto={t('groups.archived_readonly_hint')} />}
+            <ButtonRack placement="inline" style={{ marginBottom: base }}>
+              <ActionButton
+                testID="settle-save"
+                label={t('settle.title')}
+                size="lg"
+                full
+                disabled={!canSave}
+                action={handleSave}
+              />
+            </ButtonRack>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
