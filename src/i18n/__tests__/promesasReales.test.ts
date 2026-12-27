@@ -3,6 +3,8 @@ import { join } from 'path';
 import es from '../locales/es.json';
 import en from '../locales/en.json';
 import pt from '../locales/pt.json';
+import { needsRates } from '@/src/services/fx';
+import { DIAS_CON_FALLA } from '@/src/services/deleteAccountRed';
 
 /**
  * **Lo que la app le promete al usuario tiene que ser cierto.**
@@ -271,6 +273,114 @@ describe('la app no dice que no hay servidor', () => {
     for (const [lang, dict] of Object.entries(DICTS)) {
       const culpables = textos(dict).filter(t => patrones.some(r => r.test(t)));
       expect(`${lang}: ${JSON.stringify(culpables)}`).toBe(`${lang}: []`);
+    }
+  });
+});
+
+/**
+ * T-379 · Lo que las páginas públicas cuentan de cotizaciones y del borrado de
+ * cuenta, atado al código que lo hace.
+ */
+describe('privacidad y borrado: los textos públicos dicen lo que hace el código', () => {
+  const plano = (ruta: string) => readFileSync(join(RAIZ, ...ruta.split('/')), 'utf8')
+    .replace(/<[^>]+>/g, ' ').replace(/\*\*/g, '').replace(/\s+/g, ' ');
+  const POR_IDIOMA = {
+    es: {
+      otraMoneda: /la de tu presupuesto es otra/, huella: /huella de la cuenta borrada/,
+      invitado: /los datos del invitado que sumaste a la cuenta/, dias: (n: number) => new RegExp(`${n} días distintos`),
+      sinApp: 'Si ya no tenés la app o no podés usarla', fecha: 'actualizada el 27 de diciembre de 2026',
+      falso: /una sola moneda, (esa llamada )?no se hace|[úu]ltimo aviso (cifrado|a tus grupos)|Es el único (dato|período)/i,
+    },
+    en: {
+      otraMoneda: /your budget's currency is a different one/, huella: /fingerprint of the deleted account/,
+      invitado: /the data of the guest you added to the account/, dias: (n: number) => new RegExp(`${n} different days`),
+      sinApp: 'If you no longer have the app or can\'t use it', fecha: 'updated December 27, 2026',
+      falso: /single currency, it never|last (encrypted )?notice|only (retention period|data)/i,
+    },
+    pt: {
+      otraMoneda: /a do seu orçamento é outra/, huella: /impressão da conta excluída/,
+      invitado: /os dados do convidado que você somou à conta/, dias: (n: number) => new RegExp(`${n} dias diferentes`),
+      sinApp: 'Se você não tem mais o app ou não consegue usá-lo', fecha: 'atualizada em 27 de dezembro de 2026',
+      falso: /uma moeda só, isso nunca|último aviso (criptografado|aos seus grupos)|É o único (dado|período)/i,
+    },
+  } as const;
+  const paginas = (l: string) => [`docs/web/privacidad.${l}.html`, `docs/web/borrar-cuenta.${l}.html`];
+
+  it('con una sola moneda SÍ se consulta si la de pantalla es otra, y ningún texto dice lo contrario', () => {
+    expect(needsRates(['ARS'], 'USD')).toBe(true);
+    expect(plano('docs/PRIVACIDAD.md')).toMatch(POR_IDIOMA.es.otraMoneda);
+    for (const [l, p] of Object.entries(POR_IDIOMA)) {
+      expect(plano(`docs/web/privacidad.${l}.html`)).toMatch(p.otraMoneda);
+    }
+  });
+
+  it.each(Object.entries(POR_IDIOMA))('%s: huella, invitado, plazo de días y título', (l, p) => {
+    const documentos = [...paginas(l), ...(l === 'es' ? ['docs/PRIVACIDAD.md'] : [])].map(plano);
+    for (const d of documentos) {
+      expect(d).toMatch(p.huella);
+      expect(d).toMatch(p.invitado);
+      expect(d).toMatch(p.dias(DIAS_CON_FALLA));
+      expect(d).not.toMatch(p.falso);
+    }
+    expect(plano(`docs/web/borrar-cuenta.${l}.html`)).toContain(p.sinApp);
+    for (const d of paginas(l)) expect(plano(d)).toContain(p.fecha);
+  });
+
+  it('el aviso de la app tampoco lo llama «último aviso»', () => {
+    for (const [l, p] of Object.entries(POR_IDIOMA)) {
+      const borrado = textos((DICTS[l] as { account_delete: unknown }).account_delete);
+      expect(borrado.filter(t => p.falso.test(t))).toEqual([]);
+    }
+  });
+
+  it('si el servidor manda avisos, la política no dice que no los manda', () => {
+    const push = readFileSync(join(RAIZ, 'src', 'services', 'push', 'pushPorRpc.ts'), 'utf8');
+    if (!/register_push/.test(push)) return;
+    const politica = plano('docs/PRIVACIDAD.md');
+    expect(politica).not.toMatch(/no las manda un servidor|no los tenemos/i);
+    expect(politica).toMatch(/Firebase Cloud Messaging/);
+  });
+});
+
+/** T-379 (QA) · Lo que faltaba decir y los dos datos que no coincidían con el código. */
+describe('borrado y avisos: lo que QA ató al código', () => {
+  const leer = (ruta: string) => readFileSync(join(RAIZ, ...ruta.split('/')), 'utf8');
+  const plano = (ruta: string) => leer(ruta).replace(/<[^>]+>/g, ' ').replace(/\*\*/g, '').replace(/\s+/g, ' ');
+  const IDIOMAS = {
+    es: { sinTerminar: /no la desinstales ni entres con otra cuenta/, sesion: /tu sesión del buzón \(con tu mail/, sinPlazo: /queda en el servidor hasta que la borres de nuevo/ },
+    en: { sinTerminar: /don't uninstall it or sign in with another account/, sesion: /your mailbox session \(with your email/, sinPlazo: /stays on the server until you delete it again/ },
+    pt: { sinTerminar: /não desinstale o app nem entre com outra conta/, sesion: /sua sessão da caixa \(com seu e-mail/, sinPlazo: /fica no servidor até você apagá-la de novo/ },
+  } as const;
+  const documentos = (l: string) => [
+    `docs/web/privacidad.${l}.html`, `docs/web/borrar-cuenta.${l}.html`, ...(l === 'es' ? ['docs/PRIVACIDAD.md'] : []),
+  ];
+
+  it.each(Object.entries(IDIOMAS))('%s: dice cuándo la cuenta puede quedar sin borrar y qué guarda el teléfono', (l, p) => {
+    for (const d of documentos(l)) {
+      expect(plano(d)).toMatch(p.sinTerminar);
+      expect(plano(d)).toMatch(p.sesion);
+    }
+    expect(plano(`docs/web/borrar-cuenta.${l}.html`)).toMatch(p.sinPlazo);
+  });
+
+  it.each(Object.keys(IDIOMAS))('%s: el aviso con la app cerrada se cita como lo manda el servidor', l => {
+    const real = new RegExp(`${l}: \\{ title: '[^']*', body: '([^']*)' \\}`)
+      .exec(leer('supabase/functions/_shared/pushLogic.ts'))![1]!;
+    const citas = [`docs/web/privacidad.${l}.html`, ...(l === 'es' ? ['docs/PRIVACIDAD.md'] : [])];
+    for (const d of citas) {
+      expect(plano(d)).toContain(real);
+      expect(plano(d)).not.toMatch(/Hay novedades en tus grupos|something new in your groups|novidades nos seus grupos/);
+    }
+  });
+
+  it('el plazo del freno de avisos es el que da el SQL: antigüedad más cada cuánto se limpia', () => {
+    const sql = leer('supabase/013b_push_disparo.sql');
+    const edad = Number(/last_sent_at < now\(\) - interval '(\d+) minutes';/.exec(sql)![1]);
+    const cada = Number(/\*\/(\d+) \* \* \* \*/.exec(sql)![1]);
+    for (const l of Object.keys(IDIOMAS)) {
+      for (const d of [`docs/web/privacidad.${l}.html`, ...(l === 'es' ? ['docs/PRIVACIDAD.md'] : [])]) {
+        expect(plano(d)).toMatch(new RegExp(`${edad + cada} (minutos|minutes)`));
+      }
     }
   });
 });
