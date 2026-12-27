@@ -33,6 +33,14 @@ export function almacenEsEfimero(): boolean {
   return efimero;
 }
 
+/**
+ * True si algún bucket cifrado responde desde memoria: se lee vacío sin estarlo.
+ * Ningún borrado irreversible puede fiarse de lo que ve así (T-367).
+ */
+export function almacenDegradado(): boolean {
+  return efimero || (bootstrapped && instances.size < SECURE_IDS.length);
+}
+
 function memFor(id: string): SimpleStorage {
   let m = memFallback.get(id);
   if (!m) { m = new MemoryStorage(); memFallback.set(id, m); }

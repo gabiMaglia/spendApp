@@ -7,6 +7,18 @@ import { useAuthStore } from '@/src/store/authStore';
  * salió de `relaySession.ts` (T-192) para bajarlo de 561 líneas.
  */
 
+const auth = createSecureStorage('auth');
+const claveDeAlta = (appId: string) => `alta_buzon_v1::u:${appId}`;
+
+/**
+ * El invitado llegó a tener cuenta en el servidor (T-352). El borrado lo
+ * necesita saber cuando la sesión ya se perdió y no queda otro rastro.
+ */
+export function anotarAltaDeInvitado(appId: string): void {
+  auth.set(claveDeAlta(appId), '1');
+}
+export const huboAltaDeInvitado = (appId: string): boolean => auth.getString(claveDeAlta(appId)) !== undefined;
+
 /** Adaptador de storage para `auth-js`: mismo cifrado at-rest que el resto de
  *  los datos sensibles (`SECURE_IDS`), un id de bucket propio (`'sbauth'`). */
 const storage = createSecureStorage('sbauth');

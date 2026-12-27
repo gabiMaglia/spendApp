@@ -1,5 +1,4 @@
 import { mismaPersona } from '@/src/store/identityAlias';
-import { loDejo } from './buzonesViejos';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { sealEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
 import { toHex, fromHex } from '@/src/sync/nucleo/hexBytes';
@@ -150,13 +149,14 @@ export async function sendGroupKey(
  * `true` sólo si dejó una oferta nueva o cambiada: es lo que marca al grupo
  * para resolverlo en este lote.
  */
-export function registrarDropComoOferta(drop: GroupKeyDrop, myUserId: string): boolean {
+export function registrarDropComoOferta(
+  drop: GroupKeyDrop, myUserId: string, alRepetir?: () => void,
+): boolean {
   // Redundante con la criptografía —una entrega envuelta para otro no la puedo
   // abrir igual— y por eso ningún test puede matarlo. Se deja porque hace
   // explícita la intención y corta antes de gastar una operación de curva.
   // T-353: «mío» incluye las identidades que este teléfono enlazó.
   if (!mismaPersona(drop.forUserId, myUserId) || mismaPersona(drop.fromUserId, myUserId)) return false;
-  if (drop.forUserId !== myUserId && loDejo(drop.forUserId, drop.groupId)) return false;
 
   const peer = getPeer(drop.fromUserId);
   if (!peer?.identityPublicKey || peer.identityPublicKey !== drop.senderIdentity) return false;
@@ -179,7 +179,10 @@ export function registrarDropComoOferta(drop: GroupKeyDrop, myUserId: string): b
 
   const local = useGroupKeyStore.getState().getKey(drop.groupId);
   if (local) {
-    if (local.key.toLowerCase() === key.toLowerCase()) return false; // ya la teníamos
+    if (local.key.toLowerCase() === key.toLowerCase()) { // ya la teníamos
+      alRepetir?.(); // no es oferta, pero sí señal de que me cuentan adentro (T-365)
+      return false;
+    }
 
     // T-132 criterio 4 (`qa/SEC3-2026-09-14.md`): esta guarda es la que hace
     // que S3-A1 NO se repita acá. Una clave local de `ensureKey`, QR o

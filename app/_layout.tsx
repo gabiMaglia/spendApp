@@ -23,6 +23,8 @@ import { useThemeStore } from '@/src/store/themeStore';
 import { rehydrateForActiveUser, subscribeSessionRehydrate } from '@/src/store/session';
 import { registrarVaciadoEnBackground } from '@/src/store/flushOnBackground';
 import { iniciarReintentoDeBorrado } from '@/src/services/reintentoDeBorrado';
+import { limpiarCacheDeArchivos } from '@/src/services/cacheDeArchivos';
+import { purgarCuentasBorradas } from '@/src/services/cuentasBorradas';
 import { tomarEnlacePendiente } from '@/src/utils/enlacePendiente';
 import { useEnlacesEntrantes } from '@/src/hooks/useEnlacesEntrantes';
 import { installNotificationHandler } from '@/src/services/notifications';
@@ -107,6 +109,9 @@ function AuthGuard() {
       // Va en el layout raíz y no en la re-hidratación por cuenta porque
       // después de borrar NO hay cuenta activa que la dispare.
       bajaReintento = iniciarReintentoDeBorrado();
+      // Caché de sesiones anteriores (T-367) y huella vencida (T-359).
+      limpiarCacheDeArchivos();
+      purgarCuentasBorradas();
     })();
 
     // Re-hidrata al cambiar de cuenta (login / logout / switch de usuario).
