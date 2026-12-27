@@ -56,8 +56,10 @@ export async function admit(
   const sinCanjear = !findInviteToken(invite.groupId, invite.token)!.claimedBy;
   if (useGroupKeyStore.getState().getKey(claim.groupId)
     && (sinCanjear || estaPendienteDeDrenaje(claim.groupId))) {
-    await drainNow(claim.groupId);
-    if (estaPendienteDeDrenaje(claim.groupId)) {
+    // Hasta el final: lo que no leí puede ser justo su salida (T-356).
+    let leido = false;
+    await drainNow(claim.groupId, (ok, alFondo) => { leido = ok && alFondo === true; });
+    if (!leido || estaPendienteDeDrenaje(claim.groupId)) {
       diferidas.set(invite.token, invite);
       return false;
     }
