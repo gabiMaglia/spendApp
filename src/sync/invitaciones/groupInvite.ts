@@ -176,6 +176,14 @@ export function parseInviteLink(link: string): GroupInvite | null {
  * dato que venga del link: si no, alguien reescribe `e` y la invitación no
  * caduca nunca.
  */
+/** Lo que un sobre vive en el buzón: pasado eso, esperar o reintentar no sirve. */
+export const BUZON_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Cuándo se emitió, sin campo nuevo: todas duran lo mismo (regla #9). */
+export function inviteCreadaEn(invite: GroupInvite): number {
+  return invite.expiresAt - INVITE_TTL_MS;
+}
+
 export function isInviteExpired(invite: GroupInvite, now: number = Date.now()): boolean {
   return now > invite.expiresAt;
 }

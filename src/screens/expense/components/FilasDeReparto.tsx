@@ -7,12 +7,12 @@ import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { formatMoney, formatPercent, type CurrencyCode } from '@/src/constants/currencies';
 import { UserAvatar } from '@/src/components/UserAvatar';
-import { useUserStore } from '@/src/store/userStore';
 import { useColors } from '@/src/skins/useSkin';
 import {
   leerPorcentaje, type PercentSub, type SplitCalculado,
 } from '@/src/screens/expense/repartoDeGasto';
 import type { SplitMode } from '@/src/types/models';
+import { useNombres } from '@/src/store/selectors';
 
 /**
  * Filas de miembros del reparto — compartidas entre el `Band noTop` de Aero y
@@ -35,7 +35,7 @@ export function FilasDeReparto({
 }) {
   const { t } = useTranslation();
   const c = useColors();
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
 
   return (
     <>

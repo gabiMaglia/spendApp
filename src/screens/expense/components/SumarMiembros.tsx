@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next';
 
 import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { useUserStore } from '@/src/store/userStore';
 import { useColors } from '@/src/skins/useSkin';
+import { useNombres } from '@/src/store/selectors';
 
 /** Miembros del grupo que no estaban en el gasto que se edita (T-328). */
 export type NuevosDelReparto = {
@@ -23,7 +23,7 @@ export type NuevosDelReparto = {
 export function SumarMiembros({ porSumar, sumados, sumar, quitar }: NuevosDelReparto) {
   const { t } = useTranslation();
   const c = useColors();
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
   if (porSumar.length + sumados.length === 0) return null;
 
   const boton = (id: string, clave: string, icono: 'add-circle-outline' | 'remove-circle-outline', alTocar: (id: string) => void) => (

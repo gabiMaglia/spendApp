@@ -5,9 +5,9 @@ import { useTranslation } from 'react-i18next';
 import { HojaFecha } from '@/src/components/HojaFecha';
 import { BottomSheet, SheetOption, SheetOptionAvatar } from '@/src/components/Sheet';
 import { Typography } from '@/src/constants/typography';
-import { useUserStore } from '@/src/store/userStore';
 import { useColors } from '@/src/skins/useSkin';
 import type { Group } from '@/src/types/models';
+import { useNombres } from '@/src/store/selectors';
 
 /**
  * Las cuatro hojas de Saldar: grupo, quién paga, quién recibe (estas dos sólo
@@ -47,7 +47,7 @@ export function HojasDeSaldo({
 }) {
   const { t } = useTranslation();
   const c = useColors();
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
 
   return (
     <>

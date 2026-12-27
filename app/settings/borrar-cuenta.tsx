@@ -9,6 +9,8 @@ import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { DetailHeader, useRellenoDetailHeader } from '@/src/components/CollapsibleHeader';
 import { deleteAccount } from '@/src/services/deleteAccount';
+import { textoSinAlmacen, olvidarSinAlmacen } from '@/src/screens/cuenta/avisoSinAlmacen';
+import { useAuthStore } from '@/src/store/authStore';
 import { LEGAL_DISPONIBLE, urlDeBorrado } from '@/src/constants/legal';
 import { hapticDestructivo } from '@/src/utils/haptics';
 import { useColors } from '@/src/skins/useSkin';
@@ -36,6 +38,13 @@ export default function BorrarCuentaScreen() {
     const r = await deleteAccount({ nombreAnonimo: t('account_delete.anon_name') });
     setBorrando(false);
 
+    // No se empezó: la cuenta sigue y se queda acá para reintentar (T-372).
+    if (r.aviso === 'sin_almacen') {
+      const esInvitado = useAuthStore.getState().currentUser?.authProvider === 'guest';
+      Alert.alert(t('account_delete.title'), textoSinAlmacen(t, esInvitado));
+      return;
+    }
+    olvidarSinAlmacen();
     // Quedó algo del servidor sin hacer: se dice, no se disimula.
     if (r.pendiente) {
       Alert.alert(t('account_delete.title'), t('account_delete.partial'));

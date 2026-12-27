@@ -153,11 +153,14 @@
     "limit_warning_body": "Este grupo tiene {{count}} gastos — se recomienda traspasarlo a uno nuevo antes de llegar a 450",
     "limit_warning_action": "Crear grupo nuevo",
     "limit_blocked_hint": "Este grupo llegó al límite de 450 gastos — traspasalo a uno nuevo desde su pantalla de detalle",
+    "limit_blocked_detail": "Este grupo llegó al límite de 450 gastos. Traspasalo a un grupo nuevo para seguir cargando; los gastos que se repiten quedan en espera hasta entonces.",
     "traspaso_manual_action": "Traspasar a grupo nuevo",
     "traspaso_carry_over_hint": "Los saldos pendientes de cada persona se trasladan al grupo nuevo",
     "traspaso_confirm_title": "¿Traspasar este grupo?",
     "traspaso_confirm_body_one": "Se crea un grupo nuevo con los mismos miembros. Este grupo ({{count}} gasto) queda archivado y de solo lectura para siempre.",
     "traspaso_confirm_body_other": "Se crea un grupo nuevo con los mismos miembros. Este grupo ({{count}} gastos) queda archivado y de solo lectura para siempre.",
+    "traspaso_cuotas_en_espera_one": "Antes se carga {{count}} cuota que estaba en espera.",
+    "traspaso_cuotas_en_espera_other": "Antes se cargan {{count}} cuotas que estaban en espera.",
     "traspaso_confirm_action": "Sí, traspasar",
     "carryover_description": "Saldo trasladado de {{name}}",
     "unnamed_group": "un grupo"
@@ -518,6 +521,7 @@
     "import_confirm_body": "Se reemplazan tus datos actuales: lo personal queda como en el archivo y se quitan de este teléfono los grupos que no estén en él. Los que sí están se ponen al día con lo último sincronizado. ¿Continuar?",
     "import_success": "Datos importados correctamente.",
     "import_error_title": "No se pudo importar",
+    "sin_almacen": "No pudimos leer el almacenamiento de este teléfono, así que no importamos nada. Cerrá la app, volvé a abrirla e intentá de nuevo.",
     "error_invalid_json": "El archivo no es un backup válido.",
     "error_invalid_format": "Formato de archivo no reconocido.",
     "error_unsupported_version": "Versión de backup no soportada.",
@@ -730,7 +734,7 @@
     "joined_body": "Te uniste a «{{group}}». Los gastos se sincronizan solos.",
     "open_group": "Ver el grupo",
     "pending_title": "Tu pedido quedó enviado",
-    "pending_body": "Falta que quien te invitó abra la app para darte acceso. Cuando pase, el grupo te va a aparecer solo — no hace falta que hagas nada más.",
+    "pending_body": "Falta que quien te invitó abra la app para darte acceso. Cuando pase, el grupo te va a aparecer solo — no hace falta que hagas nada más. Si en un día no te aparece, pedile un link nuevo. Si con ese tampoco entrás, pedile que te quite del grupo y te mande otro.",
     "unsent_title": "Tu pedido todavía no salió",
     "unsent_body": "Se va a mandar cuando tengas conexión. Queda guardado aunque cierres la app, y si el link vence antes (48 horas) te avisamos.",
     "unsent_no_session_body": "Este teléfono todavía no pudo verificarse, así que no puede mandar tu pedido. Revisá tu conexión, o verificalo desde los ajustes de tu cuenta (el engranaje), en «Este teléfono no pudo conectarse». Queda guardado, y si el link vence antes (48 horas) te avisamos.",
@@ -819,7 +823,9 @@
     "partial": "Tus datos ya se borraron de este teléfono, pero falta terminar en el buzón. La app lo reintenta sola cuando la abrís con conexión. Hasta entonces no vuelvas a entrar: con la misma cuenta el borrado se cancela, y con otra puede no completarse.",
     "web": "Ver esta información en la web",
     "cancelado": "El borrado se canceló porque volviste a entrar: tu cuenta sigue. Los datos de este teléfono ya se habían borrado; en tus grupos puede que ya figures como «Cuenta borrada».",
-    "abandonado": "No pudimos borrar del buzón la cuenta que se eliminó desde este teléfono porque se perdió la sesión. Puede que sus grupos no hayan recibido el aviso y sigan viendo su nombre y su foto; los paquetes del buzón vencen a los 30 días. Si era tuya y entrabas con Google o Apple, entrá de nuevo y borrala otra vez; para que un grupo deje de ver tu nombre, volvé a unirte a él antes de borrarla."
+    "abandonado": "No pudimos borrar del buzón la cuenta que se eliminó desde este teléfono porque se perdió la sesión. Puede que sus grupos no hayan recibido el aviso y sigan viendo su nombre y su foto; los paquetes del buzón vencen a los 30 días. Si era tuya y entrabas con Google o Apple, entrá de nuevo y borrala otra vez; para que un grupo deje de ver tu nombre, volvé a unirte a él antes de borrarla.",
+    "sin_almacen": "No pudimos leer el almacenamiento de este teléfono, así que no seguimos con el borrado de la cuenta. Cerrá la app, volvé a abrirla e intentá de nuevo.",
+    "sin_almacen_web": "Si sigue pasando, en «Ver esta información en la web» está cómo pedirnos que borremos tu cuenta del servidor. Lo guardado en este teléfono no lo podemos borrar."
   },
   "captcha": {
     "stuck": "No se pudo verificar. Probá de nuevo.",

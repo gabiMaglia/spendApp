@@ -11,7 +11,6 @@ import { Typography } from '@/src/constants/typography';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useAuthStore } from '@/src/store/authStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
-import { useUserStore } from '@/src/store/userStore';
 import { CommentThread } from '@/src/components/CommentThread';
 import { useRecordTrust } from '@/src/hooks/useRecordTrust';
 import { esYo, mismaPersona } from '@/src/store/identityAlias';
@@ -32,6 +31,7 @@ import { DetalleDelReparto } from '@/src/screens/expenseDetail/components/Detall
 import { SeccionDeGasto } from '@/src/screens/expenseDetail/components/SeccionDeGasto';
 import { DejarDeRepetir } from '@/src/screens/recurrentes/components/DejarDeRepetir';
 import { FilaBorrarGasto } from '@/src/screens/expenseDetail/components/FilaBorrarGasto';
+import { useNombres } from '@/src/store/selectors';
 
 export default function ExpenseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -46,7 +46,7 @@ export default function ExpenseDetailScreen() {
 
   const { currentUser } = useAuthStore();
   const expense = useExpenseStore(s => s.expenses.find(e => e.id === id));
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
   const {
     comments, addComment, removeComment, removeCommentsForExpense,
   } = useComentariosDelGasto(id);

@@ -25,10 +25,20 @@ export function cierreDeGrupo(groupId: string | undefined, yo: string | undefine
   return useArchiveStore.getState().isArchived(groupId) ? 'archivado' : null;
 }
 
-/** Además, uno ya traspasado no se traspasa de nuevo: duplicaría la deuda. */
-export function cierreParaTraspaso(groupId: string, yo: string): Cierre | null {
+/**
+ * Además, uno ya traspasado no se traspasa de nuevo (duplicaría la deuda) ni
+ * admite gente (T-371), aunque su sucesor todavía no haya llegado.
+ */
+export function cierreParaTraspaso(groupId: string, yo: string | undefined): Cierre | null {
   const superado = useGroupStore.getState().groups.some(g => g.id === groupId && g.supersededByGroupId);
   return cierreDeGrupo(groupId, yo) ?? (superado ? 'archivado' : null);
+}
+
+/** `true` = no sumar ni invitar; ya se le dijo al usuario por qué. */
+export function rechazaAltas(groupId: string, yo: string | undefined, t: Traducir): boolean {
+  const cierre = cierreParaTraspaso(groupId, yo);
+  if (cierre) avisarCierre(cierre, t);
+  return cierre !== null;
 }
 
 export function avisarCierre(cierre: Cierre, t: Traducir): void {

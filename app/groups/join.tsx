@@ -13,8 +13,9 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { hapticConfirmar, hapticExito } from '@/src/utils/haptics';
 import { inviteFromParams, isInviteExpired } from '@/src/sync/invitaciones/groupInvite';
 import { publishClaim, processInvite } from '@/src/sync/invitaciones/inviteEngine';
+import { miBajaEn } from '@/src/sync/invitaciones/miBaja';
 import { deviceId, drainNow, startRelay } from '@/src/sync/motor/relayEngine';
-import { joinYaUsado, listPendingJoins } from '@/src/store/identityStore';
+import { bajaAlCanjear, joinYaUsado, listPendingJoins } from '@/src/store/identityStore';
 import { esYo } from '@/src/store/identityAlias';
 import { shortFingerprint } from '@/src/utils/keyFingerprint';
 import { useColors } from '@/src/skins/useSkin';
@@ -48,9 +49,10 @@ export default function JoinGroupScreen() {
 
   const params = useLocalSearchParams();
   const currentUser = useAuthStore(s => s.currentUser);
-  const getById = useGroupStore(s => s.getById);
 
   const invite = useMemo(() => inviteFromParams(params as Record<string, unknown>), [params]);
+  // Se suscribe a la copia: el grupo puede llegar con la pantalla abierta.
+  const copia = useGroupStore(s => (invite ? s.getById(invite.groupId) : undefined));
   const [estado, setEstado] = useState<Estado>('listo');
   const vivo = useRef(true);
 
@@ -67,14 +69,15 @@ export default function JoinGroupScreen() {
 
   const yaSoyMiembro = Boolean(
     invite && currentUser &&
-    getById(invite.groupId)?.memberIds.some(esYo),
+    copia?.memberIds.some(esYo),
   );
 
-  // T-354: ya entré con este link y no estoy (salí o me sacaron). Sin clave o
-  // con la copia donde figuro afuera; con clave y sin copia, el grupo está bajando.
+  // T-354: ya entré con este link y no estoy (salí o me sacaron). Sin copia ni
+  // clave, o con una baja posterior al canje; con clave y sin copia, está bajando.
   const linkGastado = Boolean(
-    invite && joinYaUsado(invite.token) &&
-    (!useGroupKeyStore.getState().getKey(invite.groupId) || getById(invite.groupId)),
+    invite && joinYaUsado(invite.token) && (copia
+      ? miBajaEn(copia) > bajaAlCanjear(invite.token)
+      : !useGroupKeyStore.getState().getKey(invite.groupId)),
   );
 
   async function handleJoin() {
