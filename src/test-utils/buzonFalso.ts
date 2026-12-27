@@ -11,6 +11,9 @@ export const M = {
   falla: null as Falla,
   /** El envío empieza a fallar apenas la purga se lleva algo (red cortada a mitad). */
   cortarAlPurgar: false,
+  purgaFalla: false,
+  /** Envíos pedidos, hayan salido o no. */
+  intentos: 0,
   /** Teléfono cuya prenda purga. */
   purgaDe: '',
 };
@@ -19,6 +22,7 @@ export const relayFalso = {
   isRelayConfigured: () => true,
   MAX_PAYLOAD_BYTES: 1048576,
   sendEnvelope: async (topic: string, payload: string, sender: string, compactable: boolean, ckey?: string) => {
+    M.intentos++;
     if (M.falla) return { ok: false, reason: M.falla };
     M.seq++;
     if (compactable) M.box = M.box.filter(e => !(e.topic === topic && e.sender === sender && e.ckey === ckey));
@@ -31,6 +35,7 @@ export const relayFalso = {
     return { ok: true, envelopes, cursor: envelopes.length ? envelopes[envelopes.length - 1]!.seq : since, more: all.length > envelopes.length };
   },
   deleteMyEnvelopes: async (topic: string) => {
+    if (M.purgaFalla) return { ok: false, reason: 'network' };
     const antes = M.box.length;
     M.box = M.box.filter(e => !(e.topic === topic && e.sender === 'dev_' + M.purgaDe));
     if (M.cortarAlPurgar && antes > M.box.length) M.falla = 'network';

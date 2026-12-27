@@ -4,14 +4,19 @@
  */
 import {
   M, ID, G, en, abrir, parar, gasto, gastos, grupo, usuario, esperarCola, publicar, grupoConGastoSinLeer,
+  contactos, sumarPorContacto, cambiarCuenta,
 } from '@/src/test-utils/tresTelefonos';
 import { useAuthStore } from '@/src/store/authStore';
 import { useUserStore } from '@/src/store/userStore';
+import { useGroupStore } from '@/src/store/groupStore';
+import { conAlta } from '@/src/algorithms/roster';
+import { syncedNow } from '@/src/utils/syncedClock';
 import { liberarScope } from '@/src/store/userScope';
 import { deleteAccount, resumePendingDeletion } from '@/src/services/deleteAccount';
-import { hayEstadoPorReponer } from '@/src/store/estadoPorReponer';
+import { hayEstadoPorReponer, anotarPorReponer } from '@/src/store/estadoPorReponer';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
+import * as adaptador from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
 import { marcarPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
@@ -118,13 +123,40 @@ describe.each([
   });
 });
 
-it('sin poder enviar no se purga: el gasto sigue en el buzón aunque se desinstale', async () => {
-  const delGrupo = () => M.box.filter(e => e.topic === topic).map(e => e.seq);
-  const antes = delGrupo();
-  M.falla = 'rate_limited';
+it.each(['network', 'rate_limited'] as const)('sin poder enviar (%s) no se purga: el gasto sigue en el buzón', async motivo => {
+  const enElTopic = () => M.box.filter(e => e.topic === topic).map(e => e.seq);
+  const antes = enElTopic();
+  M.falla = motivo;
   await borrar();
   expect(antes.length).toBeGreaterThan(0);
-  expect(delGrupo()).toEqual(antes);
+  expect(enElTopic()).toEqual(antes);
+});
+
+it('vuelve a entrar después de un abandono: recibe el grupo el gasto, sin «Cuenta borrada»', async () => {
+  M.cortarAlPurgar = true;
+  await borrar();
+  vuelveLaRed();
+  M.falla = 'rate_limited';
+  en('A'); useAuthStore.setState({ currentUser: null });
+  adelanto += 8 * DIA;
+  await reanudar();
+  expect(hayEstadoPorReponer()).toBe(true);
+
+  vuelveLaRed();
+  entra('A');
+  await reanudar();
+  await losDemasAbren();
+  expect(visto('B')).toMatchObject({ gastos: [sinLeer], nombreDeA: NOMBRE });
+});
+
+it('con la cuota agotada al reponer se corta: no se prueba con los demás', async () => {
+  const antes = M.intentos;
+  for (const t of ['uno', 'dos']) {
+    anotarPorReponer({ accountId: ID.A, topic: t, emisor: 'dA', sobres: ['s'], desde: Date.now() });
+  }
+  M.falla = 'rate_limited';
+  await reanudar();
+  expect(M.intentos - antes).toBe(1);
 });
 
 it('vence sin nadie adentro: lo repone la próxima cuenta que entre', async () => {
@@ -185,4 +217,91 @@ it('sin fallos: llegan el gasto y el aviso, y no queda nada por reponer', async 
   await losDemasAbren();
   expect(visto('B')).toMatchObject({ gastos: [sinLeer], nombreDeA: 'Borrada' });
   expect(hayEstadoPorReponer()).toBe(false);
+});
+
+const delGrupo = () => M.box.filter(e => e.topic === topic && e.sender === 'dev_' + ID.A);
+
+/** Nadie puede mandar nada, y pasa el plazo. */
+async function vencePlazoSinPoderEnviar() {
+  M.falla = 'rate_limited';
+  await borrar();
+  adelanto += 8 * DIA;
+  return reanudar();
+}
+
+describe('restos (T-397)', () => {
+  it('vencido el plazo purga igual, y lo guardado sigue intentando', async () => {
+    const r = await vencePlazoSinPoderEnviar();
+    expect(delGrupo()).toEqual([]);
+    expect(r?.aviso).toBeUndefined();
+    expect(hayEstadoPorReponer()).toBe(true);
+
+    vuelveLaRed();
+    entra('D');
+    await reanudar();
+    await losDemasAbren();
+    expect(visto('B')).toMatchObject({ gastos: [sinLeer], nombreDeA: 'Borrada' });
+  });
+
+  it('si ni purgar se pudo, avisa una vez que quedó sin limpiar', async () => {
+    M.purgaFalla = true;
+    expect((await vencePlazoSinPoderEnviar())?.aviso).toBe('sin_limpiar');
+    expect(await reanudar()).toBeNull();
+  });
+
+  it('lo que nunca sale se olvida a los 30 días, aunque nadie entre', async () => {
+    await vencePlazoSinPoderEnviar();
+    en('A'); useAuthStore.setState({ currentUser: null });
+    adelanto += 23 * DIA;
+    await reanudar();
+    expect(hayEstadoPorReponer()).toBe(false);
+    expect(createSecureStorage('auth').getString('acct::por_reponer')).toBeUndefined();
+  });
+
+  it('un grupo que no se puede armar no se purga hasta vencer el plazo, y se avisa', async () => {
+    jest.spyOn(adaptador, 'armar').mockImplementation(() => { throw new Error('roto'); });
+    const r = await borrar();
+    expect(r.pendiente).toBe(true);
+    expect(delGrupo().length).toBeGreaterThan(0);
+    jest.mocked(adaptador.armar).mockRestore();
+    await reanudar();
+    await losDemasAbren();
+    expect(visto('B').gastos).toEqual([sinLeer]);
+
+    en('A'); useAuthStore.setState({ currentUser: null });
+    adelanto += 8 * DIA;
+    expect((await reanudar())?.aviso).toBe('sin_limpiar');
+    expect(delGrupo()).toEqual([]);
+  });
+
+  it('a quien se sumó y todavía no abrió le llega igual la clave', async () => {
+    contactos('A', 'D');
+    en('A');
+    await sumarPorContacto('D');
+    await borrar();
+    en('D'); await abrir(); await abrir();
+    expect(gastos()).toEqual([sinLeer]);
+    expect(useUserStore.getState().getUserById(ID.A)?.name).toBe('Borrada');
+  });
+
+  it('otra cuenta del mismo teléfono vuelve a publicar lo que la purga se llevó', async () => {
+    en('A');
+    const claves = useGroupKeyStore.getState().keys;
+    useGroupStore.getState().updateGroup(G, { miembros: conAlta(grupo()!, ID.D, syncedNow()).miembros });
+    await publicar();
+    cambiarCuenta('D');
+    useGroupKeyStore.getState().adoptKeys(claves);
+    marcarPendienteDeDrenaje(G);
+    await abrir();
+    const deD = gasto();
+    await publicar();
+
+    cambiarCuenta('A');
+    await deleteAccount({ nombreAnonimo: 'Borrada', timeoutMs: 2000 });
+    adelanto += 1000;
+    cambiarCuenta('D');
+    await abrir();
+    await losDemasAbren();
+    expect(visto('B').gastos).toEqual([sinLeer, deD].sort());
+  });
 });

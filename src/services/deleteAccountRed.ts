@@ -1,5 +1,6 @@
 import { readJournal, writeJournal, type DeleteJournal } from '@/src/store/deleteJournal';
 import { conservarFinales } from '@/src/store/estadoPorReponer';
+import { anotarPurga } from '@/src/store/topicsPurgados';
 import { deleteMyAccount, deleteMyEnvelopes, sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
 import { permitirEnvio } from '@/src/sync/adaptadores/supabase/compuerta';
 import { olvidarCursor } from '@/src/sync/motor/relayEngine';
@@ -24,7 +25,9 @@ import { signOutOfDirectory } from '@/src/sync/sesion/directoryAuth';
  *
  * No se purga sin haber podido enviar antes un sobre de datos (T-395). Un topic
  * sale de la lista con la purga y la publicación hechas; cortado en el medio, el
- * reintento vuelve a purgar y publica.
+ * reintento vuelve a purgar y publica. Vencido `PLAZO_BORRADO_MS` se purga se
+ * pueda enviar o no (T-397): lo prometido sobre nombre y foto pesa más, y lo
+ * que falte reponer queda guardado aparte.
  */
 export function purgar(diario: DeleteJournal, puedeSeguir = async () => true): Promise<void> {
   // Una sola a la vez por diario: dos corridas publicarían el estado final dos veces.
@@ -54,6 +57,7 @@ async function purgarPendientes(
   diario: DeleteJournal, puedeSeguir: () => Promise<boolean>, vigente: () => boolean,
 ): Promise<void> {
   const sigue = async () => (await puedeSeguir()) && vigente();
+  const vencido = Date.now() - diario.startedAt >= PLAZO_BORRADO_MS;
   for (const topic of [...diario.pendientes]) {
     // Entre un topic y otro pudo cancelarse o entrar alguien.
     if (cancelados.has(claveDe(diario))) return;
@@ -61,12 +65,17 @@ async function purgarPendientes(
     // con la prenda del aparato. Los diarios de 1.0.9 no dicen cuál es cuál.
     const conSesion = !!diario.finales?.[topic] || diario.preparado === undefined;
     if (!(conSesion ? await puedeSeguir() : nadieMas(diario))) continue;
-    if (!vigente()) return;
-    // Sin red o sin cuota, purgar le sacaría al grupo lo que nadie leyó (T-395).
-    const prueba = await publicar(diario, topic, diario.sinPerfil?.[topic]?.slice(0, 1) ?? [], sigue);
-    if (!vigente()) return;
-    if (prueba === 'sin_cuota') break;
-    if (prueba === 'pendiente') continue;
+    const armado = !diario.sinArmar?.includes(topic);
+    if (!vencido) {
+      // Sin estado final no hay con qué reponer: se espera a que lo lean.
+      if (!armado) continue;
+      if (!vigente()) return;
+      // Sin red o sin cuota, purgar le sacaría al grupo lo que nadie leyó (T-395).
+      const prueba = await publicar(diario, topic, diario.sinPerfil?.[topic]?.slice(0, 1) ?? [], sigue);
+      if (!vigente()) return;
+      if (prueba === 'sin_cuota') break;
+      if (prueba === 'pendiente') continue;
+    }
     let r;
     try {
       r = await deleteMyEnvelopes(topic);
@@ -76,14 +85,20 @@ async function purgarPendientes(
     if (!vigente()) return;
 
     if (r.ok || r.reason === 'no_pledge') {
+      if (r.ok) {
+        anotarPurga(topic);
+        diario.vaciados = [...(diario.vaciados ?? []), topic];
+        // Ese grupo se quedó además sin el aviso «Cuenta borrada».
+        if (!armado) diario.sinLimpiar = true;
+      }
       // `no_pledge`: este aparato no tiene con qué probar que escribió eso
       // (reinstalación, sobres anteriores a T-088). Reintentarlo no lo arregla:
       // lo levanta el TTL de 30 días.
       const envio = await publicar(diario, topic, diario.finales?.[topic] ?? [], sigue);
       if (!vigente()) return;
       // Con la cuota agotada no se sigue: purgar sin poder reponer deja al grupo sin nada.
-      if (envio === 'sin_cuota') break;
-      if (envio === 'pendiente') continue;
+      if (envio === 'sin_cuota' && !vencido) break;
+      if (envio !== 'hecho') { guardar(diario); continue; }
       quitar(diario, topic);
       if (r.ok) diario.purgados += 1;
     } else if (r.reason === 'not_configured') {
@@ -155,6 +170,7 @@ export function guardar(diario: DeleteJournal): void {
  */
 export function abandonar(diario: DeleteJournal, porque: string): void {
   conservarFinales(diario);
+  if (diario.pendientes.some(t => !diario.vaciados?.includes(t))) diario.sinLimpiar = true;
   diario.pendientes = [];
   delete diario.finales;
   delete diario.sinPerfil;
