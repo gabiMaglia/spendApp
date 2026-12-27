@@ -4,7 +4,7 @@ import { signCore } from '../recordSign';
 import { toHex } from '@/src/sync/nucleo/hexBytes';
 import { clearVerdictCache } from '../verdictCache';
 import { forgetAuthorKeys, reloadAuthorKeys, rememberAuthorKey, __resetAuthorSources } from '../authorKeys';
-import { buildSplits } from '@/src/algorithms/buildSplits';
+import { splitsDePlantilla } from '@/src/algorithms/recurringSplits';
 import type { Expense, RecurringExpense } from '@/src/types/models';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
@@ -35,7 +35,7 @@ const materializado = (t: RecurringExpense, at = VENC): Expense => ({
   id: `rec_${t.id}_${at}`,
   groupId: t.groupId, description: t.description, amount: t.amount,
   currency: t.currency, paidById: t.paidById, splitMode: t.splitMode,
-  splits: buildSplits(t.amount, t.memberIds, t.splitMode, t.splitValues),
+  splits: splitsDePlantilla(t).splits,
   category: t.category, date: at, createdAt: at, createdById: t.createdById, updatedAt: at, isDeleted: false,
 } as Expense);
 

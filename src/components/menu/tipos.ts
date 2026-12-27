@@ -10,17 +10,6 @@ export type Posicion = {
   lado: 'abajo' | 'arriba';
 };
 
-/** Una opción del menú. Va como dato: la regla de alto y la a11y viven en el menú. */
-export type OpcionMenu<V> = {
-  valor: V;
-  label: string;
-  sublabel?: string;
-  icon?: React.ComponentProps<typeof Ionicons>['name'];
-  avatar?: { userId: string; name: string };
-  destructive?: boolean;
-  testID?: string;
-};
-
 /** Un cubo del abanico: va como dato; el `t()` lo resuelve quien lo arma. */
 export type OpcionCubo<V> = {
   valor: V;

@@ -19,6 +19,7 @@
 - **Gastos recurrentes** (semanal, quincenal, mensual, anual), gratis, materializados al abrir la app, para grupo o personales.
 - Límite de 450 gastos por grupo (aviso a los 350) con **traspaso** a un grupo nuevo que arrastra el saldo.
 - Archivar grupos (reversible, salvo los archivados por traspaso).
+- En el tope de 450 no se cargan gastos a mano; las cuotas recurrentes se siguen creando y el grupo no se archiva solo (T-369).
 
 ### Deudas y saldos
 - Deuda **por par, por moneda y por dirección**, sin compensar (ADR-006 + T-225): Te deben y Debés son brutos en Personal, Grupos, Amigos y en el detalle de grupo; la tarjeta de cada amigo muestra su neto; el balance neto del grupo va debajo del timeline.
@@ -31,13 +32,15 @@
 
 ### Contactos e invitaciones
 - Contactos por **QR presencial** (`app/contact/add.tsx`) con canal de contacto cifrado; crear un grupo con un contacto le entrega la clave por ese canal (ADR-013).
-- Invitación a un grupo por **deep link** que expira a las 48 h (`src/sync/invitaciones/groupInvite.ts`).
-- Amigos muestra sólo contactos con historial económico, con neto por persona y botón Saldar cuando le debo algo.
+- Invitación a un grupo por **link** que expira a las 48 h y admite a una sola persona (`src/sync/invitaciones/groupInvite.ts`).
+- Amigos lista todos los contactos; los que tienen historial económico muestran su neto por persona, y el botón Saldar aparece cuando le debo algo.
 
 ### Sync y datos
 - **Sync por buzón cifrado en Supabase** (ADR-003/007): el servidor no puede leer nada; cada publicación aporta las rebanadas que cambiaron y el buzón conserva el estado completo del grupo (T-191). Automática al abrir, al recuperar red y por Realtime con poll de respaldo (regla #10 de `CLAUDE.md`).
 - Firma del núcleo de cada registro por su autor, disputa de autoría visible, merge por niveles con tope de reloj (ADR-004/005/008).
-- **Notificaciones locales** post-sync (`expo-notifications`): gasto nuevo, restauración, pago registrado que me involucra, invitación, traspaso, conflicto de clave. Sin push ni Firebase.
+- **Notificaciones locales** post-sync (`expo-notifications`): gasto nuevo, restauración, pago registrado que me involucra, invitación, comentarios, traspaso, conflicto de clave; también quedan en la bandeja de la app.
+- **Push sin contenido** con la app cerrada («hay novedades en uno de tus grupos»): Expo Push, con FCM en Android y APNs en iOS (ADR-018).
+- **Moderación**: reportar un comentario por mail y bloquear a una persona en este teléfono (T-235, `docs/MODERACION.md`).
 - **Backup** `.hushsplit` v3 (JSON en claro, con claves de grupo, restauración por reemplazo) exportable/importable desde Cuenta → Respaldo.
 - **Exportación CSV** (T-323) desde el mismo lugar, para mirar los números en Excel o Google Sheets; **no se puede restaurar**. Dos archivos: gastos y pagos de los grupos, y movimientos personales guardados (los derivados de gastos y pagos de grupo no se repiten: salen en el primero). Sin borrados, moneda por fila sin convertir, `;` y coma decimal en es/pt, `,` y punto en inglés. El texto que empezaría una fórmula va precedido de `'`.
 - **Builds** (T-099/T-324): todo perfil de EAS salvo `development` corta si le faltan las variables de la app. El workflow manual `build-produccion.yml` pasa por lint, `tsc`, jest y requisitos de tienda antes de compilar iOS, Android y el APK del sitio (`apk-directo`). Un `eas build` a mano no corre ese gate.

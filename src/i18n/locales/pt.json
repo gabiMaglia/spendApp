@@ -460,10 +460,6 @@
       "forget_confirm_body": "O grupo, suas despesas e as chaves que chegaram são apagados deste telefone. Nada é publicado.",
       "forget_confirm": "Apagar"
     },
-    "synced": "Sincronizado",
-    "syncing": "Sincronizando…",
-    "pending": "Alterações pendentes",
-    "offline": "Sem conexão",
     "failure_title": "Este grupo parou de sincronizar",
     "failure_too_large": "O grupo acumulou informação demais para enviar de uma vez. Suas despesas estão salvas neste telefone, mas os outros não estão recebendo.",
     "failure_no_key": "Falta a chave deste grupo neste dispositivo. Peça a alguém do grupo para compartilhar o acesso novamente.",

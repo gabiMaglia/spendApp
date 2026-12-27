@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import {
   mergeAccounts, purgeMergedScopes, MERGE_GRACE_DAYS, RANURAS_FUSION,
@@ -25,7 +25,7 @@ import { createStorage } from '@/src/utils/createStorage';
  *
  *  (a) el de comportamiento recorre la fuente única y exige que la purga borre
  *      TODAS sus ranuras. Sumar una ranura nueva lo cubre solo;
- *  (b) el estático exige que en `accountLink.ts` no se arme ninguna clave
+ *  (b) el estático exige que en la fusión no se arme ninguna clave
  *      scopeada por fuera de `ranura()` — que es la única forma que le queda a
  *      alguien de agregar algo a la fusión sin que la purga se entere.
  */
@@ -121,9 +121,14 @@ describe('(a) la purga borra TODO lo que la fusión copia', () => {
 });
 
 describe('(b) nadie puede armar una clave scopeada por fuera de la fuente única', () => {
-  const FUENTE = readFileSync(join(__dirname, '..', 'accountLink.ts'), 'utf8');
+  // T-327: la fusión es `accountLink.ts` (la puerta) más todo `fusion/`.
+  const FUSION = join(__dirname, '..', 'fusion');
+  const FUENTE = [
+    join(__dirname, '..', 'accountLink.ts'),
+    ...readdirSync(FUSION).map(f => join(FUSION, f)),
+  ].map(f => readFileSync(f, 'utf8')).join('\n');
 
-  it('`::u:` se escribe en UN solo lugar de accountLink.ts', () => {
+  it('`::u:` se escribe en UN solo lugar de la fusión', () => {
     // Es la forma que le queda a alguien de sumar algo a la fusión sin pasar por
     // `ranura()` — y por lo tanto sin que la purga se entere. Es exactamente el
     // bug de T-057: dos listas paralelas que se desincronizan.
@@ -131,7 +136,7 @@ describe('(b) nadie puede armar una clave scopeada por fuera de la fuente única
     expect(apariciones).toHaveLength(1);
   });
 
-  it('todo bucket que accountLink.ts abre está declarado en la fuente única', () => {
+  it('todo bucket que la fusión abre está declarado en la fuente única', () => {
     const abiertos = [...FUENTE.matchAll(/create(?:Secure)?Storage\('([^']+)'\)/g)]
       .map(m => m[1]!);
     const declarados = new Set(RANURAS_FUSION.map(r => r.bucket));

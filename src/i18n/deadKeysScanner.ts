@@ -68,8 +68,8 @@ function parse(source: string, isTsx: boolean): ts.SourceFile {
  * archivo fuente (cualquiera, no sólo los que están dentro de un `t(...)`).
  *
  * Deliberadamente amplio: una clave puede llegar a `t()` indirecto vía una
- * tabla (`{ key: 'sync.synced' }` en SyncStatusBadge.tsx, `labelKey:
- * 'personal.kind_expense'` en personal.tsx) y ahí el literal vive en la
+ * tabla (`{ labelKey:
+ * 'personal.kind_expense' }`) y ahí el literal vive en la
  * definición de la tabla, no en el call site. Sirve para el chequeo de
  * huérfanas: "¿esta clave aparece en ALGÚN lado del código, como sea?".
  */
