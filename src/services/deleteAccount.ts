@@ -1,4 +1,4 @@
-import { useAuthStore } from '@/src/store/authStore';
+import { useAuthStore, invitadoDelAparato } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
@@ -10,6 +10,7 @@ import { anonymizeSelf } from './anonymizeSelf';
 import { topicsDeLaCuenta } from './deleteTopics';
 import { gruposParaSalir } from './salidasAlBorrar';
 import { estadosFinales } from './estadoFinalDeBorrado';
+import { anotarCuentasBorradas } from './cuentasBorradas';
 import { cerrarEnvios, abrirEnvios, esperarEnviosEnVuelo } from '@/src/sync/adaptadores/supabase/compuerta';
 import { vaciarCola } from '@/src/sync/motor/relayQueue';
 import { deviceId } from '@/src/sync/motor/cursor';
@@ -296,6 +297,10 @@ async function preparar(diario: DeleteJournal): Promise<void> {
     // Se publica recién DESPUÉS de purgar (T-314): publicado antes, la purga se
     // lo llevaba y los demás seguían viendo nombre y foto.
     diario.finales = await estadosFinales(accountId, nombre);
+    // Sólo si queda alguien que pueda llegar a purgarlo (T-352).
+    if (!diario.ultimaCuenta || invitadoDelAparato()) {
+      await anotarCuentasBorradas([accountId, ...(diario.enlazadas ?? [])]);
+    }
   } catch { /* el aviso es best-effort, por definición */ }
   detenerSyncDe(accountId);   // lo que agendó `leaveGroup`
   const finales = diario.finales ?? {};
