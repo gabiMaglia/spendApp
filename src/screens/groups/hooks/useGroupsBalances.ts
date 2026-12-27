@@ -20,5 +20,6 @@ export function useGroupsBalances(currentUserId: string) {
     sinConvertirAFavor: deben.unconverted.filter(b => b.minor > 0),
     sinConvertirEnContra: debo.unconverted.filter(b => b.minor > 0),
     cargandoCotizaciones: loading,
+    saldoPendiente: loading && (deben.pending || debo.pending),
   };
 }

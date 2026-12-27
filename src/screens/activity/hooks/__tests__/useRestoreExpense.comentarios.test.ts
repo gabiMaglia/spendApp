@@ -83,3 +83,12 @@ it('restaurar un gasto que no estaba borrado no revive comentarios', () => {
 
   expect(vivos()).toEqual([]);
 });
+
+it('no revive un comentario de otro gasto borrado en el mismo instante', () => {
+  borrarComoElDetalle();
+  useCommentStore.getState().removeForExpense('e2');
+
+  restaurar();
+
+  expect(vivos()).toEqual(['a', 'b', 'c']);
+});

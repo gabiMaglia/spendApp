@@ -67,3 +67,20 @@ export function derivadosDelGrupo(p: Fuentes & { groupId: string }): PersonalEnt
     payments: pagosQueCuentan(p.payments, p.groups.find(g => g.id === p.groupId)),
   });
 }
+
+/**
+ * T-366: al salir del grupo nuevo se va la plantilla heredera, y las cuotas del
+ * viejo que no se contaban volverían a contar. Quedan anuladas con su id.
+ */
+export function cuotasAnuladasAlSalir(
+  p: { expenses: readonly Expense[]; groups: readonly Group[]; groupId: string; now: number },
+): PersonalEntry[] {
+  const viejos = new Set(p.groups.filter(g => g.supersededByGroupId === p.groupId).map(g => g.id));
+  return p.expenses
+    .filter(e => viejos.has(e.groupId) && cuotaHeredada(e, p.groups))
+    .map(e => ({
+      id: `rep_${e.id}`, kind: 'group_replicated', description: e.description, amount: e.amount,
+      currency: e.currency, category: e.category, date: e.date, createdAt: e.createdAt,
+      updatedAt: p.now, isDeleted: true,
+    }));
+}

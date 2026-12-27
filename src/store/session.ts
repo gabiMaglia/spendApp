@@ -1,10 +1,11 @@
 import { useAuthStore } from './authStore';
-import { intentarVaciado } from './userScope';
+import { flushScopedWrites, intentarVaciado } from './userScope';
 import { useGroupStore } from './groupStore';
 import { useArchiveStore } from './archiveStore';
 import { useExpenseStore } from './expenseStore';
 import { usePaymentStore } from './paymentStore';
 import { useUserStore } from './userStore';
+import { ponerNombreAMisPerfilesViejos } from './misPerfilesViejos';
 import { usePersonalStore } from './personalStore';
 import { useRecurringStore } from './recurringStore';
 import { useCommentStore } from './commentStore';
@@ -192,6 +193,7 @@ export function rehidratarTrasFusion(cuentaDestino: string): void {
   const user = useAuthStore.getState().currentUser;
   if (user) useUserStore.getState().addOrUpdateUser(user);
   void marcarConTopic(useGroupKeyStore.getState().keys.map(k => k.groupId));
+  ponerNombreAMisPerfilesViejos();
   void startRelay();
 }
 
@@ -305,6 +307,10 @@ export function applyDueRecurring(now: number = Date.now()): void {
   // ya llegó por sync P2P desde el otro device, se colapsa en vez de duplicar.
   if (expenses.length > 0) useExpenseStore.getState().mergeExpenses(expenses);
   if (personalEntries.length > 0) usePersonalStore.getState().mergeEntries(personalEntries);
+
+  // Las cuotas van al disco ANTES que la marca de «ya generada» (T-366): con un
+  // corte en el medio se vuelven a generar, con el mismo id, en vez de perderse.
+  if (updatedTemplates.length > 0) flushScopedWrites();
 
   for (const t of updatedTemplates) {
     useRecurringStore.getState().updateRecurring(t.id, { lastMaterializedAt: t.lastMaterializedAt });

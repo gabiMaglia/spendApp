@@ -1,4 +1,5 @@
 import React, { Profiler, type ProfilerOnRenderCallback } from 'react';
+import { Text, View } from 'react-native';
 import { render, fireEvent } from '@testing-library/react-native';
 
 import FriendsScreen from '@/app/(tabs)/friends';
@@ -110,19 +111,52 @@ function contadorDeRenders() {
 }
 
 /**
- * T-284: el tope de 3000 ms se medía con reloj de pared (`performance.now`).
- * Con la suite completa en paralelo el mismo render dio 3035–3249 ms (y
- * 4900–7800 ms con la máquina saturada) sin ninguna regresión del código: el
- * proceso esperaba CPU, no la usaba. Ahora el tope se mide en TIEMPO DE CPU
- * del proceso (`process.cpuUsage`), que no crece por esperar turno. El tope
- * sigue en 3000 ms y las otras dos aserciones (renders y llamadas a cálculo)
- * no dependen del reloj.
+ * T-284 / T-351: el costo del render se mide en tiempo de CPU y contra una
+ * referencia tomada en la misma corrida (una lista plana de React, que no usa
+ * código de la app). Un tope fijo en ms fallaba solo: con la máquina cargada el
+ * mismo render gasta más CPU sin que el código haya cambiado.
+ *
+ * Medido con la máquina saturada: Grupos ≈ 3 veces la referencia, Amigos ≈ 4.
+ * Recalcular los saldos en cada fila pasa el tope.
  */
-const TOPE_PRIMER_RENDER_MS = 3000;
+const TOPE_VECES_LA_REFERENCIA = 7;
+/** Sólo el mejor de varios: el ruido (GC, cambio de núcleo) suma, nunca resta. */
+const MUESTRAS = 3;
 
 function cpuMs(): number {
   const { user, system } = process.cpuUsage();
   return (user + system) / 1000;
+}
+
+function Referencia() {
+  return (
+    <View>
+      {Array.from({ length: 1500 }, (_, i) => <View key={i}><Text>{`fila ${i}`}</Text></View>)}
+    </View>
+  );
+}
+
+function cpuDelRender(elemento: React.ReactElement): number {
+  const antes = cpuMs();
+  const r = render(elemento);
+  const costo = cpuMs() - antes;
+  r.unmount();
+  return costo;
+}
+
+/** Cuántas referencias cuesta un render. Intercaladas, para que la carga les pegue parejo. */
+function vecesLaReferencia(pantalla: React.ReactElement): number {
+  cpuDelRender(<Referencia />); // calienta: el primer render paga la carga de módulos
+  const referencia: number[] = [];
+  const medida: number[] = [];
+  for (let i = 0; i < MUESTRAS; i++) {
+    referencia.push(cpuDelRender(<Referencia />));
+    medida.push(cpuDelRender(pantalla));
+  }
+  const veces = Math.min(...medida) / Math.min(...referencia);
+  console.log('[T-202] cpuMs pantalla=%s referencia=%s veces=%s',
+    Math.min(...medida).toFixed(0), Math.min(...referencia).toFixed(0), veces.toFixed(2));
+  return veces;
 }
 
 describe('T-202 — medición de perf de Amigos y Grupos (antes de arreglar)', () => {
@@ -130,31 +164,27 @@ describe('T-202 — medición de perf de Amigos y Grupos (antes de arreglar)', (
     const spy = jest.spyOn(calc, 'calculateBalancesByCurrency');
     const { estado, onRender } = contadorDeRenders();
 
-    const t0 = performance.now();
-    const cpu0 = cpuMs();
-    render(
+    const primero = render(
       <Profiler id="groups" onRender={onRender}>
         <GroupsScreen />
       </Profiler>,
     );
-    const t1 = performance.now();
-    const primerRenderMs = t1 - t0;
-    const primerRenderCpuMs = cpuMs() - cpu0;
+    const llamadas = spy.mock.calls.length;
+    spy.mockRestore(); // el espía cuesta CPU: fuera de la medición de tiempo
+    primero.unmount();
 
-    console.log('[T-202][Grupos] primerRenderMs=%s cpuMs=%s renders=%s actualDurationTotal=%s calcCalls=%s',
-      primerRenderMs.toFixed(1), primerRenderCpuMs.toFixed(1), estado.renders, estado.actualDurationTotal.toFixed(1), spy.mock.calls.length);
+    console.log('[T-202][Grupos] renders=%s actualDurationTotal=%s calcCalls=%s',
+      estado.renders, estado.actualDurationTotal.toFixed(1), llamadas);
 
     // Umbrales holgados — regresión de orden de magnitud, no frame budget real.
-    expect(primerRenderCpuMs).toBeLessThan(TOPE_PRIMER_RENDER_MS);
+    expect(vecesLaReferencia(<GroupsScreen />)).toBeLessThan(TOPE_VECES_LA_REFERENCIA);
     expect(estado.renders).toBeLessThanOrEqual(6);
     // 20 filas visibles (todas "activos") ⇒ como mínimo 20 llamadas de fila +
     // las de los totales (`useGroupsTotalBalance`/`useGroupsNetBalanceFor`,
     // 20 grupos cada una). Umbral holgado: falla si el orden de magnitud se
     // dispara (p. ej. una pasada extra por render de la pantalla completa).
-    expect(spy.mock.calls.length).toBeLessThanOrEqual(150);
-
-    spy.mockRestore();
-  });
+    expect(llamadas).toBeLessThanOrEqual(150);
+  }, 120_000);
 
   /**
    * **Root cause real detrás del sospechoso #2/#6.** `visibles.map(g => g.id)`
@@ -197,26 +227,22 @@ describe('T-202 — medición de perf de Amigos y Grupos (antes de arreglar)', (
     const spy = jest.spyOn(calc, 'calculateBalancesByCurrency');
     const { estado, onRender } = contadorDeRenders();
 
-    const t0 = performance.now();
-    const cpu0 = cpuMs();
-    render(
+    const primero = render(
       <Profiler id="friends" onRender={onRender}>
         <FriendsScreen />
       </Profiler>,
     );
-    const t1 = performance.now();
-    const primerRenderMs = t1 - t0;
-    const primerRenderCpuMs = cpuMs() - cpu0;
+    const llamadas = spy.mock.calls.length;
+    spy.mockRestore(); // el espía cuesta CPU: fuera de la medición de tiempo
+    primero.unmount();
 
-    console.log('[T-202][Amigos] primerRenderMs=%s cpuMs=%s renders=%s actualDurationTotal=%s calcCalls=%s',
-      primerRenderMs.toFixed(1), primerRenderCpuMs.toFixed(1), estado.renders, estado.actualDurationTotal.toFixed(1), spy.mock.calls.length);
+    console.log('[T-202][Amigos] renders=%s actualDurationTotal=%s calcCalls=%s',
+      estado.renders, estado.actualDurationTotal.toFixed(1), llamadas);
 
-    expect(primerRenderCpuMs).toBeLessThan(TOPE_PRIMER_RENDER_MS);
+    expect(vecesLaReferencia(<FriendsScreen />)).toBeLessThan(TOPE_VECES_LA_REFERENCIA);
     expect(estado.renders).toBeLessThanOrEqual(6);
     // Acá el cálculo es UNA pasada por grupo (useGlobalPersonBalances +
     // useContactosConHistorial), no por fila — 20 grupos ⇒ ~40 llamadas.
-    expect(spy.mock.calls.length).toBeLessThanOrEqual(80);
-
-    spy.mockRestore();
-  });
+    expect(llamadas).toBeLessThanOrEqual(80);
+  }, 120_000);
 });
