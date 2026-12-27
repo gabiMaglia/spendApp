@@ -730,7 +730,7 @@
     "joined_body": "You joined “{{group}}”. Expenses sync automatically.",
     "open_group": "Open the group",
     "pending_title": "Your request was sent",
-    "pending_body": "Whoever invited you needs to open the app to grant you access. When they do, the group will show up on its own — nothing else for you to do. If it hasn't shown up in a day, ask for a new link.",
+    "pending_body": "Whoever invited you needs to open the app to grant you access. When they do, the group will show up on its own — nothing else for you to do. If it hasn't shown up in a day, ask for a new link. If that one doesn't work either, ask to be removed from the group and invited again.",
     "unsent_title": "Your request hasn't been sent yet",
     "unsent_body": "It will be sent when you have a connection. It stays saved even if you close the app, and if the link expires first (48 hours) we'll let you know.",
     "unsent_no_session_body": "This phone couldn't be verified yet, so it can't send your request. Check your connection, or verify it from your account settings (the gear), under “This phone couldn't connect”. It stays saved, and if the link expires first (48 hours) we'll let you know.",
