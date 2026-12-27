@@ -69,6 +69,12 @@ describe.each([['Grupos', GroupsScreen], ['Amigos', FriendsScreen]])('%s', (_n, 
     expect(r.queryByText('fx.partial_title')).toBeNull();
   });
 
+  it('en el lado sin deuda no lista la moneda en cero (T-351)', async () => {
+    const r = render(<Pantalla />);
+    await r.findByTestId('owed-EUR');
+    expect(r.queryByTestId('owing-EUR')).toBeNull();
+    expect(r.queryByTestId('owed-USD')).toBeNull();
+  });
 });
 
 it('con la pestaña sin foco no salta encima de otra pantalla', async () => {

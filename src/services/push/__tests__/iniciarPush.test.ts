@@ -160,3 +160,18 @@ describe('cerrar sesión sin internet', () => {
     expect(mockDesregistrar).toHaveBeenCalledWith('x'.repeat(64));
   });
 });
+
+describe('arranque sin sesión (T-351)', () => {
+  it('cuando termina de cargar y no hay usuario, manda la baja pendiente', async () => {
+    useAuthStore.setState({ isLoading: true });
+    await pasar();
+    useAuthStore.setState({ currentUser: null });
+    await pasar();
+    expect(mockDesregistrar).not.toHaveBeenCalled();
+
+    useAuthStore.setState({ isLoading: false });
+    await pasar();
+
+    expect(mockDesregistrar).toHaveBeenCalledWith('x'.repeat(64));
+  });
+});

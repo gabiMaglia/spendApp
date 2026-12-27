@@ -319,3 +319,38 @@ describe('baja pendiente (T-321: cerrar sesión sin internet)', () => {
     expect(t.registrar).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('cuándo deja de insistir con la baja (T-351)', () => {
+  const sinRed: ResultadoRpc = { ok: false, mensaje: 'Failed to fetch' };
+
+  it.each(['42501', 'PGRST202'])('con %s no la reintenta sin fin', async code => {
+    const t = armar();
+    await t.reg.sincronizar();
+    t.desregistrar.mockResolvedValue({ ok: false, code });
+    const p = t.reg.darDeBaja();
+    Object.assign(t.deps, { haySesionDeApp: () => false });
+    await jest.advanceTimersByTimeAsync(10_000);
+    await p;
+    t.desregistrar.mockClear();
+
+    await jest.advanceTimersByTimeAsync(HORA);
+
+    expect(t.desregistrar).not.toHaveBeenCalled();
+  });
+
+  it('si entra alguien mientras insiste, no toca su registro', async () => {
+    const t = armar({ haySesionDeApp: () => false });
+    t.deps.hayRegistro.escribir(true);
+    t.desregistrar.mockImplementationOnce(async () => {
+      Object.assign(t.deps, { haySesionDeApp: () => true });
+      return sinRed;
+    });
+
+    const p = t.reg.darDeBaja();
+    await jest.advanceTimersByTimeAsync(10_000);
+    await p;
+
+    expect(t.desregistrar).toHaveBeenCalledTimes(1);
+    expect(t.marca()).toBe(true);
+  });
+});
