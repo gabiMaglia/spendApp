@@ -13,7 +13,7 @@ import { marcarPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { publishNow, cancelPendingPublishes } from '@/src/sync/motor/relayEngine';
 import { deleteAccount, resumePendingDeletion } from '@/src/services/deleteAccount';
 import { hayEstadoPorReponer } from '@/src/store/estadoPorReponer';
-import { readJournal } from '@/src/store/deleteJournal';
+import { readJournal, writeJournal } from '@/src/store/deleteJournal';
 import { anotarPurga, purgadoEn } from '@/src/store/topicsPurgados';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { listPeers, deriveContactTopic } from '@/src/sync/contactos/contactChannel';
@@ -185,6 +185,21 @@ describe('qué gasta el plazo', () => {
     await diasDistintos(6);
     expect(delGrupo()).toBe(0);
     expect(readJournal()).toBeNull();
+  });
+
+  it('con el plazo cumplido, la cuota agotada sigue frenando la baja de la cuenta', async () => {
+    const antes = delGrupo();
+    M.falla = 'rechazo';
+    await borrar();
+    const borradas = M.cuentasBorradas;
+    // Siete días de fallas ya contados; lo que falta ahora es sólo la cuota.
+    const hoy = Math.floor(Date.now() / DIA);
+    writeJournal({ ...readJournal()!, diasConFalla: Array.from({ length: 7 }, (_, i) => hoy - i) });
+    M.falla = 'rate_limited';
+    await diasDistintos(1);
+    expect(delGrupo()).toBe(antes);
+    expect(M.cuentasBorradas).toBe(borradas);
+    expect(readJournal()?.pendientes).toContain(topic);
   });
 });
 
