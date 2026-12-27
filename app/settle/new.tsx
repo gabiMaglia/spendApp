@@ -164,6 +164,16 @@ function SaldarEnGrupo() {
     setModoTodo(false);
   }
 
+  // En «todo» con un solo destinatario, el total se repartiría entre varios: MAX
+  // pone la deuda que se ve y queda de a uno, con esa persona.
+  function ponerMaximo() {
+    hapticSeleccionar();
+    if (!modoTodo || !marcado) { setAmountMinor(tope); return; }
+    setToId(marcado);
+    setModoTodo(false);
+    setAmountMinor(deudaALaVista);
+  }
+
   function handleGroupChange(id: string) {
     hapticSeleccionar();
     const g = groups.find(x => x.id === id);
@@ -230,7 +240,7 @@ function SaldarEnGrupo() {
             deudaTotal={deudaALaVista}
             todoSaldado={todoSaldado}
             maxAmount={maxAmount}
-            onMax={() => { hapticSeleccionar(); setAmountMinor(tope); }}
+            onMax={ponerMaximo}
           />
 
           <TarjetaTransferencia

@@ -10,6 +10,7 @@ import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { registrarPago } from '@/src/services/registrarPago';
+import { rechazaCambios } from '@/src/services/grupoCerrado';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { useUserStore } from '@/src/store/userStore';
 import { hapticExito, hapticAdvertencia } from '@/src/utils/haptics';
@@ -45,7 +46,7 @@ export function useSaldoConAmigo(amigoId: string) {
   const guardar = useUnaSolaVez(escribir);
 
   function escribir(): boolean {
-    if (!currentUser) return false;
+    if (!currentUser || pagos.some(p => rechazaCambios(p.groupId, currentUser.id, t))) return false;
     const date = new Date();
     const nuevos = pagos.map(p => armarPago(
       { groupId: p.groupId, fromUserId: currentUser.id, toUserId: p.toUserId, amount: p.amount, currency: p.currency },

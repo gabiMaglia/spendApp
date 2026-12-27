@@ -1,6 +1,7 @@
 import { renderHook } from '@testing-library/react-native';
 import { useRestoreExpense } from '../useRestoreExpense';
 import { useExpenseStore } from '@/src/store/expenseStore';
+import { useGroupStore } from '@/src/store/groupStore';
 import type { Expense, User } from '@/src/types/models';
 
 /**
@@ -17,6 +18,10 @@ const gasto = (over: Partial<Expense> = {}): Expense => ({
   category: 'food', date: 0, createdAt: 0,
   createdById: 'ub', updatedAt: 0, isDeleted: true, ...over,
 } as Expense);
+
+beforeEach(() => {
+  useGroupStore.setState({ groups: [{ id: 'g1', memberIds: ['ua', 'ub'], isDeleted: false } as never] });
+});
 
 const user = (id: string): User => ({ id, name: id } as User);
 

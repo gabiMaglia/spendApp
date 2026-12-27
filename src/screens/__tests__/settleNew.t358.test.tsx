@@ -125,4 +125,13 @@ describe.each(['aero', 'default'] as const)('deuda y marca de «Para:» (skin %s
     expect(deuda(r).getByText(/600/)).toBeTruthy();
     expect(marcados(r, 'settle.to_label: Beto')).toEqual(['beto']);
   });
+
+  it('MAX con un solo destinatario pone la deuda que se ve, y sigue siendo para esa persona', () => {
+    const r = abrir();
+    fireEvent.changeText(r.getByDisplayValue(/^900(,00)?$/), '0,01');
+    fireEvent.press(r.getByTestId('settle-max'));
+    expect(r.getByDisplayValue(/^600(,00)?$/)).toBeTruthy();
+    expect(r.getByLabelText('settle.to_label: Beto')).toBeTruthy();
+    expect(deuda(r).getByText(/600/)).toBeTruthy();
+  });
 });

@@ -224,7 +224,10 @@ it('un teléfono 1.0.9 deja de generar en el viejo y genera la misma cuota en el
 
 it('repetir el traspaso no deja dos plantillas, y lo guardado trae la baja y la nueva juntas', () => {
   const { t } = traspasar(con('a'));
-  const dos = traspasar(t).t;
+  // El mismo grupo no se traspasa dos veces (T-362).
+  const dos = hacer(t, () => {
+    expect(() => traspasarGrupo(useGroupStore.getState().getById('g-viejo')!, 'Saldo', 'a')).toThrow();
+  });
   expect(vivas(dos)).toHaveLength(1);
   usar(dos);
   const guardado = JSON.parse(createSecureStorage('recurring').getAllKeys()

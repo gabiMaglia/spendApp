@@ -1,4 +1,6 @@
 import { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
+import { rechazaCambios } from '@/src/services/grupoCerrado';
 import { useCommentStore } from '@/src/store/commentStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import type { Expense, User } from '@/src/types/models';
@@ -13,12 +15,13 @@ export function useRestoreExpense(
   currentUser: User | null,
 ): (expenseId: string, cambios?: Partial<Expense>) => boolean {
   const updateExpense = useExpenseStore(st => st.updateExpense);
+  const { t } = useTranslation();
 
   // `cambios`: una edición que entra en la misma escritura (T-334). Si el store
   // la rechaza, el gasto tampoco se restaura.
   return useCallback((expenseId: string, cambios?: Partial<Expense>) => {
     const gasto = useExpenseStore.getState().expenses.find(e => e.id === expenseId);
-    if (!gasto || !currentUser) return false;
+    if (!gasto || !currentUser || rechazaCambios(gasto.groupId, currentUser.id, t)) return false;
     const restaurado = updateExpense(expenseId, {
       ...cambios,
       isDeleted: false,
@@ -30,5 +33,5 @@ export function useRestoreExpense(
       useCommentStore.getState().restoreForExpense(expenseId, gasto.updatedAt);
     }
     return restaurado;
-  }, [currentUser, updateExpense]);
+  }, [currentUser, updateExpense, t]);
 }
