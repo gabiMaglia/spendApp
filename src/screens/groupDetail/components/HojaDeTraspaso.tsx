@@ -8,6 +8,7 @@ import { Typography } from '@/src/constants/typography';
 import { BottomSheet } from '@/src/components/Sheet';
 import { traspasarGrupo } from '@/src/services/groupTraspaso';
 import { useColors } from '@/src/skins/useSkin';
+import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
 import type { Group, User } from '@/src/types/models';
 
 /**
@@ -26,6 +27,19 @@ export function HojaDeTraspaso({
   const { t } = useTranslation();
   const c = useColors();
 
+  // Cada toque crearía otro grupo (EXP-4).
+  const confirmar = useUnaSolaVez(() => {
+    if (!group || !currentUser) return false;
+    const nuevo = traspasarGrupo(
+      group,
+      t('groups.carryover_description', { name: group.name }),
+      currentUser.id,
+    );
+    onClose();
+    router.replace(`/groups/${nuevo.id}` as any);
+    return true;
+  }, visible);
+
   return (
     <BottomSheet visible={visible} onClose={onClose}>
       <Text style={[Typography.h3, { color: c.text, marginBottom: 8 }]}>
@@ -36,16 +50,7 @@ export function HojaDeTraspaso({
       </Text>
       <Pressable
         testID="traspaso-confirmar-btn"
-        onPress={() => {
-          if (!group || !currentUser) return;
-          const nuevo = traspasarGrupo(
-            group,
-            t('groups.carryover_description', { name: group.name }),
-            currentUser.id,
-          );
-          onClose();
-          router.replace(`/groups/${nuevo.id}` as any);
-        }}
+        onPress={confirmar}
         style={[styles.confirmBtn, { backgroundColor: c.brand.primary }]}
       >
         <Text style={{ color: c.textOnBrand, fontWeight: '700' }}>{t('groups.traspaso_confirm_action')}</Text>

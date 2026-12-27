@@ -165,6 +165,22 @@ function firmaDeRegistro<K extends CoreKind>(kind: K, record: CoreRecord[K]): st
 }
 
 /**
+ * Por referencia del registro: los stores nunca mutan en el lugar, así que un
+ * registro editado es otro objeto. Sin esto la forma canónica de cada fila se
+ * rearmaba en cada render.
+ */
+const firmasCalculadas = new WeakMap<object, string>();
+
+function firmaMemorizada<K extends CoreKind>(kind: K, record: CoreRecord[K]): string {
+  let firma = firmasCalculadas.get(record);
+  if (firma === undefined) {
+    firma = firmaDeRegistro(kind, record);
+    firmasCalculadas.set(record, firma);
+  }
+  return firma;
+}
+
+/**
  * La marca de cada registro visible, por id.
  *
  * Los que la cola todavía no miró vuelven `pendiente`, que no dibuja nada: no
@@ -183,7 +199,7 @@ export function useRecordTrust<K extends CoreKind>(
   // el trabajo y leer su resultado.
   const filas = records.map(record => ({
     id: record.id,
-    firma: firmaDeRegistro(kind, record),
+    firma: firmaMemorizada(kind, record),
     // Los gastos materializados no los firmó nadie, pero heredan el veredicto
     // de su plantilla, que sí está firmada (S9 · D5). Sin este buscador
     // quedarían marcados para siempre como no atribuibles.

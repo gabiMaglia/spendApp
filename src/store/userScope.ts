@@ -1,4 +1,5 @@
 import type { SimpleStorage } from '@/src/utils/createStorage';
+import { recordError } from '@/src/services/errorLog';
 
 // Aislamiento de datos por cuenta: cada usuario logueado tiene su propio
 // namespace de persistencia. Sin esto, dos cuentas en el mismo device
@@ -88,9 +89,31 @@ function vaciar(storage: SimpleStorage, key: string): void {
     if (!scopeCongelado(p.uid)) p.storage.set(key, p.serialize());
   } catch (e) {
     p.timer = programar(storage, key, REINTENTO_MS);
+    anotarFallo(key);
     throw e;
   }
   mapa!.delete(key);
+  anotarRecuperacion(key);
+}
+
+/**
+ * Claves que no se pudieron escribir. El diagnóstico anota el episodio una vez al
+ * empezar y otra al terminar (con el disco lleno la primera puede no guardarse),
+ * sin la clave: lleva el id de la cuenta.
+ */
+const sinEscribir = new Set<string>();
+
+function anotarFallo(key: string): void {
+  if (sinEscribir.size === 0) anotar('storage.escritura_diferida_fallo');
+  sinEscribir.add(key);
+}
+
+function anotarRecuperacion(key: string): void {
+  if (sinEscribir.delete(key) && sinEscribir.size === 0) anotar('storage.escritura_diferida_recuperada');
+}
+
+function anotar(message: string): void {
+  recordError({ message, fatal: false, screen: 'storage' });
 }
 
 function programar(storage: SimpleStorage, key: string, ms: number): ReturnType<typeof setTimeout> {
@@ -143,6 +166,7 @@ export function intentarVaciado(): void {
 
 /** Cancela toda escritura pendiente SIN escribirla. Para un borrado/wipe. */
 export function discardScopedWrites(): void {
+  sinEscribir.clear();
   for (const mapa of pendientesPorStorage.values()) {
     for (const p of mapa.values()) clearTimeout(p.timer);
     mapa.clear();

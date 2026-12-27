@@ -1,6 +1,6 @@
 import React from 'react';
 import { Alert } from 'react-native';
-import { render, fireEvent } from '@testing-library/react-native';
+import { act, render, fireEvent } from '@testing-library/react-native';
 import { CommentThread } from '../CommentThread';
 import type { ExpenseComment } from '@/src/types/models';
 
@@ -120,5 +120,23 @@ describe('CommentThread', () => {
 
     expect(onDelete).toHaveBeenCalledWith('c1');
     spy.mockRestore();
+  });
+});
+
+describe('CommentThread — doble toque (D-4)', () => {
+  it('dos toques sin redibujo en el medio mandan un solo comentario; el siguiente sale', () => {
+    const { getByPlaceholderText, getByLabelText, onAdd } = setup();
+    const campo = () => getByPlaceholderText('comments.placeholder');
+
+    fireEvent.changeText(campo(), 'uno');
+    act(() => {
+      fireEvent.press(getByLabelText('comments.send'));
+      fireEvent.press(getByLabelText('comments.send'));
+    });
+    expect(onAdd.mock.calls).toEqual([['uno']]);
+
+    fireEvent.changeText(campo(), 'dos');
+    fireEvent.press(getByLabelText('comments.send'));
+    expect(onAdd.mock.calls).toEqual([['uno'], ['dos']]);
   });
 });

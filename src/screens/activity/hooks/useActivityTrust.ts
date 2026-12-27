@@ -3,18 +3,20 @@ import { useRecordTrust } from '@/src/hooks/useRecordTrust';
 import type { ActivityKind } from '@/src/store/selectors';
 
 /**
- * Insignia de confianza (firmado/pendiente) por evento del feed filtrado.
+ * Insignia de confianza (firmado/pendiente) por evento. Recibe las filas que se
+ * MUESTRAN, no el feed entero: cada verificación cuesta decenas de ms en el
+ * teléfono (T-320).
  *
  * Sólo los núcleos firmados (gasto, pago) tienen algo que verificar. Un
  * `expense_restored` (T-186, opción B) es una etiqueta LWW sin firma —
  * `deletedById`/`restoredById`— así que no hay nada que marcar ahí: queda
  * `pendiente`, ni acusa ni avala.
  */
-export function useActivityTrust(filteredFeed: ActivityKind[]) {
-  const gastosDelFeed = filteredFeed.flatMap(ev =>
+export function useActivityTrust(eventos: ActivityKind[]) {
+  const gastosDelFeed = eventos.flatMap(ev =>
     ev.kind === 'expense_added' || ev.kind === 'expense_deleted' ? [ev.expense] : []);
 
-  const pagosDelFeed = filteredFeed.flatMap(ev =>
+  const pagosDelFeed = eventos.flatMap(ev =>
     ev.kind === 'payment_made' ? [ev.payment] : []);
 
   const marcaDeGasto = useRecordTrust('expense', gastosDelFeed);
