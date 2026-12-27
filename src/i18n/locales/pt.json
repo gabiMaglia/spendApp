@@ -657,6 +657,7 @@
     "remove_title": "Remover contato",
     "remove_body": "Remover {{name}}? Se tiver despesas em grupos ativos, o histórico é mantido.",
     "remove_body_with_balance": "Remover {{name}}? Você tem saldo pendente com {{name}} em algum grupo: remover não o quita, e o histórico é mantido.",
+    "remove_changed": "O saldo mudou enquanto o aviso estava aberto.",
     "owes_you": "Te deve ",
     "you_owe_them": "Você deve ",
     "settle": "Acertar",
@@ -689,8 +690,8 @@
     "group_archived": "Grupo arquivado: nada é criado",
     "next": "Próxima: {{date}}",
     "cancel_title": "Parar de repetir “{{desc}}”?",
-    "cancel_body_personal": "Nenhuma despesa nova será criada. As já criadas não são apagadas.",
-    "cancel_body_group": "Cancela para o grupo todo: nenhuma despesa nova será criada. As já criadas não são apagadas.",
+    "cancel_body_personal": "Antes são lançadas as parcelas vencidas, se houver. Depois nenhuma despesa nova será criada. As já criadas não são apagadas.",
+    "cancel_body_group": "É cancelado para o grupo todo. Antes são lançadas as parcelas vencidas, se houver; depois nenhuma despesa nova será criada. As já criadas não são apagadas.",
     "error_title": "Não foi possível salvar",
     "error_body": "Tente de novo daqui a pouco."
   },

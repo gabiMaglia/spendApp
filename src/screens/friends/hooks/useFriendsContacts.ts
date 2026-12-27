@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -34,19 +34,36 @@ export function useFriendsContacts() {
   // patrón que `GroupRow` en Grupos): antes eran arrow functions inline
   // dentro del `.map()`, así que envolver `ContactRow` en `React.memo`
   // servía de poco — esas props "cambiaban" en cada render igual.
+  // Para revisar el saldo del momento en que se confirma, no el de cuando se tocó.
+  const deudasAhora = useRef(deudas);
+  useEffect(() => { deudasAhora.current = deudas; }, [deudas]);
+
   const handleRemove = useCallback((id: string, name: string) => {
-    hapticDestructivo();
     // T-239: con saldo pendiente se avisa, pero no se bloquea (el historial queda).
-    const conSaldo = tieneSaldoCon(deudas, idCanonico(id));
-    Alert.alert(
-      t('friends.remove_title'),
-      t(conSaldo ? 'friends.remove_body_with_balance' : 'friends.remove_body', { name }),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        { text: t('common.delete'), style: 'destructive', onPress: () => removeUser(id) },
-      ],
-    );
-  }, [t, removeUser, deudas]);
+    const haySaldo = () => tieneSaldoCon(deudasAhora.current, idCanonico(id));
+    function preguntar(cambio?: string) {
+      const conSaldo = haySaldo();
+      const cuerpo = t(conSaldo ? 'friends.remove_body_with_balance' : 'friends.remove_body', { name });
+      Alert.alert(
+        t('friends.remove_title'),
+        cambio ? `${cambio}\n\n${cuerpo}` : cuerpo,
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          {
+            text: t('common.delete'),
+            style: 'destructive',
+            // Si cambió mientras el aviso estaba abierto, se vuelve a preguntar.
+            onPress: () => {
+              if (haySaldo() !== conSaldo) preguntar(t('friends.remove_changed'));
+              else removeUser(id);
+            },
+          },
+        ],
+      );
+    }
+    hapticDestructivo();
+    preguntar();
+  }, [t, removeUser]);
 
   // Sin monto ni grupo: desde Amigos se salda el total en cada grupo compartido
   // y la pantalla lo calcula sola (T-225).

@@ -657,6 +657,7 @@
     "remove_title": "Eliminar contacto",
     "remove_body": "¿Eliminar a {{name}}? Si tiene gastos en grupos activos, el historial se conserva.",
     "remove_body_with_balance": "¿Eliminar a {{name}}? Tenés saldo pendiente con {{name}} en algún grupo: eliminarlo no lo salda, y el historial se conserva.",
+    "remove_changed": "El saldo cambió mientras el aviso estaba abierto.",
     "owes_you": "Te debe ",
     "you_owe_them": "Le debés ",
     "settle": "Saldar",
@@ -689,8 +690,8 @@
     "group_archived": "Grupo archivado: no genera cuotas",
     "next": "Próxima: {{date}}",
     "cancel_title": "¿Dejar de repetir «{{desc}}»?",
-    "cancel_body_personal": "No se van a crear más cuotas. Las ya creadas no se borran.",
-    "cancel_body_group": "Se cancela para todo el grupo: no se van a crear más cuotas. Las ya creadas no se borran.",
+    "cancel_body_personal": "Antes se cargan las cuotas vencidas, si las hay. Después no se van a crear más. Las ya creadas no se borran.",
+    "cancel_body_group": "Se cancela para todo el grupo. Antes se cargan las cuotas vencidas, si las hay; después no se van a crear más. Las ya creadas no se borran.",
     "error_title": "No se pudo guardar",
     "error_body": "Probá de nuevo en un momento."
   },
