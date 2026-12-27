@@ -69,7 +69,8 @@ export async function entregarClave(
     senderWrapPublicKey: wrap.publicKey,
     grantedByIdentity: identity.publicKey,
     epoch: record.epoch,
-    grantedAt: Date.now(),
+    // Hora corregida: quien la recibe la compara con las bajas.
+    grantedAt: syncedNow(),
   }, identity.privateKey);
 
   const r = await sendEnvelope(await deriveInviteTopic(entrega.token), sealed, deviceId);

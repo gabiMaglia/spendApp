@@ -85,8 +85,7 @@ async function correr(seed: number, faults: boolean) {
 }
 
 // Una semilla por modo para que entre en la suite; `SEEDS=20 npx jest
-// membresiaAlAzar` para buscar de verdad. La 18 con fallos falla: a un expulsado
-// una clave reenviada de antes le deja la llegada anotada (abierto, T-365).
+// membresiaAlAzar` para buscar de verdad.
 const N = Number(process.env.SEEDS ?? 1);
 it.each([['sin fallos', false], ['con fallos y cierres', true]] as const)('%s', async (_, faults) => {
   const malas: string[] = [];

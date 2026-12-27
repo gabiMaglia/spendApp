@@ -306,7 +306,7 @@ async function drenarBuzon(
     flushScopedWrites();
     writeCursor(topic, r.cursor);
     anotarLlegadas(r.joinedGroups);
-    anotarReenvios(r.reenviados);
+    anotarReenvios(r.reenviados, r.reenviadoEn);
 
     // T-136: va ANTES del drainNow/joined-groups — ese bloque puede tirar y
     // se comería el aviso de un conflicto de clave ya persistido.

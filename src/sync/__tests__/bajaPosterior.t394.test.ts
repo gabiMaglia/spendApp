@@ -8,6 +8,7 @@ import {
 import { M } from '@/src/test-utils/mundo/buzon';
 import { expulsar } from '@/src/services/expulsarDelGrupo';
 import { publishNow } from '@/src/sync/motor/agendaDePublicacion';
+import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 import { syncedNow } from '@/src/utils/syncedClock';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
@@ -83,4 +84,19 @@ it('expulsado y vuelto a sumar, con el alta todavía sin leer: la llegada no se 
   M.corte = 0;
   await abre('B');
   expect(miembro('B')).toBe(true);
+});
+
+it('una clave reenviada antes de expulsarlo y leída después no deja nada anotado', async () => {
+  crearGrupo(); contactos('A', 'B'); en('A'); gasto(); await abrir();
+  await sumarPorContacto('B'); await abre('B');
+  await abre('A'); // reenvía la clave; B no lo lee hasta después
+  await aExpulsaAB();
+  // La baja llega primero (tiempo real) y la clave vieja en la lectura de contactos.
+  pasa(); en('B'); await drainNow(G);
+  expect(miembro('B')).toBe(false);
+  await abre('B');
+
+  const posterior = await aCarga();
+  await abre('B');
+  expect(gastos()).not.toContain(posterior);
 });
