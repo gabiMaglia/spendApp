@@ -3,6 +3,7 @@ import { useAuthStore } from '../authStore';
 import {
   readScoped, writeScopedLazy, flushScopedWrites, intentarVaciado, discardScopedWrites, SCOPED_WRITE_DELAY_MS,
 } from '../userScope';
+import { listErrors, clearErrors } from '@/src/services/errorLog';
 import type { User } from '@/src/types/models';
 
 const A = { id: 'userA' } as User;
@@ -58,6 +59,26 @@ describe('userScope — escritor diferido (T-156)', () => {
       jest.advanceTimersByTime(60_000);
 
       expect(st.getString('data::u:userA')).toBe('nuevo');
+    });
+
+    it('deja UN rastro al fallar y otro al recuperarse, sin claves ni cuentas', () => {
+      const st = new MemoryStorage();
+      setActive(A);
+      const espia = llenar(st);
+      clearErrors();
+      escribir(st, 'data', 'x');
+
+      jest.advanceTimersByTime(SCOPED_WRITE_DELAY_MS + 20_000);
+      escribir(st, 'data', 'y');
+      jest.advanceTimersByTime(20_000);
+      expect(listErrors()).toHaveLength(1);
+      expect(JSON.stringify(listErrors())).not.toContain('userA');
+
+      espia.mockRestore();
+      jest.advanceTimersByTime(20_000);
+      expect(listErrors().map(e => e.message)).toEqual([
+        'storage.escritura_diferida_recuperada', 'storage.escritura_diferida_fallo',
+      ]);
     });
 
     it('el volcado del background y del cambio de cuenta no tira', () => {
