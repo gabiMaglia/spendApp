@@ -6,6 +6,7 @@ import RecurrentesScreen from '../RecurrentesScreen';
 import { DejarDeRepetir } from '../components/DejarDeRepetir';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { useGroupStore } from '@/src/store/groupStore';
+import { useArchiveStore } from '@/src/store/archiveStore';
 import { useAuthStore } from '@/src/store/authStore';
 import type { Group, RecurringExpense, User } from '@/src/types/models';
 
@@ -83,6 +84,20 @@ describe('pantalla Recurrentes', () => {
     expect(useRecurringStore.getState().recurring[0]!.isActive).toBe(false);
     fireEvent.press(s.getByText('recurrentes.resume'));
     expect(useRecurringStore.getState().recurring[0]!.isActive).toBe(true);
+  });
+
+  it('en un grupo ya traspasado no se pausa, sólo se cancela', () => {
+    poner([tpl()], grupo({ supersededByGroupId: 'g-nuevo' }));
+    const s = render(<RecurrentesScreen />);
+    expect(s.queryByText('recurrentes.pause')).toBeNull();
+    expect(s.getByText('recurrentes.cancel')).toBeTruthy();
+  });
+
+  it('en uno archivado a mano sí: frena la cuota para los demás (T-362)', () => {
+    poner([tpl()]);
+    useArchiveStore.setState({ archivedIds: ['g1'] });
+    expect(render(<RecurrentesScreen />).getByText('recurrentes.pause')).toBeTruthy();
+    useArchiveStore.setState({ archivedIds: [] });
   });
 
   it('a quien no la creó: ve «Pausado», sin botón de reanudar, y cancela para todo el grupo', () => {

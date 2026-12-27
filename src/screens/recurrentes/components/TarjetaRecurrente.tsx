@@ -52,7 +52,8 @@ export function TarjetaRecurrente({
         </Text>
       </BandRow>
       <BandRow last style={styles.acciones}>
-        {puedePausar(plantilla, userId) && (
+        {/* En uno ya traspasado nadie genera: pausar sólo firmaría lo que haya ahí (T-402). */}
+        {!grupo?.supersededByGroupId && puedePausar(plantilla, userId) && (
           <ActionButton
             size="sm"
             variant="ghost"

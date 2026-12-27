@@ -7,6 +7,7 @@ import { materializeRecurring } from '@/src/services/materializeRecurring';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
+import { mismaPersona } from '@/src/store/identityAlias';
 import { schedulePublish } from '@/src/store/publicarGrupo';
 import { flushScopedWrites, readScoped, writeScoped } from '@/src/store/userScope';
 import { createSecureStorage } from '@/src/utils/secureStorage';
@@ -21,9 +22,63 @@ export const MARGEN_DE_CUOTA_MS = 48 * 60 * 60 * 1000;
 const storage = createSecureStorage('groups');
 const DIARIO = 'traspaso_en_curso_v1';
 type Diario = { viejo: string; nuevo: string; plantillas: string[] };
+const PROPIOS = 'traspasos_propios_v1';
+const VISTOS = 'rezagados_vistos_v1';
+type TraspasoPropio = { viejo: string; nuevo: string };
+
+/**
+ * Los traspasos que hizo ESTE teléfono (T-396). La marca del grupo viaja sin
+ * firma, así que no sirve para saber de qué grupo anterior avisar.
+ */
+function traspasosPropios(): TraspasoPropio[] {
+  try {
+    const lista: unknown = JSON.parse(readScoped(storage, PROPIOS) ?? '[]');
+    return Array.isArray(lista) ? lista as TraspasoPropio[] : [];
+  } catch { return []; }
+}
 
 const vivasDe = (groupId: string): RecurringExpense[] =>
   useRecurringStore.getState().recurring.filter(r => r.groupId === groupId && !r.isDeleted);
+
+/**
+ * Los recurrentes vivos que quedaron en los grupos anteriores de `nuevo` y que
+ * «Recurrentes» me muestra (T-396). Sólo se cuentan: la clave del grupo viejo no
+ * rota, así que cualquiera que la tenga puede escribir ahí una plantilla.
+ */
+export function rezagadosDe(
+  nuevo: Group, grupos: readonly Group[],
+  plantillas: readonly RecurringExpense[], yo: string | undefined,
+): string[] {
+  if (!yo || nuevo.supersededByGroupId) return [];
+  const cadena = [nuevo.id];
+  const mios = traspasosPropios();
+  for (let i = 0; i < cadena.length; i++) {
+    for (const t of mios) if (t.nuevo === cadena[i] && !cadena.includes(t.viejo)) cadena.push(t.viejo);
+  }
+  const anteriores = new Set(grupos
+    .filter(g => g.id !== nuevo.id && cadena.includes(g.id) && !g.isDeleted
+      && g.memberIds.some(m => mismaPersona(m, yo)))
+    .map(g => g.id));
+  return plantillas
+    .filter(r => !r.isDeleted && anteriores.has(r.groupId) && typeof r.rule?.startDate === 'number'
+      && !cadena.some(id => id !== r.groupId && tieneHeredera(r.id, id, plantillas)))
+    .map(r => r.id);
+}
+
+/** Por grupo nuevo, los rezagados sobre los que ya se tocó «Entendido». */
+function vistos(): Record<string, string[]> {
+  try {
+    const guardado: unknown = JSON.parse(readScoped(storage, VISTOS) ?? '{}');
+    return guardado && typeof guardado === 'object' ? guardado as Record<string, string[]> : {};
+  } catch { return {}; }
+}
+
+export const rezagadosVistos = (grupoId: string): string[] => vistos()[grupoId] ?? [];
+
+export function marcarRezagadosVistos(grupoId: string, ids: string[]): void {
+  const lista = [...new Set([...rezagadosVistos(grupoId), ...ids])];
+  writeScoped(storage, VISTOS, JSON.stringify({ ...vistos(), [grupoId]: lista }));
+}
 
 /**
  * Se escribe en el acto, antes de tocar nada: los datos se vuelcan de a un
@@ -32,6 +87,7 @@ const vivasDe = (groupId: string): RecurringExpense[] =>
 export function anotarTraspaso(viejo: string, nuevo: string): void {
   const diario: Diario = { viejo, nuevo, plantillas: vivasDe(viejo).map(r => r.id) };
   writeScoped(storage, DIARIO, JSON.stringify(diario));
+  writeScoped(storage, PROPIOS, JSON.stringify([...traspasosPropios(), { viejo, nuevo }]));
 }
 
 /** Las que el traspaso va a cargar antes de cortar y todavía no están. */
@@ -63,7 +119,8 @@ export function cuotasGeneradas(viejoId: string, hasta: number): OrigenRecurrent
  * nuevo: mover la plantilla no llegaba a los demás teléfonos.
  */
 export function recrearRecurrentes(
-  viejoId: string, nuevoId: string, createdById: string, generadas: OrigenRecurrente[], solo?: string[],
+  viejoId: string, nuevoId: string, createdById: string, generadas: OrigenRecurrente[],
+  solo?: string[],
 ): void {
   const { addRecurring, removeRecurring } = useRecurringStore.getState();
   const ahora = syncedNow();

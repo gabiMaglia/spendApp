@@ -90,7 +90,7 @@ export const EXCLUIDOS_BACKUP: Record<string, string> = {
   'store/userScope':
     'No es data: es el mecanismo de scoping mismo (`writeScoped` está acá porque este módulo lo DEFINE). Mismo motivo que en `EXCLUIDOS_FUSION`.',
   'services/recurrentesDelTraspaso':
-    'Diario de un traspaso en curso (T-352): dura lo que el traspaso. No viaja en el respaldo.',
+    'Diario de un traspaso en curso (T-352), traspasos hechos en ESTE teléfono y avisos de recurrentes rezagados ya descartados (T-396). No viaja en el respaldo.',
   'services/archivarTraspasados':
     'Qué marcas de traspaso ya publiqué (T-311, T-383): sin ella se publican una vez más, y nada más.',
   'services/runMigrateReplicated':

@@ -30,6 +30,35 @@ it('restaurar uno borrado avisa', () => {
   expect(avisa(base, { antes: con({ isDeleted: true }), payments: [] })).toEqual(['c']);
 });
 
+// T-400: achicar o cerrar la diferencia no es «va a quedar plata sin saldar».
+it.each([
+  ['restaurar lo que se borró con aviso', base, con({ isDeleted: true })],
+  ['devolver el monto original', base, con({ amount: 60000, splits: partes(60000, ['a', 'b', 'c']) })],
+  ['devolver al pagador original', base, con({ paidById: 'b' })],
+  ['achicar la diferencia sin cerrarla', con({ amount: 75000, splits: partes(75000, ['a', 'b', 'c']) }),
+    con({ amount: 60000, splits: partes(60000, ['a', 'b', 'c']) })],
+])('%s no avisa', (_t, despues, antes) => {
+  expect(avisa(despues, { antes })).toEqual([]);
+});
+
+it('un miembro con id enlazado en el roster no cuenta como salido', () => {
+  useAuthStore.setState({ currentUser: { id: 'a' } as never });
+  restaurarAlias(['a-viejo']);
+  const g = grupo({ memberIds: ['a-viejo', 'b'] });
+  expect(avisa(con({ isDeleted: true }), { g })).toEqual(['c']);
+});
+
+// El traslado se descuenta del residuo: hay que recalcular, no sólo reemplazar.
+it('editar lo trasladado en el grupo nuevo evalúa el saldo pendiente recalculado', () => {
+  const viejo = grupo({ memberIds: ['a', 'b'], supersededByGroupId: 'g-nuevo' });
+  const nuevo = grupo({ id: 'g-nuevo', memberIds: ['a', 'b'] });
+  const traslado = { ...base, id: 'tra_1', groupId: 'g-nuevo' };
+  const datos = { groups: [viejo, nuevo], expenses: [base, traslado], payments: [] };
+  expect(dejaSinExplicar(nuevo, datos, {
+    ...traslado, amount: 120000, splits: partes(120000, ['a', 'b', 'c']),
+  })).toEqual([]);
+});
+
 it.each([
   ['la descripción, la foto o la categoría', con({ description: 'otra', category: 'other', receiptImageUri: 'f' })],
   ['los otros sin tocar su parte ni quién pagó', con({ splits: [
@@ -62,5 +91,5 @@ it('un id viejo mío no cuenta como alguien que salió', () => {
   expect(avisa({ ...antes, isDeleted: true }, { antes, payments: [] })).toEqual([]);
   // Y al avisar por otro, a mí no se me nombra.
   const conC = con({ paidById: 'a-viejo', splits: partes(90000, ['a-viejo', 'b', 'c']) });
-  expect(avisa({ ...conC, isDeleted: true }, { antes: conC, payments: [] })).toEqual(['c']);
+  expect(avisa({ ...conC, isDeleted: true }, { antes: conC })).toEqual(['c']);
 });
