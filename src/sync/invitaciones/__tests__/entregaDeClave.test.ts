@@ -3,8 +3,7 @@ import { createInvite, deriveInviteTopic, generateWrapKeypair, type GroupInvite 
 import { deviceId } from '@/src/sync/motor/cursor';
 import { marcarConTopic } from '@/src/sync/motor/pendingDrain';
 import * as aplicar from '@/src/sync/adaptadores/hushsplit/aplicarAcotado';
-import { publishToGroup } from '@/src/sync/motor/relaySync';
-import { drainGroup } from '@/src/sync/motor/relaySync';
+import { drainGroup, publishToGroup } from '@/src/sync/motor/relaySync';
 import { saveInvite, listPendingJoins } from '@/src/store/identityStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
