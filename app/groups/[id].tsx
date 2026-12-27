@@ -8,7 +8,7 @@ import { Typography } from '@/src/constants/typography';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
-import { llenoSinTraspaso } from '@/src/services/grupoCerrado';
+import { llenoSinTraspaso, rechazaAltas } from '@/src/services/grupoCerrado';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useUserStore } from '@/src/store/userStore';
@@ -185,7 +185,7 @@ export default function GroupDetailScreen() {
         onClose={() => setMenuVisible(false)}
         group={group}
         currentUser={currentUser}
-        onAddPerson={() => setInviteVisible(true)}
+        onAddPerson={() => { if (!rechazaAltas(group.id, currentUser?.id, t)) setInviteVisible(true); }}
         onShareInvite={() => { void handleShareInvite(); }}
         onLeave={handleLeave}
         lineasDeDeudas={avisoDeDeudas}

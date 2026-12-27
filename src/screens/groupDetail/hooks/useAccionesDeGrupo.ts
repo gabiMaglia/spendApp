@@ -1,4 +1,5 @@
 import { Alert, Share } from 'react-native';
+import { rechazaAltas } from '@/src/services/grupoCerrado';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
@@ -54,7 +55,7 @@ export function useAccionesDeGrupo({
   const conLineas = (cuerpo: string, lineas: string) => (lineas ? `${cuerpo}\n\n${lineas}` : cuerpo);
 
   async function handleShareInvite() {
-    if (!group || !currentUser) return;
+    if (!group || !currentUser || rechazaAltas(group.id, currentUser.id, t)) return;
     hapticConfirmar();
     ensureKey(group.id);
     const identidad = ensureIdentity();

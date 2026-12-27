@@ -52,6 +52,13 @@ export function cierreParaTraspaso(groupId: string, yo: string): Cierre | null {
   return cierre === 'archivado' && salida ? null : cierre;
 }
 
+/** `true` = no sumar ni invitar; ya se le dijo al usuario por qué. */
+export function rechazaAltas(groupId: string, yo: string | undefined, t: Traducir): boolean {
+  const cierre = cierreDeAlta(groupId, yo);
+  if (cierre) avisarCierre(cierre, t);
+  return cierre !== null;
+}
+
 export function avisarCierre(cierre: Cierre, t: Traducir): void {
   const [titulo, cuerpo] = AVISOS[cierre];
   Alert.alert(t(titulo), t(cuerpo));
