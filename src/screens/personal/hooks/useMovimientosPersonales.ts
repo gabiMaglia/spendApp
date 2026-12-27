@@ -16,7 +16,7 @@ export function useMovimientosPersonales(): PersonalEntry[] {
   const groups    = useGroupStore(s => s.groups);
   const me        = useAuthStore(s => s.currentUser?.id ?? '');
   return useMemo(
-    () => unirMovimientos(guardados, me ? movimientosDerivados({ expenses, payments, groups, me }) : []),
+    () => unirMovimientos(guardados, me ? movimientosDerivados({ expenses, payments, groups, me, guardados }) : []),
     [guardados, expenses, payments, groups, me],
   );
 }

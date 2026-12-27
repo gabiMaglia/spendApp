@@ -125,7 +125,7 @@ export function purgarGrupoLocalmente(groupId: string): void {
       expenses: useExpenseStore.getState().expenses,
       payments: usePaymentStore.getState().payments,
       groups: useGroupStore.getState().groups,
-      me, groupId,
+      me, groupId, guardados: usePersonalStore.getState().entries,
     });
     if (congelados.length > 0) usePersonalStore.getState().mergeEntries(congelados);
   }

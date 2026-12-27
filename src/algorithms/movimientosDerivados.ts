@@ -1,5 +1,5 @@
 import type { Expense, Group, Payment, PersonalEntry } from '@/src/types/models';
-import { cuotaHeredada } from '@/src/algorithms/cuotasHeredadas';
+import { cuotaHeredada, yaContadaPorHeredera } from '@/src/algorithms/cuotasHeredadas';
 import { expensePayers } from '@/src/algorithms/payers';
 import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
 import { esGastoDeTraspaso } from '@/src/algorithms/traspaso';
@@ -10,6 +10,8 @@ type Fuentes = {
   payments: readonly Payment[];
   groups: readonly Group[];
   me: string;
+  /** Lo guardado en Personal: lo congelado al salir de un grupo (T-370). */
+  guardados?: readonly PersonalEntry[];
 };
 
 /**
@@ -21,12 +23,15 @@ type Fuentes = {
  * gasté. `sourceGroupName` sale de `groups` sólo para mostrar (y para que un
  * movimiento congelado al salir del grupo conserve el nombre).
  */
-export function movimientosDerivados({ expenses, payments, groups, me }: Fuentes): PersonalEntry[] {
+export function movimientosDerivados(
+  { expenses, payments, groups, me, guardados = [] }: Fuentes,
+): PersonalEntry[] {
+  const yaContada = yaContadaPorHeredera(guardados, groups);
   const nombreDe = new Map(groups.map(g => [g.id, g.name]));
   const out: PersonalEntry[] = [];
 
   for (const e of expenses) {
-    if (e.isDeleted || e.groupId === '' || esGastoDeTraspaso(e, groups) || cuotaHeredada(e, groups)) continue;
+    if (e.isDeleted || e.groupId === '' || esGastoDeTraspaso(e, groups) || cuotaHeredada(e, groups) || yaContada(e)) continue;
     const puse = expensePayers(e)
       .filter(p => mismaPersona(p.userId, me))
       .reduce((s, p) => s + p.amount, 0);

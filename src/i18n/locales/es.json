@@ -819,7 +819,8 @@
     "partial": "Tus datos ya se borraron de este teléfono, pero falta terminar en el buzón. La app lo reintenta sola cuando la abrís con conexión. Hasta entonces no vuelvas a entrar: con la misma cuenta el borrado se cancela, y con otra puede no completarse.",
     "web": "Ver esta información en la web",
     "cancelado": "El borrado se canceló porque volviste a entrar: tu cuenta sigue. Los datos de este teléfono ya se habían borrado; en tus grupos puede que ya figures como «Cuenta borrada».",
-    "abandonado": "No pudimos borrar del buzón la cuenta que se eliminó desde este teléfono porque se perdió la sesión. Puede que sus grupos no hayan recibido el aviso y sigan viendo su nombre y su foto; los paquetes del buzón vencen a los 30 días. Si era tuya y entrabas con Google o Apple, entrá de nuevo y borrala otra vez; para que un grupo deje de ver tu nombre, volvé a unirte a él antes de borrarla."
+    "abandonado": "No pudimos borrar del buzón la cuenta que se eliminó desde este teléfono porque se perdió la sesión. Puede que sus grupos no hayan recibido el aviso y sigan viendo su nombre y su foto; los paquetes del buzón vencen a los 30 días. Si era tuya y entrabas con Google o Apple, entrá de nuevo y borrala otra vez; para que un grupo deje de ver tu nombre, volvé a unirte a él antes de borrarla.",
+    "sin_almacen": "No pudimos leer el almacenamiento de este teléfono, así que no seguimos con el borrado de la cuenta. Cerrá la app, volvé a abrirla e intentá de nuevo."
   },
   "captcha": {
     "stuck": "No se pudo verificar. Probá de nuevo.",
