@@ -14,10 +14,10 @@ import { anotarFrenoPorRitmo, enPausaPorRitmo } from './enviarUnaVez';
 
 const ENTREGA_TIMEOUT_MS = 8_000;
 
-/** `true` sólo si el buzón del grupo se leyó recién y no quedó nada pendiente. */
+/** `true` sólo si el buzón del grupo se leyó recién hasta el final y no quedó nada pendiente. */
 async function leerGrupo(groupId: string): Promise<boolean> {
   let leido = false;
-  await withTimeout(drainNow(groupId, ok => { leido = ok; }), ENTREGA_TIMEOUT_MS, 0);
+  await withTimeout(drainNow(groupId, (ok, alFondo) => { leido = ok && alFondo === true; }), ENTREGA_TIMEOUT_MS, 0);
   return leido && !estaPendienteDeDrenaje(groupId);
 }
 

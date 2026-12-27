@@ -1,6 +1,9 @@
 import { publishClaim, processInvite, reintentarEntregas } from '../inviteEngine';
 import { createInvite, deriveInviteTopic, generateWrapKeypair, type GroupInvite } from '../groupInvite';
 import { deviceId } from '@/src/sync/motor/cursor';
+import { marcarConTopic } from '@/src/sync/motor/pendingDrain';
+import * as aplicar from '@/src/sync/adaptadores/hushsplit/aplicarAcotado';
+import { publishToGroup } from '@/src/sync/motor/relaySync';
 import { drainGroup } from '@/src/sync/motor/relaySync';
 import { saveInvite, listPendingJoins } from '@/src/store/identityStore';
 import { useGroupStore } from '@/src/store/groupStore';
@@ -26,7 +29,11 @@ jest.mock('expo-notifications', () => ({
 }));
 
 const relayMock = jest.requireMock('@/src/sync/adaptadores/supabase/relay') as {
-  __estado: { sinRed: boolean; noSeLee: Set<string>; leidos: string[]; alEnviar?: () => void };
+  __estado: {
+    sinRed: boolean; noSeLee: Set<string>; leidos: string[]; alEnviar?: () => void;
+    porPagina?: number; corte?: { topic: string; seq: number };
+    alPedir?: (topic: string) => Promise<void>;
+  };
   __buzones: Map<string, unknown[]>;
   __reset: () => void;
 };
@@ -286,5 +293,76 @@ describe('T-356 · con T-360: borrar la copia no descarta pedidos', () => {
     borrarCopiaDeGrupo('g1');
 
     expect(listPendingJoins().map(i => i.token)).toEqual([invite.token]);
+  });
+});
+
+describe('T-356 · una lectura a medias no alcanza para entregar', () => {
+  /** Desde otro teléfono salen dos estados: un renombrado y, después, la expulsión. */
+  async function expulsadoEnLaSegundaPagina(): Promise<{ invite: GroupInvite; topic: string; corte: number }> {
+    const { invite } = await altaSinEntrega();
+    const antes = useGroupStore.getState().groups;
+    const topic = await buzonDe('g1');
+    cambiar({ name: 'Viaje al sur', updatedAt: Date.now() + 1 });
+    expect((await publishToGroup('g1', ANA.id, 'dev-otro')).ok).toBe(true);
+    const corte = Math.max(...(relayMock.__buzones.get(topic) as { seq: number }[]).map(e => e.seq));
+    useGroupStore.getState().leaveGroup('g1', BETO.id);
+    expect((await publishToGroup('g1', ANA.id, 'dev-otro')).ok).toBe(true);
+    useGroupStore.setState({ groups: antes });
+    return { invite, topic, corte };
+  }
+
+  it('la expulsión quedó en una página que falló: no sale nada', async () => {
+    const { invite, topic, corte } = await expulsadoEnLaSegundaPagina();
+    relayMock.__estado.corte = { topic, seq: corte };
+
+    await reintentarEntregas(deviceId());
+
+    expect(listarEntregas().map(e => e.enviada)).toEqual([false]);
+    expect(await betoLee(invite)).toBeUndefined();
+  });
+
+  it('una porción que falla al aplicar: no sale nada', async () => {
+    const { invite } = await expulsadoEnLaSegundaPagina();
+    const falla = jest.spyOn(aplicar, 'aplicarDeltaAcotado').mockRejectedValueOnce(new Error('disco'));
+
+    await reintentarEntregas(deviceId());
+
+    expect(falla).toHaveBeenCalled();
+    expect(listarEntregas().map(e => e.enviada)).toEqual([false]);
+    falla.mockRestore();
+    expect(await betoLee(invite)).toBeUndefined();
+  });
+
+  it('el grupo se volvió a marcar sin leer mientras bajaba (respaldo restaurado): no sale nada', async () => {
+    const { invite } = await altaSinEntrega();
+    const topic = await buzonDe('g1');
+    relayMock.__estado.alPedir = async t => {
+      if (t !== topic) return;
+      // El respaldo es anterior al alta de Beto: con él a la vista no se decide nada.
+      const g = delGrupo();
+      cambiar({ memberIds: [ANA.id], miembros: { [ANA.id]: g.miembros![ANA.id]! } });
+      await marcarConTopic(['g1']);
+    };
+
+    await reintentarEntregas(deviceId());
+
+    relayMock.__estado.alPedir = undefined;
+    expect(listarEntregas().map(e => e.enviada)).toEqual([false]);
+    expect(await betoLee(invite)).toBeUndefined();
+  });
+
+  it('un buzón de varias páginas que se lee entero entrega en la primera vuelta', async () => {
+    const { invite, clave } = await altaSinEntrega();
+    const antes = useGroupStore.getState().groups;
+    cambiar({ name: 'Viaje al sur', updatedAt: Date.now() + 1 });
+    expect((await publishToGroup('g1', ANA.id, 'dev-otro')).ok).toBe(true);
+    useGroupStore.setState({ groups: antes });
+    relayMock.__estado.porPagina = 1;
+    const topic = await buzonDe('g1');
+
+    await reintentarEntregas(deviceId());
+
+    expect(relayMock.__estado.leidos.filter(t => t === topic).length).toBeGreaterThan(1);
+    expect(await betoLee(invite)).toBe(clave);
   });
 });

@@ -128,6 +128,8 @@ export type DrainResult =
        * la próxima vuelta. Nada se pierde: se posterga.
        */
       completo: boolean;
+      /** Todas las páginas y rebanadas leídas, aunque quede algo retenido por dependencia (T-356). */
+      alFondo?: boolean;
     }
   | { ok: false; reason: 'no_key' | 'not_configured' | 'network' | 'key_changed'; detail?: string };
 

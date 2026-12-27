@@ -254,5 +254,8 @@ export async function drainGroup(
     ok: true, applied, skipped,
     cursor: cursorFinal(base, H),
     completo: completoFinal(completo, H),
+    // Sin contar lo retenido por dependencia (perfiles y comentarios): para eso
+    // está `completo`. Falso si quedó una página o una rebanada sin leer.
+    alFondo: completo,
   };
 }
