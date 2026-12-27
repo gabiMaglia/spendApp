@@ -39,5 +39,5 @@ function actual(): Formatos {
 }
 
 export function useFormatos(): Formatos {
-  return useSyncExternalStore(subscribeFormatLanguage, actual);
+  return useSyncExternalStore(subscribeFormatLanguage, actual, actual);
 }

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useHoy } from '@/src/hooks/useHoy';
 import type { ActivityKind } from '@/src/store/selectors';
 import { getTs } from '@/src/screens/activity/utils/activityFormat';
 
@@ -8,8 +9,9 @@ export type ActivitySection = { label: string; events: ActivityKind[] };
 export function useActivitySections(filteredFeed: ActivityKind[]) {
   const { t } = useTranslation();
 
-  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-  const yesterdayStart = new Date(todayStart); yesterdayStart.setDate(yesterdayStart.getDate() - 1);
+  const hoy = useHoy();
+  const todayStart = new Date(hoy);
+  const yesterdayStart = new Date(hoy); yesterdayStart.setDate(yesterdayStart.getDate() - 1);
 
   const todayEvents     = filteredFeed.filter(ev => getTs(ev) >= todayStart.getTime());
   const yesterdayEvents = filteredFeed.filter(ev => getTs(ev) >= yesterdayStart.getTime() && getTs(ev) < todayStart.getTime());

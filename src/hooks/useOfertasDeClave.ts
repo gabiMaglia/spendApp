@@ -7,10 +7,11 @@ export function useRemitentesConOferta(groupId: string | null): string[] {
   const firma = useSyncExternalStore(
     suscribirOfertas,
     () => (groupId ? JSON.stringify(ofertasDe(groupId).map(o => o.fromUserId)) : '[]'),
+    () => '[]', // en servidor no hay almacén que leer
   );
   return useMemo(() => JSON.parse(firma) as string[], [firma]);
 }
 
 export function useConflictoForzado(groupId: string): boolean {
-  return useSyncExternalStore(suscribirOfertas, () => conflictoForzado(groupId));
+  return useSyncExternalStore(suscribirOfertas, () => conflictoForzado(groupId), () => false);
 }

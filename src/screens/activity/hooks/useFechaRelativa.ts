@@ -11,5 +11,6 @@ function suscribir(avisar: () => void): () => void {
 
 /** «Hace 5 min» al día. El snapshot es el texto: repinta sólo si cambia (T-375). */
 export function useFechaRelativa(ts: number): string {
-  return useSyncExternalStore(suscribir, () => relativeTime(ts));
+  const texto = () => relativeTime(ts);
+  return useSyncExternalStore(suscribir, texto, texto);
 }
