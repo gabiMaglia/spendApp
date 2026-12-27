@@ -5,11 +5,11 @@ import { marcarConTopic } from '@/src/sync/motor/pendingDrain';
 import { deviceId } from '@/src/sync/motor/cursor';
 import { saveInvite, joinYaUsado } from '@/src/store/identityStore';
 import { useGroupStore } from '@/src/store/groupStore';
-import { ANA, BETO, anaInvita, olvidarTelefonos, usar } from '../pruebas/dosTelefonos';
+import { ANA, BETO, anaInvita, olvidarTelefonos, usar } from '@/src/test-utils/telefonosDeInvitacion';
 
 jest.mock('@/src/sync/adaptadores/supabase/relay', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require('@/src/sync/invitaciones/pruebas/relayDeMentira').relayDeMentira());
+  require('@/src/test-utils/relayDeMentira').relayDeMentira());
 
 jest.mock('expo-notifications', () => ({
   setNotificationHandler: () => {},

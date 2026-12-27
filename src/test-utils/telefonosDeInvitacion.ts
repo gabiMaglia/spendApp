@@ -1,5 +1,5 @@
 /** Dos teléfonos en un solo proceso de Jest: se alternan los stores y el storage. */
-import { createInvite, type GroupInvite } from '../groupInvite';
+import { createInvite, type GroupInvite } from '@/src/sync/invitaciones/groupInvite';
 import { ensureIdentity, saveInvite } from '@/src/store/identityStore';
 import { useAuthStore } from '@/src/store/authStore';
 import { useUserStore } from '@/src/store/userStore';
