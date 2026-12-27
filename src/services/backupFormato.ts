@@ -85,6 +85,8 @@ export interface BackupFile {
     notifDeletions:    boolean;
     notifInvites:      boolean;
     notifSettlements:  boolean;
+    /** Ausente si nunca se cargó algo personal, o en respaldos anteriores a T-390. */
+    lastPersonalCurrency?: CurrencyCode;
   };
   /**
    * T-213: el canal de contactos completo — el secreto PROPIO, en claro

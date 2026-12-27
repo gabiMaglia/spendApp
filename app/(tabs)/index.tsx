@@ -36,6 +36,7 @@ import { rutaVerTodos } from '@/src/screens/personal/utils/rutaVerTodos';
 import { FilaRecurrentes } from '@/src/screens/recurrentes/components/FilaRecurrentes';
 import { useContadorDeRenders } from '@/src/hooks/useContadorDeRenders';
 import { useFormatos } from '@/src/hooks/useFormatos';
+import { usePantallaEnFoco } from '@/src/hooks/usePantallaEnFoco';
 
 export default function PersonalScreen() {
   const { formatMoney, monthLabel } = useFormatos();
@@ -53,6 +54,7 @@ export default function PersonalScreen() {
   const [activeMonth, setActiveMonth] = useState(today);
   const [showBudgetSheet, setShowBudgetSheet] = useState(false);
   const [avisoVisto, setAvisoVisto] = useState(false);
+  const enFoco = usePantallaEnFoco();
   const atCurrentMonth = activeMonth >= today;
 
   /** Scroll del header colapsable. */
@@ -209,7 +211,7 @@ export default function PersonalScreen() {
 
           {hayAviso && (
             <UnconvertedNotice
-              visible={!avisoVisto}
+              visible={!avisoVisto && enFoco}
               display={cur}
               unconverted={pendientes}
               owed={aFavorSinConvertir}
