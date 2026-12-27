@@ -1,4 +1,5 @@
 import { origenRecurrenteDe } from '@/src/algorithms/derivedRecurring';
+import { sucesoresVistos } from '@/src/store/archiveStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import type { Expense, Group, PersonalEntry, RecurringExpense } from '@/src/types/models';
 
@@ -81,15 +82,17 @@ export function yaContadaPorHeredera(
     contadas.set(k, [...(contadas.get(k) ?? []), origen.templateId]);
   }
 
+  const vistosAntes = contadas.size > 0 ? sucesoresVistos() : new Map<string, string>();
   return e => {
     const origen = contadas.size > 0 ? origenRecurrenteDe(e.id) : null;
     if (!origen) return false;
     const vistos = new Set<string>();
     let id: string | undefined = e.groupId;
-    // Los sucesores, también el que ya no está: la marca del anterior lo nombra.
+    // Los sucesores, también los que ya no están: los nombra la marca del
+    // anterior y, si ese también se fue, lo que quedó anotado al verlos.
     while (id && !vistos.has(id)) {
       vistos.add(id);
-      id = groups.find(g => g.id === id)?.supersededByGroupId;
+      id = groups.find(g => g.id === id)?.supersededByGroupId ?? vistosAntes.get(id);
       if (id && contadas.get(claveDe(id, origen.templateId, origen.vencimiento))
         ?.some(t => t !== origen.templateId)) return true;
     }
