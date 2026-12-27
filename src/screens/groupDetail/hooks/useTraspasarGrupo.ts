@@ -19,8 +19,9 @@ export function useTraspasarGrupo({ visible, onClose, group, currentUser }: {
 }): { confirmar: () => void; leyendo: boolean } {
   const { t } = useTranslation();
   const [leyendo, setLeyendo] = useState(false);
-  const abierta = useRef(visible);
-  useEffect(() => { abierta.current = visible; }, [visible]);
+  // Cada apertura es un turno: cerrar (o desmontar) es arrepentirse del pedido.
+  const turno = useRef(0);
+  useEffect(() => () => { turno.current += 1; setLeyendo(false); }, [visible]);
 
   function traspasar(yo: string): boolean {
     // El traspaso de otro puede llegar con la hoja abierta o en esa lectura.
@@ -44,10 +45,12 @@ export function useTraspasarGrupo({ visible, onClose, group, currentUser }: {
     const lectura = leerAntesDeTraspasar(group.id);
     if (!lectura) return traspasar(yo);
     setLeyendo(true);
+    const pedido = turno.current;
     void lectura.then(() => {
+      if (turno.current !== pedido) return;
       setLeyendo(false);
-      // Cerrar la hoja es arrepentirse; otra cuenta no hereda el pedido.
-      if (abierta.current && useAuthStore.getState().currentUser?.id === yo) traspasar(yo);
+      // Otra cuenta no hereda el pedido.
+      if (useAuthStore.getState().currentUser?.id === yo) traspasar(yo);
     });
     return true;
   }, visible);

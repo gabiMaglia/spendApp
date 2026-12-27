@@ -166,10 +166,13 @@
     "unnamed_group": "a group"
   },
   "group_detail": {
-    "stranded_recurring_title": "A recurring expense stayed in the previous group",
-    "stranded_recurring_by": "created by {{name}}",
-    "stranded_recurring_payer": "paid by {{name}}",
-    "stranded_recurring_action": "Move to this group",
+    "stranded_recurring_title_one": "{{count}} recurring expense stayed in the previous group",
+    "stranded_recurring_title_other": "{{count}} recurring expenses stayed in the previous group",
+    "stranded_recurring_many": "More than {{max}} recurring expenses stayed in the previous group",
+    "stranded_recurring_body_one": "It won't repeat. To keep it going, add it in this group.",
+    "stranded_recurring_body_other": "They won't repeat. To keep them going, add them in this group.",
+    "stranded_recurring_view": "View",
+    "stranded_recurring_dismiss": "Got it",
     "pending_balance_title": "Pending balance from {{group}}",
     "leave_superseded_title": "This group was transferred",
     "leave_superseded_body": "Your balances live in “{{group}}”. Leave from there.",

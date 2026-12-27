@@ -1,8 +1,10 @@
-/** T-396: leer el buzón antes de traspasar, y ofrecer lo que igual llegó tarde. */
+/** T-396: leer el buzón antes de traspasar, y avisar de lo que igual llegó tarde. */
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { HojaDeTraspaso } from '@/src/screens/groupDetail/components/HojaDeTraspaso';
 import { RecurrentesRezagados } from '@/src/screens/groupDetail/components/RecurrentesRezagados';
+import { router } from 'expo-router';
+import { useAuthStore } from '@/src/store/authStore';
 import { TOPE_LECTURA_PREVIA_MS } from '@/src/services/leerAntesDeTraspasar';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
@@ -11,6 +13,8 @@ import { flushScopedWrites } from '@/src/store/userScope';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { telefono, usar } from '@/src/test-utils/dosTelefonos';
 import type { RecurringExpense, User } from '@/src/types/models';
+
+import { schedulePublish } from '@/src/sync/motor/relayEngine';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() } }));
@@ -60,7 +64,11 @@ afterEach(() => jest.useRealTimers());
 const hoja = (onClose = jest.fn()) => {
   const props = { group: useGroupStore.getState().getById('g-viejo')!, currentUser: YO, cantidadGastos: 1, onClose };
   const r = render(<HojaDeTraspaso visible {...props} />);
-  return { ...r, cerrar: () => r.rerender(<HojaDeTraspaso visible={false} {...props} />) };
+  return {
+    ...r,
+    cerrar: () => r.rerender(<HojaDeTraspaso visible={false} {...props} />),
+    abrir: () => r.rerender(<HojaDeTraspaso visible {...props} />),
+  };
 };
 const confirmar = (r: ReturnType<typeof hoja>) =>
   act(async () => { fireEvent.press(r.getByTestId('traspaso-confirmar-btn')); });
@@ -114,6 +122,54 @@ it('si cierra la hoja mientras lee, no traspasa', async () => {
   expect(nuevos()).toHaveLength(0);
 });
 
+/** Una lectura que termina cuando el test quiere. */
+function lecturaPendiente() {
+  const fin: (() => void)[] = [];
+  mockDrain.mockImplementation((_g: string, alLeer: AlLeer) =>
+    new Promise<number>(ok => { fin.push(() => { alLeer(true, true); ok(0); }); }));
+  return () => act(async () => { fin.shift()!(); });
+}
+
+it('cerrar y reabrir mientras lee: la lectura vieja no traspasa; hay que confirmar de nuevo', async () => {
+  const terminar = lecturaPendiente();
+  const r = hoja();
+  await confirmar(r);
+  r.cerrar();
+  r.abrir();
+  await terminar();
+  expect(nuevos()).toHaveLength(0);
+  await confirmar(r);
+  await terminar();
+  expect(nuevos()).toHaveLength(1);
+});
+
+it('si la hoja se desmonta mientras lee, no traspasa', async () => {
+  const terminar = lecturaPendiente();
+  const r = hoja();
+  await confirmar(r);
+  r.unmount();
+  await terminar();
+  expect(nuevos()).toHaveLength(0);
+});
+
+it('si cambia la cuenta mientras lee, no traspasa', async () => {
+  const terminar = lecturaPendiente();
+  await confirmar(hoja());
+  act(() => useAuthStore.setState({ currentUser: { id: 'b', name: 'Beto' } as User }));
+  await terminar();
+  expect(nuevos()).toHaveLength(0);
+});
+
+it('traspasa el grupo como quedó después de leer, y publica los dos', async () => {
+  mockDrain.mockImplementation(lee(true, () =>
+    useGroupStore.getState().updateGroup('g-viejo', { name: 'Renombrado' })));
+  await confirmar(hoja());
+  const nuevo = nuevos()[0]!;
+  expect(nuevo.name).toMatch(/^Renombrado/);
+  const publicados = jest.mocked(schedulePublish).mock.calls.map(c => c[0]);
+  expect(publicados).toEqual(expect.arrayContaining(['g-viejo', nuevo.id]));
+});
+
 it('si el traspaso de otro baja en esa lectura, no traspasa otra vez', async () => {
   mockDrain.mockImplementation(lee(true, () =>
     useGroupStore.getState().updateGroup('g-viejo', { supersededByGroupId: 'de-otro' })));
@@ -121,18 +177,58 @@ it('si el traspaso de otro baja en esa lectura, no traspasa otra vez', async () 
   expect(nuevos()).toHaveLength(0);
 });
 
-it('lo que llegó tarde se muestra con descripción, monto y autor, y se pasa con un toque', async () => {
+/** Traspasa sin buzón y después «bajan» recurrentes en el grupo viejo. */
+async function conRezagados(cuantos = 1) {
   mockHayBuzon = false;
   await confirmar(hoja());
   const nuevo = nuevos()[0]!;
-  act(bajaLaPlantilla);
-  const nombre = jest.fn((id: string) => (id === 'b' ? 'Beto' : 'Ana'));
-  const r = render(<RecurrentesRezagados group={nuevo} getUserName={nombre} />);
-  expect(r.getByText(/Gimnasio · .*10.*stranded_recurring_by/)).toBeTruthy();
-  expect(nombre).toHaveBeenCalledWith('b');
+  const llegan = (n: number) => act(() => useRecurringStore.setState({
+    recurring: Array.from({ length: n }, (_, i) => ({ ...plantilla, id: `r-${i}` })),
+  }));
+  llegan(cuantos);
+  const pintar = () => render(<RecurrentesRezagados group={nuevo} />);
+  return { llegan, pintar, r: pintar() };
+}
+const titulo = (r: ReturnType<typeof render>) => r.queryByText(/^group_detail\.stranded_recurring_(title|many)/);
+const tocar = (r: ReturnType<typeof render>, id: string) =>
+  act(async () => { fireEvent.press(r.getByTestId(id)); });
 
-  await act(async () => { fireEvent.press(r.getByTestId('rezagado-pasar-r-b')); });
+it('un solo aviso con el número, sin nada escrito por otro, y no copia nada', async () => {
+  const { r } = await conRezagados(3);
+  expect(r.getByText('group_detail.stranded_recurring_title({"count":3})')).toBeTruthy();
+  expect(r.queryByText(/Gimnasio|1000|Beto/)).toBeNull();
+  expect(vivas().map(x => x.groupId)).toEqual(['g-viejo', 'g-viejo', 'g-viejo']);
+});
 
-  expect(vivas().map(x => [x.groupId, x.createdById])).toEqual([[nuevo.id, 'a']]);
-  expect(r.queryByTestId('rezagado-pasar-r-b')).toBeNull();
+it('«Ver» lleva a Recurrentes sin descartar', async () => {
+  const { r } = await conRezagados();
+  await tocar(r, 'rezagados-ver');
+  expect(router.push).toHaveBeenCalledWith('/personal/recurrentes');
+  expect(titulo(r)).toBeTruthy();
+});
+
+it('«Entendido» lo descarta; vuelve sólo si aparece uno nuevo', async () => {
+  const { r, llegan, pintar } = await conRezagados(2);
+  await tocar(r, 'rezagados-entendido');
+  expect(titulo(r)).toBeNull();
+  r.unmount();
+  const otra = pintar();
+  expect(titulo(otra)).toBeNull();
+  llegan(1); // se canceló uno: no hay nada nuevo
+  expect(titulo(otra)).toBeNull();
+  llegan(3);
+  expect(titulo(otra)).toBeTruthy();
+});
+
+it.each([
+  [20, 'group_detail.stranded_recurring_title({"count":20})'],
+  [500, 'group_detail.stranded_recurring_many({"max":20})'],
+])('con %i sigue siendo un aviso, con tope en el número', async (cuantos, clave) => {
+  const { r } = await conRezagados(cuantos);
+  expect(r.getByText(clave)).toBeTruthy();
+});
+
+it('sin rezagados no hay aviso', async () => {
+  const { r } = await conRezagados(0);
+  expect(titulo(r)).toBeNull();
 });

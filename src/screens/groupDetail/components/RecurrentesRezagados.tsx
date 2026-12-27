@@ -1,43 +1,48 @@
 import React from 'react';
+import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { ActionButton } from '@/src/components/ActionButton';
+import { ButtonRack } from '@/src/components/ButtonRack';
 import { InlineWarningBanner } from '@/src/components/InlineWarningBanner';
 import { useRecurrentesRezagados } from '@/src/screens/groupDetail/hooks/useRecurrentesRezagados';
-import { useFormatos } from '@/src/hooks/useFormatos';
 import type { Group } from '@/src/types/models';
 
-/** T-396: recurrentes que quedaron en el grupo anterior, para pasarlos a este. */
-export function RecurrentesRezagados({ group, getUserName }: {
-  group: Group;
-  getUserName: (id: string) => string;
-}) {
-  const { t } = useTranslation();
-  const { formatMoney } = useFormatos();
-  const { rezagados, pasar } = useRecurrentesRezagados(group);
+const TOPE = 20;
 
-  return rezagados.map(r => {
-    const datos = [
-      r.description,
-      formatMoney(r.amount, r.currency),
-      t('group_detail.stranded_recurring_by', { name: getUserName(r.createdById) }),
-      t('group_detail.stranded_recurring_payer', { name: getUserName(r.paidById) }),
-    ].join(' · ');
-    return (
-      <InlineWarningBanner
-        key={r.id}
-        icon="repeat-outline"
-        title={t('group_detail.stranded_recurring_title')}
-        body={datos}
-      >
+/**
+ * T-396: aviso de que quedaron recurrentes en el grupo anterior. Sólo el número:
+ * descripción, monto y autor los puede escribir otro.
+ */
+export function RecurrentesRezagados({ group }: { group: Group }) {
+  const { t } = useTranslation();
+  const { cantidad, descartar } = useRecurrentesRezagados(group);
+  if (cantidad === 0) return null;
+
+  return (
+    <InlineWarningBanner
+      icon="repeat-outline"
+      title={cantidad > TOPE
+        ? t('group_detail.stranded_recurring_many', { max: TOPE })
+        : t('group_detail.stranded_recurring_title', { count: cantidad })}
+      body={t('group_detail.stranded_recurring_body', { count: cantidad })}
+    >
+      <ButtonRack placement="inline" direction="row">
         <ActionButton
-          testID={`rezagado-pasar-${r.id}`}
-          label={t('group_detail.stranded_recurring_action')}
+          testID="rezagados-ver"
+          label={t('group_detail.stranded_recurring_view')}
           variant="secondary"
           size="sm"
-          action={() => pasar(r.id)}
+          action={() => router.push('/personal/recurrentes' as never)}
         />
-      </InlineWarningBanner>
-    );
-  });
+        <ActionButton
+          testID="rezagados-entendido"
+          label={t('group_detail.stranded_recurring_dismiss')}
+          variant="ghost"
+          size="sm"
+          action={descartar}
+        />
+      </ButtonRack>
+    </InlineWarningBanner>
+  );
 }

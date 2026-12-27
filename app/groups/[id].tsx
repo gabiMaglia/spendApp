@@ -150,7 +150,7 @@ export default function GroupDetailScreen() {
           group={group} groups={allGroups} expenses={allExpenses} payments={allPayments} getUserName={getUserName}
         />
 
-        <RecurrentesRezagados group={group} getUserName={getUserName} />
+        <RecurrentesRezagados key={group.id} group={group} />
 
         <MiembrosDeGrupo uids={group.memberIds} getUserName={getUserName} onPressMember={handleExpel} />
 

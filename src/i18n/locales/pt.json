@@ -166,10 +166,13 @@
     "unnamed_group": "um grupo"
   },
   "group_detail": {
-    "stranded_recurring_title": "Uma despesa recorrente ficou no grupo anterior",
-    "stranded_recurring_by": "criada por {{name}}",
-    "stranded_recurring_payer": "paga por {{name}}",
-    "stranded_recurring_action": "Passar para este grupo",
+    "stranded_recurring_title_one": "{{count}} despesa recorrente ficou no grupo anterior",
+    "stranded_recurring_title_other": "{{count}} despesas recorrentes ficaram no grupo anterior",
+    "stranded_recurring_many": "Mais de {{max}} despesas recorrentes ficaram no grupo anterior",
+    "stranded_recurring_body_one": "Ela não vai se repetir. Se quiser continuar, cadastre-a neste grupo.",
+    "stranded_recurring_body_other": "Elas não vão se repetir. Se quiser continuar, cadastre-as neste grupo.",
+    "stranded_recurring_view": "Ver",
+    "stranded_recurring_dismiss": "Entendi",
     "pending_balance_title": "Saldo pendente de {{group}}",
     "leave_superseded_title": "Este grupo foi transferido",
     "leave_superseded_body": "Suas contas continuam em “{{group}}”. Saia por lá.",
