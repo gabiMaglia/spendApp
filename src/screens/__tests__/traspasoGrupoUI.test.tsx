@@ -49,6 +49,13 @@ beforeEach(() => {
   useArchiveStore.setState({ archivedIds: [], reasons: {} });
 });
 
+/** Lo que deja un traspaso: la marca en el grupo viejo y el archivado por límite. */
+function yaTraspasado() {
+  useGroupStore.setState({ groups: useGroupStore.getState().groups.map(
+    g => (g.id === 'g1' ? { ...g, supersededByGroupId: 'g2' } : g)) });
+  useArchiveStore.getState().setArchived('g1', true, 'limit');
+}
+
 describe('aviso y botón de traspaso en el detalle del grupo', () => {
   it('con menos de 350 gastos, no muestra el aviso', () => {
     useExpenseStore.setState({ expenses: gastos(349) });
@@ -92,7 +99,7 @@ describe('aviso y botón de traspaso en el detalle del grupo', () => {
 
   it('sin el botón manual (grupo archivado) tampoco aparece la aclaración', () => {
     useExpenseStore.setState({ expenses: gastos(400) });
-    useArchiveStore.getState().setArchived('g1', true, 'limit');
+    yaTraspasado();
 
     const r = render(<GroupDetailScreen />);
     expect(r.queryByText('groups.traspaso_carry_over_hint')).toBeNull();
@@ -103,7 +110,7 @@ describe('aviso y botón de traspaso en el detalle del grupo', () => {
   // produciría un duplicado.
   it('con el grupo ya archivado, ni el aviso ni el botón manual aparecen', () => {
     useExpenseStore.setState({ expenses: gastos(400) });
-    useArchiveStore.getState().setArchived('g1', true, 'limit');
+    yaTraspasado();
 
     const r = render(<GroupDetailScreen />);
     expect(r.queryByTestId('traspaso-banner')).toBeNull();
@@ -116,7 +123,7 @@ it('T-362: el traspaso llega con la hoja abierta y confirmar no duplica la deuda
   useExpenseStore.setState({ expenses: gastos(2) });
   const r = render(<GroupDetailScreen />);
   fireEvent.press(r.getByTestId('traspaso-manual-btn'));
-  act(() => { useArchiveStore.getState().setArchived('g1', true, 'limit'); });
+  act(() => { yaTraspasado(); });
   fireEvent.press(r.getByTestId('traspaso-confirmar-btn'));
   expect(useGroupStore.getState().groups).toHaveLength(1);
   expect(aviso).toHaveBeenCalledWith('groups.archived_readonly_title', 'groups.archived_readonly_hint');

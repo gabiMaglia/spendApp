@@ -15,12 +15,14 @@ import { useColors } from '@/src/skins/useSkin';
  * aviso es un bloque del scroll. T-223: salió de `app/groups/[id].tsx`.
  */
 export function AvisosDeGrupo({
-  falloDeSync, manifiestoIncompleto, cantidadGastos, grupoArchivado, onTraspasar,
+  falloDeSync, manifiestoIncompleto, cantidadGastos, grupoArchivado, llenoSinTraspaso, onTraspasar,
 }: {
   falloDeSync: ReturnType<typeof useGroupSyncFailure>;
   manifiestoIncompleto: boolean;
   cantidadGastos: number;
   grupoArchivado: boolean;
+  /** Archivado por el tope sin traspaso (T-369). */
+  llenoSinTraspaso: boolean;
   onTraspasar: () => void;
 }) {
   const { t } = useTranslation();
@@ -42,10 +44,12 @@ export function AvisosDeGrupo({
         />
       )}
 
-      {debeAvisar(cantidadGastos) && !grupoArchivado && (
+      {(llenoSinTraspaso || (debeAvisar(cantidadGastos) && !grupoArchivado)) && (
         <View testID="traspaso-banner" style={[styles.avisoTraspaso, { backgroundColor: c.semantic.warningSoft }]}>
           <Text style={[Typography.bodyS, { color: c.semantic.warning }]}>
-            {t('groups.limit_warning_body', { count: cantidadGastos })}
+            {llenoSinTraspaso
+              ? t('groups.limit_blocked_hint')
+              : t('groups.limit_warning_body', { count: cantidadGastos })}
           </Text>
           <Pressable
             onPress={onTraspasar}

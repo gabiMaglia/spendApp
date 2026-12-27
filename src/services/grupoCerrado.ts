@@ -1,5 +1,5 @@
 import { Alert } from 'react-native';
-import { useArchiveStore } from '@/src/store/archiveStore';
+import { useArchiveStore, type ArchiveReason } from '@/src/store/archiveStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { mismaPersona } from '@/src/store/identityAlias';
 
@@ -25,10 +25,31 @@ export function cierreDeGrupo(groupId: string | undefined, yo: string | undefine
   return useArchiveStore.getState().isArchived(groupId) ? 'archivado' : null;
 }
 
-/** Además, uno ya traspasado no se traspasa de nuevo: duplicaría la deuda. */
-export function cierreParaTraspaso(groupId: string, yo: string): Cierre | null {
+/**
+ * Sumar gente o invitar (T-371) y traspasar: tampoco en uno ya traspasado,
+ * aunque su sucesor todavía no haya llegado y no esté archivado acá.
+ */
+export function cierreDeAlta(groupId: string, yo: string | undefined): Cierre | null {
   const superado = useGroupStore.getState().groups.some(g => g.id === groupId && g.supersededByGroupId);
   return cierreDeGrupo(groupId, yo) ?? (superado ? 'archivado' : null);
+}
+
+/**
+ * Archivado por el tope de gastos sin que nadie lo haya traspasado (T-369):
+ * pasa cuando lo llenan los recurrentes, y traspasarlo es su única salida.
+ */
+export function llenoSinTraspaso(
+  grupo: { supersededByGroupId?: string } | undefined, razon: ArchiveReason | null | undefined,
+): boolean {
+  return !!grupo && !grupo.supersededByGroupId && razon === 'limit';
+}
+
+/** Traspasar dos veces duplicaría la deuda. */
+export function cierreParaTraspaso(groupId: string, yo: string): Cierre | null {
+  const cierre = cierreDeAlta(groupId, yo);
+  const grupo = useGroupStore.getState().groups.find(g => g.id === groupId);
+  const salida = llenoSinTraspaso(grupo, useArchiveStore.getState().archiveReason(groupId));
+  return cierre === 'archivado' && salida ? null : cierre;
 }
 
 export function avisarCierre(cierre: Cierre, t: Traducir): void {
