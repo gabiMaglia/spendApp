@@ -18,7 +18,9 @@ import { mergeByIdLevels } from '@/src/store/mergeLevels';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
+import * as userScope from '@/src/store/userScope';
 import { flushScopedWrites } from '@/src/store/userScope';
+import { schedulePublish } from '@/src/sync/motor/relayEngine';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { armarComoDelta } from '@/src/test-utils/armarComoDelta';
 import { grupo, foto, usar, telefono, type Telefono } from '@/src/test-utils/dosTelefonos';
@@ -288,5 +290,32 @@ it('cuando V queda archivado, lo del grupo nuevo ya está guardado', () => {
     expect(alArchivar!.recurrentes).toContain(`"groupId":"${nuevo}"`);
   } finally {
     useArchiveStore.setState({ setArchived: original });
+  }
+});
+
+it('V queda marcado para publicar antes de volcar, y lo que sale lleva la marca y las bajas', () => {
+  const publicar = jest.mocked(schedulePublish);
+  let salio: ReturnType<typeof armarComoDelta> | undefined;
+  // Como el motor: la publicación arma el estado cuando vence la espera.
+  publicar.mockImplementation(id => {
+    if (id === 'g-viejo') setTimeout(() => { salio = armarComoDelta(id, 'a'); }, 1500);
+  });
+  const original = userScope.flushScopedWrites;
+  let alVolcar: string[] | undefined;
+  const espia = jest.spyOn(userScope, 'flushScopedWrites').mockImplementation(() => {
+    alVolcar ??= publicar.mock.calls.map(c => c[0]);
+    original();
+  });
+  publicar.mockClear();
+  try {
+    const { nuevo } = traspasar(con('a'));
+    expect(alVolcar).toContain('g-viejo');
+    expect(salio).toBeUndefined();
+    jest.advanceTimersByTime(1500);
+    expect(salio!.groups![0]!.supersededByGroupId).toBe(nuevo);
+    expect(salio!.recurring!.find(r => r.id === 'r1')!.isDeleted).toBe(true);
+  } finally {
+    espia.mockRestore();
+    publicar.mockReset();
   }
 });
