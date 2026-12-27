@@ -21,6 +21,7 @@ import { useExpenseStore } from '@/src/store/expenseStore';
 import { hapticSeleccionar } from '@/src/utils/haptics';
 import { esYo, miIdEnElGrupo } from '@/src/store/identityAlias';
 import { useColors } from '@/src/skins/useSkin';
+import { totalAdeudado } from '@/src/algorithms/repartoSaldo';
 import { destinatariosDelSaldo, hintDe, puedeGuardarSaldo } from '@/src/screens/settle/saldoDeGrupo';
 import { useDeudaDelPar } from '@/src/screens/settle/hooks/useDeudaDelPar';
 import { useGuardarSaldo } from '@/src/screens/settle/hooks/useGuardarSaldo';
@@ -147,6 +148,9 @@ function SaldarEnGrupo() {
   const canSave    = !decimalesNoAdmitidos && puedeGuardarSaldo({ amount, exceedsMax, fromId, toId, groupId, grupoArchivado });
 
   const destinatarios = destinatariosDelSaldo(modoTodo, acreedores, amount, toId);
+  // Deuda pendiente y marca de «Para:» hablan de quienes figuran en la tarjeta.
+  const deudaALaVista = modoTodo ? totalAdeudado(acreedores.filter(a => destinatarios.includes(a.userId))) : deudaTotal;
+  const marcado = destinatarios.length === 1 ? destinatarios[0]! : '';
 
   const { handleSave, momento } = useGuardarSaldo({
     canSave, exceedsMax, currentUser, modoTodo, acreedores, amount,
@@ -223,7 +227,7 @@ function SaldarEnGrupo() {
             onChangeText={setAmountStr}
             onBlur={onAmountBlur}
             exceedsMax={exceedsMax}
-            deudaTotal={deudaTotal}
+            deudaTotal={deudaALaVista}
             todoSaldado={todoSaldado}
             maxAmount={maxAmount}
             onMax={() => { hapticSeleccionar(); setAmountMinor(tope); }}
@@ -269,7 +273,7 @@ function SaldarEnGrupo() {
         showFrom={showFrom} onCloseFrom={() => setShowFrom(false)}
         members={members} fromId={fromId} onFromChange={handleFromChange}
         showTo={showTo} onCloseTo={() => setShowTo(false)}
-        toOptions={toOptions} toId={toId}
+        toOptions={toOptions} toId={marcado}
         onToChange={handleToChange}
         showDate={showDate} onCloseDate={() => setShowDate(false)}
         date={date}
