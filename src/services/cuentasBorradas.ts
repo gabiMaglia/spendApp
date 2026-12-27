@@ -8,6 +8,7 @@
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { digestOfJson } from '@/src/sync/nucleo/manifest';
 import { useAuthStore, invitadoDelAparato } from '@/src/store/authStore';
+import { TOLERANCIA_RELOJ_MS } from '@/src/store/relojDelMerge';
 
 const KEY = 'acct::borradas';
 /** El TTL del buzón: pasado, el aviso ya habría vencido solo. */
@@ -20,7 +21,8 @@ const storage = () => createSecureStorage('auth');
 function vigentes(): Borrada[] {
   try {
     const v = JSON.parse(storage().getString(KEY) ?? '[]') as Borrada[];
-    return v.filter(b => Date.now() - b.at < VIGENCIA_MS);
+    // Fechada en el futuro (reloj adelantado al borrar) no vencería nunca (O-7).
+    return v.filter(b => Date.now() - b.at < VIGENCIA_MS && b.at - Date.now() <= TOLERANCIA_RELOJ_MS);
   } catch {
     return [];
   }

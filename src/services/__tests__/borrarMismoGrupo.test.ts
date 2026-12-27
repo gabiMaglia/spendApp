@@ -147,3 +147,10 @@ it('la corrida en vuelo no pisa que otro borrado le dejó la prenda (O-5)', () =
   expect(readJournal('u1')!.ultimaCuenta).toBe(true);
   expect(enVuelo.ultimaCuenta).toBe(true);
 });
+
+it('una huella fechada en el futuro no se conserva (O-7)', () => {
+  conocidas('u2');
+  auth.set('acct::borradas', JSON.stringify([{ d: 'x', at: Date.now() + 40 * 24 * 60 * 60_000 }]));
+  purgarCuentasBorradas();
+  expect(auth.getString('acct::borradas')).toBeUndefined();
+});
