@@ -38,6 +38,28 @@ export function ultimaLectura(): { ok: boolean; en: number } | null {
   return ultima;
 }
 
+/** Cuánto se espera al buzón antes de seguir sin él (T-387). */
+export const TOPE_ESPERA_DE_LECTURA_MS = 8_000;
+
+/**
+ * Llama `seguir` una sola vez: cuando termine la próxima lectura, bien o mal, o
+ * al vencer el tope. Devuelve cómo cancelar la espera.
+ */
+export function trasLaProximaLectura(seguir: () => void): () => void {
+  let soltar = () => {};
+  const listo = () => { soltar(); seguir(); };
+  const tope = setTimeout(listo, TOPE_ESPERA_DE_LECTURA_MS);
+  const off = alTerminarLectura(listo);
+  soltar = () => { clearTimeout(tope); off(); soltar = () => {}; };
+  return () => soltar();
+}
+
+/** Cambio de cuenta: las lecturas de la anterior no valen para la que entra. */
+export function olvidarLecturas(): void {
+  ultima = null;
+  enVuelo = false;
+}
+
 /** El motor registra acá cómo releer todo; la UI lo pide sin importar el motor. */
 export function registrarRelectura(fn: (() => void) | null): void {
   releer = fn;

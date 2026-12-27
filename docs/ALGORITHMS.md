@@ -169,6 +169,8 @@ Desde T-229 los movimientos de grupo **no se guardan**: `movimientosDerivados` l
 
 **Arrastre** (`cerrarMeses`). Cierra mes por mes desde el último visto (`lastSeen_v1`, que se guarda desde la primera apertura) hasta el anterior al actual, con un `carryover` por mes: el sobrante de uno entra en el siguiente. Se calcula en la moneda del presupuesto, con la cotización del cierre (excepción a la regla 7) y el presupuesto de hoy. Lo que me deben no entra. Un mes que ya tiene arrastre no se reabre; si falta una cotización se frena en ese mes y se retoma desde ahí; sin presupuesto configurado no se arrastra. No hay tope de meses. El texto «Saldo de …» se traduce al mostrar (`descripcionDeEntrada`).
 
+**Antes de cerrar** (T-387): (1) lo recurrente vencido se genera primero, también al volver a primer plano otro día (`ponerRecurrentesAlDia`, una vez por día); (2) se espera la lectura del buzón de ese momento, al abrir y al volver, termine bien o mal, con un tope de 8 s (`trasLaProximaLectura`). Límite: lo que llega después no entra en el arrastre ya guardado; no se recalcula porque la persona pudo editarlo o borrarlo.
+
 ## 11 · Conversión para mostrar — `services/fx.ts`
 
 Cotizaciones de `open.er-api.com` (base USD, 9 monedas, cache con techo de 24 h). `convertMinor` devuelve `null` cuando no puede convertir y la pantalla lo informa (`unconverted`), nunca suma 0. Con una sola moneda en uso no sale a la red.
