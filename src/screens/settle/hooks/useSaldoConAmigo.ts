@@ -14,6 +14,7 @@ import { useArchiveStore } from '@/src/store/archiveStore';
 import { useUserStore } from '@/src/store/userStore';
 import { hapticExito, hapticAdvertencia } from '@/src/utils/haptics';
 import { useMomentoExito } from '@/src/hooks/useMomentoExito';
+import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
 import { armarPago } from '@/src/screens/settle/armarPago';
 
 /**
@@ -40,8 +41,11 @@ export function useSaldoConAmigo(amigoId: string) {
   );
   const totales = useMemo(() => totalesPorMoneda(pagos), [pagos]);
 
-  function guardar() {
-    if (!currentUser) return;
+  // Dos toques abren dos diálogos: sólo el primer «Saldar» escribe.
+  const guardar = useUnaSolaVez(escribir);
+
+  function escribir(): boolean {
+    if (!currentUser) return false;
     const date = new Date();
     const nuevos = pagos.map(p => armarPago(
       { groupId: p.groupId, fromUserId: currentUser.id, toUserId: p.toUserId, amount: p.amount, currency: p.currency },
@@ -52,7 +56,7 @@ export function useSaldoConAmigo(amigoId: string) {
     const motivo = nuevos.map(motivoDeExceso).find(m => m !== null) ?? null;
     if (motivo) {
       Alert.alert(t('sync.record_too_big_title'), t(motivo));
-      return;
+      return false;
     }
     hapticExito();
     for (const pago of nuevos) registrarPago(pago);
@@ -61,6 +65,7 @@ export function useSaldoConAmigo(amigoId: string) {
       titulo: t('settle.done_title'),
       detalle: t('settle.done_to', { name: nombre }),
     });
+    return true;
   }
 
   /** Modal antes de tocar deudas (PO): a quién y cuánto se paga en cada grupo. */

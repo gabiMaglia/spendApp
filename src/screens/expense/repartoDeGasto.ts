@@ -1,4 +1,5 @@
 import { buildSplits } from '@/src/algorithms/buildSplits';
+import { formatPercent } from '@/src/constants/currencies';
 import { splitsPorPorcentajes } from '@/src/algorithms/recurringSplits';
 import type { Expense, PersonalCategory } from '@/src/types/models';
 
@@ -62,14 +63,19 @@ export function estadoInicialPorcentajes(gasto: Expense | undefined, members?: s
   const montoDe = (uid: string) => splits.find(s => s.userId === uid)?.amount ?? 0;
   const pctDe = (uid: string | undefined) => (uid ? roundPct((montoDe(uid) / amount) * 100) : 0);
   const firstPct = pctDe(orden[0]);
-  const percents = orden.slice(0, -1).map(uid => String(pctDe(uid)));
-  const allEqual = percents.every(p => parseFloat(p) === firstPct);
+  const percents = orden.slice(0, -1).map(uid => formatPercent(pctDe(uid)));
+  const allEqual = percents.every(p => leerPorcentaje(p) === firstPct);
   return {
     splitMode: 'percentage',
     percentSub: allEqual ? 'same' : 'custom',
-    samePercent: String(firstPct),
+    samePercent: formatPercent(firstPct),
     customPercents: percents,
   };
+}
+
+/** El % tipeado, con coma o punto decimal; lo ilegible es 0. */
+export function leerPorcentaje(texto: string | undefined): number {
+  return parseFloat((texto ?? '').replace(',', '.')) || 0;
 }
 
 export type SplitCalculado = { userId: string; amount: number; percent: number; isLast: boolean };
@@ -101,9 +107,7 @@ export function calcularSplits(p: {
   // último se calcula con buildSplits('custom') para que cierre EXACTO contra
   // el total (nunca deriva por acumulación de redondeo).
   const firstPercents = members.slice(0, -1).map((_, i) =>
-    percentSub === 'same'
-      ? parseFloat(samePercent.replace(',', '.')) || 0
-      : parseFloat(customPercents[i]?.replace(',', '.') ?? '') || 0,
+    leerPorcentaje(percentSub === 'same' ? samePercent : customPercents[i]),
   );
   const sumFirst    = firstPercents.reduce((a, b) => a + b, 0);
   const lastPercent = roundPct(100 - sumFirst);

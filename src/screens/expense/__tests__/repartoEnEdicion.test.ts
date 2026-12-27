@@ -1,6 +1,7 @@
 import {
   estadoInicialDeReparto, filasConNuevos, porcentajesDeEdicion, repartirConservando,
 } from '@/src/screens/expense/repartoEnEdicion';
+import { leerPorcentaje } from '@/src/screens/expense/repartoDeGasto';
 import type { Expense, SplitMode } from '@/src/types/models';
 
 const gasto = (splitMode: SplitMode, partes: number[], amount = partes.reduce((a, b) => a + b, 0)): Expense => ({
@@ -42,7 +43,7 @@ describe('filas y porcentajes al editar', () => {
   it('con nuevos, los participantes suman 100 exacto y ellos quedan en 0', () => {
     const e = porcentajesDeEdicion(gasto('equal', [334, 333, 333]), ['ua', 'ub', 'uc', 'ud']);
     expect(e.percentSub).toBe('custom');
-    expect(e.customPercents.map(Number).reduce((a, b) => a + b, 0)).toBeCloseTo(100, 10);
+    expect(e.customPercents.map(leerPorcentaje).reduce((a, b) => a + b, 0)).toBeCloseTo(100, 10);
   });
 
   it('sin nuevos y todos igual queda «todos igual»', () => {
