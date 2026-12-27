@@ -6,6 +6,7 @@
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped, activeUserId } from '@/src/store/userScope';
 import { esYo } from '@/src/store/identityAlias';
+import { LLEGADAS_BASE } from '@/src/store/accountLink';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { miBajaEn } from '@/src/sync/invitaciones/miBaja';
@@ -16,7 +17,6 @@ import { salidasPendientes } from '@/src/sync/motor/publicacionPendiente';
 import { borrarCopiaDeGrupo } from '@/src/services/borrarCopiaDeGrupo';
 
 const storage = createSecureStorage('groupkeys');
-const K_LLEGADAS = 'group_arrivals_v1';
 
 const ESPERA_INICIAL_MS = 60_000;
 const ESPERA_MAXIMA_MS = 6 * 60 * 60 * 1000;
@@ -25,7 +25,7 @@ const PLAZO_MS = 30 * 24 * 60 * 60 * 1000;
 /** Lo más que cuenta para el plazo entre dos lecturas: el reloj puede saltar. */
 const PASO_MAXIMO_MS = 7 * 24 * 60 * 60 * 1000;
 
-type Llegada = {
+export type Llegada = {
   /** El grupo ya estaba en el teléfono: no se borra pase lo que pase. */
   copia: boolean;
   /** Vino por contacto: se avisa al llegar y se puede deshacer. */
@@ -51,7 +51,7 @@ export type GrupoLlegado = { groupId: string; avisar: boolean };
 
 function leer(): Record<string, Llegada> {
   try {
-    const v = JSON.parse(readScoped(storage, K_LLEGADAS) ?? '{}') as unknown;
+    const v = JSON.parse(readScoped(storage, LLEGADAS_BASE) ?? '{}') as unknown;
     return v && typeof v === 'object' ? (v as Record<string, Llegada>) : {};
   } catch {
     return {};
@@ -63,7 +63,7 @@ function guardar(groupId: string, llegada: Llegada | undefined): void {
   const lista = leer();
   if (llegada) lista[groupId] = llegada;
   else delete lista[groupId];
-  writeScoped(storage, K_LLEGADAS, JSON.stringify(lista));
+  writeScoped(storage, LLEGADAS_BASE, JSON.stringify(lista));
 }
 
 const bajaDe = (groupId: string) => miBajaEn(useGroupStore.getState().getById(groupId));

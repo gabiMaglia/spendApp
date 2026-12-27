@@ -27,6 +27,7 @@ export const COBERTURA_FUSION: Record<string, string> = {
   'store/identityAlias':  'aparte · mergeAlias (alias_v1: unión de los alias del origen MÁS el id del origen, bajo el scope destino). Es lo que hace el alias transitivo A→B→C; sin la unión, la primera identidad se pierde en la segunda fusión.',
   'sync/motor/pendingDrain': 'aparte · mergePendingDrain (pending_drain_v1: UNIÓN de las marcas de las dos cuentas). Unir es el lado seguro: heredar una marca de más cuesta un drenaje; perder una deja publicar un grupo heredado sin leer su buzón, que es el defecto de T-089. (T-206-A: mudanza)',
   'sync/motor/publicacionPendiente': 'aparte · mergePendingDrain con otra clave (pending_publish_v1 y pending_exit_v1: UNIÓN). Unir es el lado seguro: una marca de más cuesta una publicación redundante; perder una deja un cambio local sin publicar para siempre. (T-252)',
+  'sync/contactos/llegadas':    'aparte · mergeLlegadas (group_arrivals_v1: unión por grupo; vale lo que pida cualquiera de las dos y el sello más nuevo). La marca de releer de un reingreso no se rearma sola. (T-407)',
   'sync/contactos/contactPeers': 'aparte · mergeContactPeers (contact_peers_v1: unión por userId, el destino gana campo por campo). El secreto propio y el acuse de tarjeta NO se fusionan — ver el docblock de mergeContactPeers. (T-206-A: mudanza)',
   'store/entregasStore':  'aparte · mergeInviteList sin vencimiento (entregas_v1: unión por token; la clave pendiente y la wrap ya vista siguen a la persona — T-356)',
   'store/identityStore':  'aparte · mergeInvites/mergePendingJoins/mergeContactInvites/mergePendingContactClaims (invites_v1/pending_joins_v1/used_joins_v1/contact_invites_v1/contact_pending_claims_v1: unión por token, vencidas descartadas de los dos lados). Las privadas (identity_v1/owner_secret_v1/wrapkeys_v1) siguen siendo del APARATO y no pasan por writeScoped ni por ranura().',
@@ -50,8 +51,6 @@ export const EXCLUIDOS_FUSION: Record<string, string> = {
     'No es data: es el mecanismo de scoping. `writeScoped` está acá porque este módulo lo DEFINE, no porque guarde algo propio.',
   'sync/contactos/contactChannel':
     'contact_secret_v1 es MI buzón de contacto, estable por diseño (T-192: separado de contact_peers_v1/card_sent_v1, que sí se fusionan — ver sync/contactos/contactPeers). Adoptar el secreto de la cuenta origen invalidaría los códigos QR que esa cuenta ya mostró en persona; cada cuenta conserva el propio. (T-206-A: mudanza)',
-  'sync/contactos/llegadas':
-    'group_arrivals_v1: reintentos de grupos que están por llegar (T-360). Se rearman solos desde las claves sin grupo, que sí se fusionan; la purga y el borrado de cuenta la barren por sufijo.',
   'sync/contactos/buzonesViejos':
     'contact_secrets_viejos_v1: se arma solo, al leerlo, desde los scopes de mis identidades viejas (T-353). Fusionarlo sería copiarlo dos veces; la purga y el borrado de cuenta lo barren por sufijo.',
   'store/misPerfilesViejos':
