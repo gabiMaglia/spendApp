@@ -170,8 +170,8 @@ export function ensureRelaySession(
 ): Promise<SessionKind> {
   if (enCurso) return enCurso;
   const promesa = hacerEnsure(permitirCaptcha, opciones?.ignorarCooldown ?? false);
-  enCurso = promesa.finally(() => { enCurso = null; });
-  return enCurso;
+  const propia: Promise<SessionKind> = promesa.finally(() => { if (enCurso === propia) enCurso = null; });
+  return (enCurso = propia);
 }
 
 /**
@@ -365,7 +365,9 @@ type ClienteAuth = NonNullable<ReturnType<typeof getRelayClient>>;
  * estaba en vuelo no se pise con este reinicio.
  */
 export function reabrirSesionAnonima(): Promise<void> {
+  enCurso = null; // T-405: la que entra no comparte la sesión pedida por la anterior
   return encolarOperacionDeSesion(async () => {
+    ultimoFallo = 0; // ni la espera tras su fallo (en la cola: va después de él)
     const supabase = getRelayClient();
     if (supabase) await purgarSesionLocal(supabase);
     else forceClearPersistedSession();
