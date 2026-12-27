@@ -41,7 +41,7 @@ import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { useGroupKeyStore, groupKeyBytes } from '@/src/store/groupKeyStore';
 import { publishToGroup, deleteMyGroupEnvelopes } from '../relaySync';
-import { marcarPendienteDeDrenaje } from '../pendingDrain';
+import { marcarPendienteDeDrenaje, limpiarPendienteDeDrenaje } from '../pendingDrain';
 import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
 import type { Group, Expense } from '@/src/types/models';
 
@@ -97,6 +97,7 @@ it('P23b: marcarPendienteDeDrenaje (reingreso) olvida el ledger — la próxima 
   const record = useGroupKeyStore.getState().getKey('G')!;
   const topic = await deriveTopic(groupKeyBytes('G')!, record.epoch);
   marcarPendienteDeDrenaje('G', topic);
+  limpiarPendienteDeDrenaje('G'); // T-347: se publica recién con el buzón leído
 
   const r = await publishToGroup('G', 'u1', 'device1');
   expect(r.ok).toBe(true);

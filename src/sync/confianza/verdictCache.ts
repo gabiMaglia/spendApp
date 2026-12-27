@@ -33,15 +33,12 @@ const storage = createSecureStorage('users');
 export const VERDICT_CACHE_KEY = 'record_verdicts_v1';
 
 /**
- * Techo de entradas (T-153: 256 → 2000). Actividad sola verifica ≥300
- * registros por visita — con 256 el LRU se comía a sí mismo DENTRO de la
- * misma ráfaga de la primera visita, así que ni siquiera la segunda visita
- * encontraba caché para lo que la primera acababa de verificar. Con 64 hex
- * por clave, 2000 entradas son ~156 KB persistidos — el guardado ya no es
- * síncrono por veredicto (ver `guardar()`), así que ese tamaño ya no cuesta
- * un `JSON.stringify` por fila.
+ * Techo de entradas (T-153: 256 → 2000; T-320: → 10.000). Un LRU más chico que
+ * el historial no sirve a medias: recorrido en orden desaloja justo lo que va a
+ * pedir después y no acierta nunca. ~780 KB persistidos; el guardado es
+ * diferido (ver `guardar()`), así que no se paga por veredicto.
  */
-export const VERDICT_CACHE_MAX = 2000;
+export const VERDICT_CACHE_MAX = 10_000;
 
 type Cacheable = Extract<CoreVerdict, 'valida' | 'invalida'>;
 

@@ -2,7 +2,9 @@ import { useUserStore } from '@/src/store/userStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { ensureIdentity, ensureWrapKeypair, findInviteToken, markInviteClaimed } from '@/src/store/identityStore';
-import { publishToGroup } from '@/src/sync/motor/relaySync';
+import { publishNow } from '@/src/sync/motor/agendaDePublicacion';
+import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
+import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { getPeer } from '@/src/sync/contactos/contactChannel';
 import { sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
 import { sealGrant, wrapGroupKey, type GroupInvite, type InviteClaim } from './groupInvite';
@@ -11,6 +13,10 @@ import { recordError } from '@/src/services/errorLog';
 import { announceInviteFull } from '@/src/services/notifications';
 import { admiteUnMiembroMas } from '@/src/sync/nucleo/topes';
 import { conAlta } from '@/src/algorithms/roster';
+
+/** Reclamos cuya clave quedó sin entregar (T-347). En memoria: el arranque reprocesa todo. */
+const diferidas = new Map<string, GroupInvite>();
+export const entregasDiferidas = (): GroupInvite[] => [...diferidas.values()];
 
 /**
  * Lado del que invita: suma al que reclama y le entrega la clave (T-192:
@@ -40,8 +46,24 @@ export async function admit(
   // Solo quien EMITIÓ la invitación puede admitir reclamos. Quien solo reclama
   // (no tiene record de haber emitido) rechaza automáticamente. Esto previene
   // que un segundo device (claimant en un grupo, nunca inviter) admita claims.
+  if (!findInviteToken(invite.groupId, invite.token)) return false; // Este dispositivo no emitió esta invitación — no puede admitir (T-096)
+
+  // T-354: con el buzón sin leer, el grupo local puede ser uno viejo (respaldo
+  // restaurado). Escribirle el alta le ganaría por LWW a un renombrado o a un
+  // borrado posteriores: se lee ANTES de mirarlo, y si no se puede, no se toca
+  // nada y se reintenta.
+  if (useGroupKeyStore.getState().getKey(claim.groupId) && estaPendienteDeDrenaje(claim.groupId)) {
+    await drainNow(claim.groupId);
+    if (estaPendienteDeDrenaje(claim.groupId)) {
+      diferidas.set(invite.token, invite);
+      return false;
+    }
+  }
+  diferidas.delete(invite.token);
+
+  // Se relee DESPUÉS de esa espera: otro reclamo pudo consumirla.
   const actual = findInviteToken(invite.groupId, invite.token);
-  if (!actual) return false; // Este dispositivo no emitió esta invitación — no puede admitir (T-096)
+  if (!actual) return false;
   if (actual.claimedBy && actual.claimedBy !== claim.userId) {
     // D3 (T-151): rechazo por seguridad con rastro corto, sin claves completas.
     recordError({ message: 'admit_rechazado: ya_reclamado_por_otro_usuario', fatal: false, screen: 'sync.invite' });
@@ -53,6 +75,10 @@ export async function admit(
   const record = useGroupKeyStore.getState().getKey(claim.groupId);
   const group = useGroupStore.getState().getById(claim.groupId);
   if (!record || !group || group.isDeleted || !group.memberIds.includes(myUserId)) return false;
+
+  // T-354: quien ya entró con este link y quedó afuera (expulsado o salió) no
+  // vuelve por él: el reclamo sigue en el buzón y se relee. Necesita uno nuevo.
+  if (actual.claimedBy === claim.userId && group.miembros?.[claim.userId]?.estado === 'out') return false;
 
   /**
    * SEC-06 (T-151): un reclamo a nombre de alguien que YA es miembro no puede
@@ -146,7 +172,13 @@ export async function admit(
 
   // Primero el estado del grupo, después la llave para leerlo. Al revés, el
   // invitado abriría un buzón vacío y se quedaría sin grupo.
-  try { await publishToGroup(group.id, myUserId, deviceId); } catch { /* se reintenta */ }
+  // Sólo `pending_drain` retiene la clave (un respaldo restaurado recién); otro
+  // fallo, de red o de cuota, lo reintenta la cola de publicación.
+  const publicado = await publishNow(group.id);
+  if (!publicado.ok && publicado.reason === 'pending_drain') {
+    diferidas.set(invite.token, invite);
+    return false;
+  }
 
   const wrap = ensureWrapKeypair();
   const identity = ensureIdentity();

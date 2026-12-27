@@ -15,7 +15,8 @@
  *     probaban esos otros archivos (mismo orden, mismo contenido).
  *  2. La pasada de APERTURA de `drainGroup` (abrir/descifrar cada sobre
  *     recibido) llama a `cederHilo` K-1 veces sobre esa misma página — nunca
- *     entre aplicaciones (la pasada 2), que tiene que correr de un tirón por
+ *     entre aplicaciones de registros sin firma. Desde T-320 la pasada 2 sí
+ *     cede cuando hay curvas que pagar (`prepararAplicacion.ts`), sin cambiar
  *     el orden load-bearing de `SLICED_FIELDS`.
  */
 jest.mock('@/src/sync/nucleo/cederHilo', () => ({ cederHilo: jest.fn(async () => {}) }));

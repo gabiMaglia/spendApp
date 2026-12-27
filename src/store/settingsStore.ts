@@ -2,22 +2,13 @@ import { create } from 'zustand';
 import { createStorage } from '@/src/utils/createStorage';
 import { readScoped, readScopedBool, writeScoped, writeScopedBool } from './userScope';
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@/src/constants/currencies';
+import { SETTINGS_BOOLEANAS, SETTINGS_DE_TEXTO } from './settingsKeys';
 import { esDispositivoDeGamaBaja } from '@/src/utils/deviceTier';
 import { SKIN_INICIAL, esSkinId, type SkinId } from '@/src/skins/registry';
 
 const storage = createStorage('settings');
 
-const KEYS = {
-  NOTIF_EXPENSES:  'notif_expenses',
-  NOTIF_DELETIONS: 'notif_deletions',
-  NOTIF_INVITES:   'notif_invites',
-  NOTIF_SETTLEMENTS:'notif_settlements',
-  DISPLAY_CURRENCY:'display_currency',
-  REDUCE_ANIMATIONS:'reduce_animations',
-  SKIN: 'skin',
-  ACTIVITY_SEEN_UNTIL: 'activity_seen_until',
-  LAST_PERSONAL_CURRENCY: 'last_personal_currency',
-} as const;
+const KEYS = { ...SETTINGS_BOOLEANAS, ...SETTINGS_DE_TEXTO };
 
 /**
  * Moneda en la que el usuario ve sus totales. Los gastos siguen guardándose en

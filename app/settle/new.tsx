@@ -17,6 +17,7 @@ import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
+import { registrarPago } from '@/src/services/registrarPago';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { hapticSeleccionar } from '@/src/utils/haptics';
 import { esYo, miIdEnElGrupo } from '@/src/store/identityAlias';
@@ -55,7 +56,6 @@ function SaldarEnGrupo() {
   const relleno = useRellenoDetailHeader();
 
   const { currentUser } = useAuthStore();
-  const { addPayment } = usePaymentStore();
   const allGroups   = useGroupStore(s => s.groups);
   const allExpenses = useExpenseStore(s => s.expenses);
   const allPayments = usePaymentStore(s => s.payments);
@@ -154,7 +154,7 @@ function SaldarEnGrupo() {
 
   const { handleSave, momento } = useGuardarSaldo({
     canSave, exceedsMax, currentUser, modoTodo, acreedores, amount,
-    groupId, fromId, toId, currency, date, addPayment,
+    groupId, fromId, toId, currency, date, addPayment: registrarPago,
   });
 
   // Al salir de «todo» el total no es pagable a una sola persona, y si el par no

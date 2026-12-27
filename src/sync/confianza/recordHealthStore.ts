@@ -98,7 +98,26 @@ export function cargar(): void {
   }
 }
 
+let lotesAbiertos = 0;
+let pendienteDeGuardar = false;
+
+/**
+ * Todo lo que se cuente dentro de `fn` se escribe UNA vez, al salir: un
+ * drenaje de 3.000 registros hacía 3.000 escrituras (T-320). `fn` es síncrona.
+ */
+export function enLoteDeSalud(fn: () => void): void {
+  lotesAbiertos++;
+  try {
+    fn();
+  } finally {
+    lotesAbiertos--;
+    if (lotesAbiertos === 0 && pendienteDeGuardar) guardar();
+  }
+}
+
 function guardar(): void {
+  if (lotesAbiertos > 0) { pendienteDeGuardar = true; return; }
+  pendienteDeGuardar = false;
   writeScoped(storage, RECORD_HEALTH_KEY, JSON.stringify({
     c: conteo,
     nv: sinFirmaPorTrinquete,

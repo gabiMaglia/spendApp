@@ -36,8 +36,8 @@ export default function BorrarCuentaScreen() {
     const r = await deleteAccount({ nombreAnonimo: t('account_delete.anon_name') });
     setBorrando(false);
 
-    // Quedó buzón sin purgar: se dice, no se disimula. Se reintenta al abrir.
-    if (r.topicsPendientes > 0) {
+    // Quedó algo del servidor sin hacer: se dice, no se disimula.
+    if (r.pendiente) {
       Alert.alert(t('account_delete.title'), t('account_delete.partial'));
     }
     router.replace('/auth');

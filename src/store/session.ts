@@ -1,5 +1,5 @@
 import { useAuthStore } from './authStore';
-import { flushScopedWrites } from './userScope';
+import { intentarVaciado } from './userScope';
 import { useGroupStore } from './groupStore';
 import { useArchiveStore } from './archiveStore';
 import { useExpenseStore } from './expenseStore';
@@ -10,6 +10,7 @@ import { useRecurringStore } from './recurringStore';
 import { useCommentStore } from './commentStore';
 import { useGroupKeyStore } from './groupKeyStore';
 import { purgeMergedScopes } from './accountLink';
+import { secretosViejos } from '@/src/sync/contactos/buzonesViejos';
 import { adoptarMonedaDelPresupuesto } from '@/src/services/monedaDelPresupuesto';
 import { migrarReplicadosUnaVez } from '@/src/services/runMigrateReplicated';
 import { startRelay, reiniciarSyncPorCambioDeCuenta } from '@/src/sync/motor/relayEngine';
@@ -54,7 +55,9 @@ function hidratarDatosDeCuentaActiva(): void {
   // Sin esto, esa escritura sigue viva en memoria entre cuentas — el mismo
   // hueco de la filtración 4 (T-055), sólo que acá no hay nada que leer mal,
   // hay una escritura que podría quedar pendiente más de la cuenta.
-  flushScopedWrites();
+  // T-347: con el disco lleno no puede tirar, o la cuenta entrante se quedaría
+  // viendo los datos de la saliente.
+  intentarVaciado();
 
   useGroupStore.getState().hydrate();
   useArchiveStore.getState().hydrate();
@@ -141,6 +144,8 @@ function hidratarDatosDeCuentaActiva(): void {
   migrarReplicadosUnaVez();
 
   // Limpieza tardía de scopes fusionados que ya pasaron el período de gracia.
+  // Antes se copian los secretos de contacto que viven en ellos (T-353).
+  secretosViejos();
   purgeMergedScopes();
 }
 

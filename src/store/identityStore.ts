@@ -28,6 +28,7 @@ const K_WRAP     = 'wrapkeys_v1';
 // ahí, y tiene que ser la base real o la fusión y la purga leerían otra cosa.
 export const K_INVITES = 'invites_v1';
 export const K_PENDING = 'pending_joins_v1';
+export const K_USED_JOINS = 'used_joins_v1';
 export const K_CONTACT_INVITES = 'contact_invites_v1';
 export const K_CONTACT_PENDING = 'contact_pending_claims_v1';
 
@@ -119,7 +120,7 @@ export function destruirIdentidadDelAparato(): void {
   }
   // Invitaciones y joins pendientes son de la CUENTA (T-098 · SEC L-4): no hay un
   // "delete" scopeado en `userScope`, así que se vacían en el scope activo.
-  for (const k of [K_INVITES, K_PENDING, K_CONTACT_INVITES, K_CONTACT_PENDING]) {
+  for (const k of [K_INVITES, K_PENDING, K_USED_JOINS, K_CONTACT_INVITES, K_CONTACT_PENDING]) {
     writeScoped(storage, k, '[]');
   }
 }
@@ -143,6 +144,17 @@ export function saveInvite(invite: GroupInvite): void {
 
 export function listInvites(): GroupInvite[] {
   return readScopedJson<GroupInvite[]>(K_INVITES, []).filter(i => i.expiresAt > Date.now());
+}
+
+/** T-314: una invitación vence antes que sus sobres, que viven 30 días en el buzón. */
+function tokensConSobreVivo(keys: string[]): string[] {
+  const limite = Date.now() - 30 * 24 * 60 * 60_000;
+  return keys.flatMap(k => readScopedJson<{ token: string; expiresAt: number }[]>(k, [])
+    .filter(i => i.expiresAt > limite).map(i => i.token));
+}
+
+export function tokensDeInvitacionGuardados(): string[] {
+  return tokensConSobreVivo([K_INVITES, K_PENDING]);
 }
 
 /** Recupera el token de una invitación emitida, para abrir el reclamo. */
@@ -231,6 +243,17 @@ export function removePendingJoin(token: string): void {
   writeScoped(storage, K_PENDING, JSON.stringify(all.filter(i => i.token !== token)));
 }
 
+/** T-354: links con los que este teléfono ya recibió la clave; no sirven para volver. */
+export function marcarJoinUsado(invite: GroupInvite): void {
+  const vivas = readScopedJson<GroupInvite[]>(K_USED_JOINS, [])
+    .filter(i => i.expiresAt > Date.now() && i.token !== invite.token);
+  writeScoped(storage, K_USED_JOINS, JSON.stringify([...vivas, invite]));
+}
+
+export function joinYaUsado(token: string): boolean {
+  return readScopedJson<GroupInvite[]>(K_USED_JOINS, []).some(i => i.token === token);
+}
+
 /**
  * Milisegundos transcurridos desde el PRIMER reclamo de este `token` (T-172,
  * ítem 2 — ronda 2/5). `null` si `token` no es (o ya dejó de ser) un join
@@ -254,6 +277,10 @@ export function saveContactInvite(invite: ContactInvite): void {
 
 export function listContactInvites(): ContactInvite[] {
   return readScopedJson<ContactInvite[]>(K_CONTACT_INVITES, []).filter(i => i.expiresAt > Date.now());
+}
+
+export function tokensDeContactoGuardados(): string[] {
+  return tokensConSobreVivo([K_CONTACT_INVITES, K_CONTACT_PENDING]);
 }
 
 export function findContactInviteToken(token: string): ContactInvite | undefined {

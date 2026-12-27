@@ -9,6 +9,7 @@ import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
+import { registrarPago } from '@/src/services/registrarPago';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { useUserStore } from '@/src/store/userStore';
 import { hapticExito, hapticAdvertencia } from '@/src/utils/haptics';
@@ -28,7 +29,6 @@ export function useSaldoConAmigo(amigoId: string) {
   const groups      = useGroupStore(s => s.groups);
   const expenses    = useExpenseStore(s => s.expenses);
   const payments    = usePaymentStore(s => s.payments);
-  const addPayment  = usePaymentStore(s => s.addPayment);
   const archivedIds = useArchiveStore(s => s.archivedIds);
   // El nombre se resuelve DENTRO del selector: así se re-evalúa cuando cambia el store.
   const nombre      = useUserStore(s => s.getUserName(amigoId));
@@ -59,7 +59,7 @@ export function useSaldoConAmigo(amigoId: string) {
       return false;
     }
     hapticExito();
-    for (const pago of nuevos) addPayment(pago);
+    for (const pago of nuevos) registrarPago(pago);
     mostrar({
       montos: totales.map(x => ({ minor: x.amount, code: x.currency })),
       titulo: t('settle.done_title'),

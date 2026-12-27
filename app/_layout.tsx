@@ -22,7 +22,7 @@ import { useAuthStore } from '@/src/store/authStore';
 import { useThemeStore } from '@/src/store/themeStore';
 import { rehydrateForActiveUser, subscribeSessionRehydrate } from '@/src/store/session';
 import { registrarVaciadoEnBackground } from '@/src/store/flushOnBackground';
-import { resumePendingDeletion } from '@/src/services/deleteAccount';
+import { iniciarReintentoDeBorrado } from '@/src/services/reintentoDeBorrado';
 import { tomarEnlacePendiente } from '@/src/utils/enlacePendiente';
 import { useEnlacesEntrantes } from '@/src/hooks/useEnlacesEntrantes';
 import { installNotificationHandler } from '@/src/services/notifications';
@@ -84,6 +84,7 @@ function AuthGuard() {
     // activa. authStore arranca isLoading:true, así que el AuthGuard espera
     // este await.
     let active = true;
+    let bajaReintento: (() => void) | undefined;
     (async () => {
       await bootstrapSecureStorage();
       if (!active) return;
@@ -101,11 +102,11 @@ function AuthGuard() {
       rehydrateForActiveUser();  // carga los datos SCOPEADOS de esa cuenta
 
       // Un borrado de cuenta que quedó a medias —sin red, o con la app cerrada
-      // en el medio— se termina acá. Va SIN await: el arranque no espera a la
-      // red, y si tampoco hay ahora, se reintenta el próximo arranque.
+      // en el medio— se termina acá. No bloquea: el arranque no espera a la
+      // red, y el reintento sigue solo mientras quede algo (T-314).
       // Va en el layout raíz y no en la re-hidratación por cuenta porque
       // después de borrar NO hay cuenta activa que la dispare.
-      void resumePendingDeletion();
+      bajaReintento = iniciarReintentoDeBorrado();
     })();
 
     // Re-hidrata al cambiar de cuenta (login / logout / switch de usuario).
@@ -114,7 +115,7 @@ function AuthGuard() {
     // fila U2 de la tabla: sin esto, una escritura programada hace menos de
     // 300ms antes de minimizar la app se podía perder.
     const unsubBackground = registrarVaciadoEnBackground();
-    return () => { active = false; unsub(); unsubBackground(); };
+    return () => { active = false; unsub(); unsubBackground(); bajaReintento?.(); };
   }, []);
 
   const entryGate = useEntryGateStore(s => s.estado);

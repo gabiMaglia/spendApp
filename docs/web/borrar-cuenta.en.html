@@ -57,12 +57,16 @@
 </ul>
 <p>
   From the sync mailbox, the encrypted packets left there by that phone are removed right away.
+  One last encrypted notice for your groups, without your name or photo, remains for 30 days at most.
 </p>
 
 <p>
   And on the mailbox server <strong>your account</strong> is deleted: your email and identifier (if
   you signed in with Google or Apple), your device's public key and the usage counters. If there's
-  no internet at that moment, this completes on its own the next time you open the app online.
+  no internet at that moment, the app retries when you open it online: your
+  mailbox account is deleted last. If you sign in again before it finishes, the deletion is cancelled
+  (what was already deleted from the phone doesn't come back). If the session was lost we can't delete
+  it: the app tells you, and you solve it by signing in and deleting it again.
 </p>
 
 <h2>What is NOT deleted, and why</h2>
@@ -71,6 +75,7 @@
   side of other people's debts: deleting them would break their balances. They will keep seeing
   them. What does disappear is <strong>your name and your photo</strong>: deleting your account
   notifies your groups, and you appear as “Deleted account”.
+  If the session is lost, your groups don't get the notice and may keep seeing your name and photo; packets in the mailbox expire after 30 days.
 </p>
 <p>
   If you had <strong>open debts</strong>, deleting your account does not cancel them: the group
@@ -80,7 +85,8 @@
 <h2>How long anything is kept</h2>
 <p>
   Encrypted packets left in the mailbox by an earlier install —for example, if you reinstalled the
-  app— <strong>are deleted on their own after 30 days</strong>. That is the only retention period
+  app— <strong>are deleted on their own after 30 days</strong>, as is the last notice to your
+  groups. That is the only retention period
   that exists, and it doesn't depend on anyone doing anything.
 </p>
 
