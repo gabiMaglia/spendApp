@@ -37,6 +37,8 @@ export type DeleteJournal = {
    * y el reintento puede publicarlo sin las claves que el borrado destruyó.
    */
   finales?: Record<string, string[]>;
+  /** Identidades que se borran con la cuenta (T-359). Sus alias se van con ella. */
+  enlazadas?: string[];
   /** `sender` con el que salen los `finales`. */
   emisor?: string;
   /** Uid del servidor de quien pidió el borrado. Ausente en diarios de 1.0.9. */
