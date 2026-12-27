@@ -316,3 +316,26 @@ it('O1b: salir del grupo nuevo no vuelve a contar la cuota vieja, ni salir despu
   purgarGrupoLocalmente('g-viejo');
   expect(deFebrero()).toBe(30000);
 });
+
+describe('O9: un corte al guardar repite la cuota en vez de perderla', () => {
+  const guardadas = () => ['expenses', 'recurring'].map(nombre => {
+    const s = createSecureStorage(nombre as 'expenses');
+    return s.getAllKeys().map(k => s.getString(k)).join('');
+  });
+
+  it.each([
+    ['al abrir', (t: Telefono) => abrir(t)],
+    ['al traspasar', (t: Telefono) => traspasar(t).t],
+  ])('%s: la cuota está en disco antes que la marca de generada', (_n, accion) => {
+    createSecureStorage('expenses').clearAll();
+    const antes = con('a');
+    reloj(d(2, 15));
+    const original = userScope.flushScopedWrites;
+    const vistas: string[][] = [];
+    jest.spyOn(userScope, 'flushScopedWrites').mockImplementation(() => { original(); vistas.push(guardadas()); });
+    accion(antes);
+    // En el primer volcado está la cuota, y la plantilla todavía no la da por generada.
+    expect(vistas[0]![0]).toContain(`rec_de_n1_abc_${d(2, 10)}`);
+    expect(vistas[0]![1]).not.toContain(`"lastMaterializedAt":${d(2, 10)}`);
+  });
+});
