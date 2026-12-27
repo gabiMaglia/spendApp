@@ -6,6 +6,7 @@ import { RecurrentesRezagados } from '@/src/screens/groupDetail/components/Recur
 import { router } from 'expo-router';
 import { useAuthStore } from '@/src/store/authStore';
 import { TOPE_LECTURA_PREVIA_MS } from '@/src/services/leerAntesDeTraspasar';
+import { marcarRezagadosVistos, rezagadosVistos } from '@/src/services/recurrentesDelTraspaso';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
@@ -230,5 +231,18 @@ it.each([
 
 it('sin rezagados no hay aviso', async () => {
   const { r } = await conRezagados(0);
+  expect(titulo(r)).toBeNull();
+});
+
+it('descartar en un grupo no olvida lo descartado en otro', () => {
+  marcarRezagadosVistos('g1', ['r1']);
+  marcarRezagadosVistos('g2', ['r2']);
+  expect(rezagadosVistos('g1')).toEqual(['r1']);
+});
+
+it('si el grupo anterior se borra, el aviso se va', async () => {
+  const { r } = await conRezagados(1);
+  expect(titulo(r)).toBeTruthy();
+  act(() => useGroupStore.getState().updateGroup('g-viejo', { isDeleted: true }));
   expect(titulo(r)).toBeNull();
 });
