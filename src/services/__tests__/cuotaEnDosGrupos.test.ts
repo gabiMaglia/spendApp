@@ -14,7 +14,7 @@ import { unirMovimientos } from '@/src/algorithms/unirMovimientos';
 import { purgarGrupoLocalmente } from '@/src/services/salirDelGrupo';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { movimientosDerivados, derivadosDelGrupo } from '@/src/algorithms/movimientosDerivados';
-import { cuotaHeredada } from '@/src/algorithms/cuotasHeredadas';
+import { cuotaHeredada, tieneHeredera } from '@/src/algorithms/cuotasHeredadas';
 import { completarTraspasoCortado } from '@/src/services/recurrentesDelTraspaso';
 import { useGroupsTotalBalance } from '@/src/store/selectoresDeDeuda';
 import { envolver } from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
@@ -345,4 +345,74 @@ it('O7: una falsa con el mismo prefijo, antes en la lista, no deja sin heredera 
   const falsa = tpl({ id: 'de_n1_abc~falsa', amount: 999999, isActive: false });
   const { t: a, nuevo } = traspasar({ ...inicial, recurring: [falsa, ...inicial.recurring] });
   expect(enNuevo(a, nuevo).filter(r => r.isActive).map(r => r.amount)).toEqual([30000]);
+});
+
+describe('T-370: la cuota del viejo que llega después de salir del nuevo', () => {
+  /** Lo que «Gastado» de A muestra en un mes (0 = enero). */
+  const gastado = (t: Telefono, mes = 1) => {
+    usar(t);
+    return unirMovimientos(t.personal, movimientosDerivados({
+      expenses: t.expenses, payments: [], groups: t.groups, me: 'a', guardados: t.personal,
+    })).filter(e => new Date(e.date).getUTCMonth() === mes).reduce((n, e) => n + e.amount, 0);
+  };
+  const salir = (t: Telefono, ...ids: string[]) => hacer(t, () => ids.forEach(purgarGrupoLocalmente));
+  const llega = (de: Telefono, a: Telefono) => enviar(de, a, ['g-viejo']);
+
+  it('no se suma a la que ya quedó contada al salir, tampoco saliendo después del viejo', () => {
+    const { a, b, nuevo } = escenario();
+    const tarde = llega(b, salir(a, nuevo));
+    expect(tarde.expenses.some(e => e.id === `rec_de_n1_abc_${d(2, 10)}`)).toBe(true);
+    expect(gastado(tarde)).toBe(30000);
+    expect(gastado(salir(tarde, 'g-viejo'))).toBe(30000);
+  });
+
+  it('ni volviendo a entrar al nuevo o al viejo', () => {
+    const { a, b, nuevo } = escenario();
+    const tarde = llega(b, salir(a, nuevo));
+    expect(gastado(enviar(a, tarde, [nuevo]))).toBe(30000);
+    const fuera = salir(tarde, 'g-viejo');
+    expect(gastado(llega(b, { ...fuera, groups: a.groups.filter(g => g.id === 'g-viejo') }))).toBe(30000);
+  });
+
+  it('sin la del nuevo contada al salir, la del viejo cuenta', () => {
+    reloj(d(1, 20));
+    const { t, nuevo } = traspasar(con('a'));
+    reloj(d(2, 15));
+    const b = abrir(con('b'));
+    // A sale sin haber llegado a crear la de febrero.
+    expect(gastado(llega(b, salir(t, nuevo)))).toBe(30000);
+  });
+
+  it('una de otro mes, que el nuevo no llegó a tener, también cuenta', () => {
+    const { a, nuevo } = escenario();
+    const fuera = salir(a, nuevo);
+    reloj(d(3, 15));
+    // B nunca se enteró: trae la de febrero y la de marzo del viejo.
+    const tarde = llega(abrir(con('b')), fuera);
+    expect([gastado(tarde, 1), gastado(tarde, 2)]).toEqual([30000, 30000]);
+  });
+
+  it('con dos traspasos, la del primer grupo tampoco se suma a la del último', () => {
+    const uno = traspasar(con('a'));
+    let segundo = '';
+    let a = hacer(uno.t, () => {
+      segundo = traspasarGrupo(useGroupStore.getState().getById(uno.nuevo)!, 'Saldo', 'a').id;
+    });
+    reloj(d(2, 15));
+    const b = abrir(con('b'));
+    a = llega(b, salir(abrir(a), segundo));
+    expect(gastado(a)).toBe(30000);
+  });
+
+  it('el respaldo que no trae la anulación tampoco la cuenta dos veces', () => {
+    const { a, b, nuevo } = escenario();
+    const fuera = salir(llega(b, a), nuevo);
+    expect(gastado({ ...fuera, personal: fuera.personal.filter(e => !e.isDeleted) })).toBe(30000);
+  });
+
+  it('una plantilla movida por la 1.0.9, con su mismo id, no es heredera de sí misma', () => {
+    const movida = tpl({ id: 'de_n1_abc~u', groupId: 'g-nuevo' });
+    expect(tieneHeredera('de_n1_abc~u', 'g-nuevo', [movida])).toBe(false);
+    expect(tieneHeredera('de_n1_abc', 'g-nuevo', [movida])).toBe(true);
+  });
 });

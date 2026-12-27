@@ -1,6 +1,6 @@
 import { origenRecurrenteDe } from '@/src/algorithms/derivedRecurring';
 import { useRecurringStore } from '@/src/store/recurringStore';
-import type { Expense, Group, RecurringExpense } from '@/src/types/models';
+import type { Expense, Group, PersonalEntry, RecurringExpense } from '@/src/types/models';
 
 /** El origen, sin lo que le agregaron los traspasos anteriores. */
 const base = (templateId: string) => templateId.split('~')[0];
@@ -59,4 +59,40 @@ export function cuotaHeredada(e: Expense, groups: readonly Group[]): boolean {
   const nuevo = nuevoId ? groups.find(g => g.id === nuevoId) : undefined;
   if (!nuevo || origen.vencimiento <= nuevo.createdAt) return false;
   return tieneHeredera(origen.templateId, nuevo.id, useRecurringStore.getState().recurring);
+}
+
+/**
+ * T-370: ya salí del grupo nuevo (se fueron él y la heredera) y recién llega la
+ * cuota del viejo. La prueba de que es la misma es lo que quedó congelado en
+ * Personal: la cuota de un grupo sucesor, del mismo origen y vencimiento. Sin
+ * eso no se tapa nada.
+ */
+export function yaContadaPorHeredera(
+  guardados: readonly PersonalEntry[], groups: readonly Group[],
+): (e: Expense) => boolean {
+  const contadas = new Map<string, string[]>();
+  const claveDe = (groupId: string, templateId: string, vencimiento: number) =>
+    `${clave(groupId, templateId)}\n${vencimiento}`;
+  for (const g of guardados) {
+    if (g.isDeleted || g.kind !== 'group_replicated' || !g.sourceGroupId) continue;
+    const origen = origenRecurrenteDe(g.sourceGroupExpenseId ?? '');
+    if (!origen?.templateId.includes('~')) continue;
+    const k = claveDe(g.sourceGroupId, origen.templateId, origen.vencimiento);
+    contadas.set(k, [...(contadas.get(k) ?? []), origen.templateId]);
+  }
+
+  return e => {
+    const origen = contadas.size > 0 ? origenRecurrenteDe(e.id) : null;
+    if (!origen) return false;
+    const vistos = new Set<string>();
+    let id: string | undefined = e.groupId;
+    // Los sucesores, también el que ya no está: la marca del anterior lo nombra.
+    while (id && !vistos.has(id)) {
+      vistos.add(id);
+      id = groups.find(g => g.id === id)?.supersededByGroupId;
+      if (id && contadas.get(claveDe(id, origen.templateId, origen.vencimiento))
+        ?.some(t => t !== origen.templateId)) return true;
+    }
+    return false;
+  };
 }
