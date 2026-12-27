@@ -160,7 +160,7 @@ Con conexión suele hacerse en el momento. Si no hay conexión, o son demasiados
 Al borrar la cuenta, el teléfono deja en el buzón una última copia cifrada de cada grupo. Lleva los gastos (también los que se repiten), los pagos, los comentarios y los integrantes que tenía. Lleva tu perfil ya como «Cuenta borrada», sin tu nombre, tu mail ni tu foto. Si un contacto tuyo entró a un grupo en los últimos 30 días, también le deja la clave de ese grupo, cifrada. Todo eso se borra solo a los 30 días.
 
 Si la app no logra enviar esa copia en 7 días distintos, aun teniendo conexión, borra la cuenta igual y te dice si pudo quedar algo sin limpiar. Para eso necesita conservar tu sesión. La espera por demasiados envíos juntos no cuenta. **Si volvés a entrar antes de que termine, el borrado se cancela** (lo ya borrado del
-teléfono no vuelve). Si la sesión se perdió no podemos borrar la cuenta: la app te avisa, y se
+teléfono no vuelve). Si la sesión se perdió no podemos borrar la cuenta: la app te avisa y, si entrabas con Google o Apple, se
 resuelve entrando de nuevo y borrándola otra vez. Si ya no tenés la app o no podés usarla, se pide por
 mail desde la cuenta y se borra a mano en un máximo de 30 días.
 
