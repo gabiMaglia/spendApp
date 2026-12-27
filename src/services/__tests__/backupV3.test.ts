@@ -166,6 +166,21 @@ describe('applyBackup v3 — restore por campo', () => {
     expect(() => formatMoney(1000, useSettingsStore.getState().displayCurrency)).not.toThrow();
   });
 
+  it('T-390: la última moneda personal viaja y vuelve; una inválida o ausente no pisa la que hay', () => {
+    useAuthStore.setState({ currentUser: user('yo', 10) });
+    useSettingsStore.getState().setLastPersonalCurrency('CLP');
+    const mio = buildBackup();
+    useSettingsStore.getState().setLastPersonalCurrency('USD');
+
+    const sinElla = { ...mio.settings!, lastPersonalCurrency: undefined };
+    applyBackup({ ...blank(), ownerId: 'yo', settings: sinElla });
+    applyBackup({ ...blank(), ownerId: 'yo', settings: { ...sinElla, lastPersonalCurrency: 'XXX' as never } });
+    expect(useSettingsStore.getState().lastPersonalCurrency).toBe('USD');
+
+    applyBackup({ ...blank(), ownerId: 'yo', settings: mio.settings });
+    expect(useSettingsStore.getState().lastPersonalCurrency).toBe('CLP');
+  });
+
   it('backup PROPIO adopta contactos y alias', () => {
     useAuthStore.setState({ currentUser: user('yo', 10) });
     applyBackup({

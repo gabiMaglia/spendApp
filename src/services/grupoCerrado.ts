@@ -34,7 +34,7 @@ export function cierreParaTraspaso(groupId: string, yo: string | undefined): Cie
   return cierreDeGrupo(groupId, yo) ?? (superado ? 'archivado' : null);
 }
 
-/** `true` = no sumar ni invitar; ya se le dijo al usuario por qué. */
+/** `true` = no tocar los miembros ni invitar; ya se le dijo al usuario por qué. */
 export function rechazaAltas(groupId: string, yo: string | undefined, t: Traducir): boolean {
   const cierre = cierreParaTraspaso(groupId, yo);
   if (cierre) avisarCierre(cierre, t);

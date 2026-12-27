@@ -26,6 +26,7 @@
       }
     },
     "apk-directo": {
+      "autoIncrement": true,
       "distribution": "internal",
       "environment": "production",
       "channel": "production",

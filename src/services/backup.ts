@@ -1,4 +1,4 @@
-import { archivarTraspasados } from '@/src/services/archivarTraspasados';
+import { archivarTraspasados, republicarMarcasDeTraspaso } from '@/src/services/archivarTraspasados';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
@@ -59,7 +59,7 @@ export const INCLUIDOS_BACKUP: Record<string, string> = {
   'store/groupKeyStore':   'groupKeys',
   'store/archiveStore':    'archived (ids + reasons)',
   'store/bloqueoStore':    'bloqueados (T-235)',
-  'store/settingsStore':   'settings (displayCurrency, skin, toggles de notificación — NO reduceAnimations, ver BackupFile.settings)',
+  'store/settingsStore':   'settings (displayCurrency, lastPersonalCurrency, skin, toggles de notificación — NO reduceAnimations, ver BackupFile.settings)',
   'store/identityAlias':   'aliases',
   'sync/contactos/contactPeers':     'contacts.peers + contacts.cardSent',
   'sync/contactos/contactChannel':   'contacts.secret — a diferencia de la FUSIÓN (que lo excluye porque adoptar el de otra cuenta invalidaría códigos ya mostrados), el backup SÍ lo lleva: es un archivo propio para restaurar en OTRO dispositivo, no una fusión de dos cuentas activas — no hay códigos ajenos que invalidar.',
@@ -92,7 +92,7 @@ export const EXCLUIDOS_BACKUP: Record<string, string> = {
   'services/recurrentesDelTraspaso':
     'Diario de un traspaso en curso (T-352): dura lo que el traspaso. No viaja en el respaldo.',
   'services/archivarTraspasados':
-    'Marca one-shot "ya publiqué la marca de este traspaso" (T-311): sin ella se publica una vez más, y nada más.',
+    'Qué marcas de traspaso ya publiqué (T-311, T-383): sin ella se publican una vez más, y nada más.',
   'services/runMigrateReplicated':
     'Marca one-shot "esta cuenta ya migró sus réplicas" (ADR-006), no data del usuario. Restaurarla no protege nada: la migración real ya corrió o no hace falta, y de haber quedado pendiente, `rehydrateForActiveUser` la vuelve a intentar sola.',
   'sync/confianza/authorHealth':
@@ -142,6 +142,7 @@ export function buildBackup(): BackupFile {
       notifDeletions:   useSettingsStore.getState().notifDeletions,
       notifInvites:     useSettingsStore.getState().notifInvites,
       notifSettlements: useSettingsStore.getState().notifSettlements,
+      lastPersonalCurrency: useSettingsStore.getState().lastPersonalCurrency ?? undefined,
     },
     contacts: exportarContactos(),
     aliases:  aliasPersistidos(),
@@ -259,6 +260,9 @@ export function applyBackup(backup: BackupFile): void {
       useSettingsStore.getState().setNotifDeletions(s.notifDeletions);
       useSettingsStore.getState().setNotifInvites(s.notifInvites);
       useSettingsStore.getState().setNotifSettlements(s.notifSettlements);
+      if (esMonedaSoportada(s.lastPersonalCurrency)) {
+        useSettingsStore.getState().setLastPersonalCurrency(s.lastPersonalCurrency);
+      }
       // Mismo criterio: un idioma inválido no pisa el que ya estaba elegido.
       if (s.language === 'auto' || SUPPORTED_LANGUAGES.includes(s.language as SupportedLanguage)) {
         useLangStore.getState().setLanguage(s.language);
@@ -311,8 +315,14 @@ export function applyBackup(backup: BackupFile): void {
   }
 
   // El respaldo puede traer un traspaso sin el viejo archivado (T-311). Va al
-  // final: ya están el archivado del archivo y mis alias.
-  if (current) archivarTraspasados(current.id);
+  // final: ya están el archivado del archivo y mis alias. Antes sale la marca
+  // que un traspaso de la 1.0.9 nunca publicó (T-383).
+  if (current) {
+    if (backup.ownerId !== undefined && esYo(backup.ownerId)) {
+      republicarMarcasDeTraspaso(current.id, { trasRestaurar: true });
+    }
+    archivarTraspasados(current.id);
+  }
 
   // T-313: un respaldo viejo trae el presupuesto como ARS. Va al final, con las
   // preferencias del archivo (si es mío) ya puestas.

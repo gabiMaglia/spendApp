@@ -57,7 +57,7 @@ export const EXCLUIDOS_FUSION: Record<string, string> = {
   'store/misPerfilesViejos':
     'perfiles_viejos_v1: qué grupos ya revisé y qué vi llegar de mis perfiles (T-338). Sin heredarlo, cada grupo se revisa una vez más, que es lo que hace falta tras enlazar.',
   'services/archivarTraspasados':
-    'Marca one-shot "ya publiqué la marca de este traspaso" (T-311), no data del usuario. Perderla al fusionar sólo hace que se publique una vez más.',
+    'Qué marcas de traspaso ya publiqué (T-311, T-383), no data del usuario. Perderla al fusionar sólo hace que se publiquen una vez más.',
   'services/recurrentesDelTraspaso':
     'Diario de un traspaso en curso (T-352): se vacía al terminar y, si la app se cortó, se completa al rehidratar la cuenta que lo escribió. No es data del usuario.',
   'services/runMigrateReplicated':
