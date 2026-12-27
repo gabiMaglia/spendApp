@@ -2,10 +2,7 @@
  * T-346: restaurar un respaldo conserva los grupos creados (o a los que se
  * entró) después de exportarlo. Stores reales; el motor, mockeado.
  */
-import { buildBackup, serializeBackup, parseBackup, applyBackup } from '../backup';
-import { traspasarGrupo } from '../groupTraspaso';
-import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
-import { deudasDelGrupo } from '@/src/algorithms/deudasDelGrupo';
+import { buildBackup, applyBackup } from '@/src/services/backup';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
@@ -15,21 +12,17 @@ import { useCommentStore } from '@/src/store/commentStore';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
-import { useAuthStore } from '@/src/store/authStore';
 import { flushScopedWrites } from '@/src/store/userScope';
-import { recargarAlias, restaurarAlias, aliasPersistidos } from '@/src/store/identityAlias';
+import { restaurarAlias, aliasPersistidos } from '@/src/store/identityAlias';
 import { listPeers, savePeer } from '@/src/sync/contactos/contactPeers';
-import { estaPendienteDeDrenaje, limpiarPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
-import {
-  marcarPublicacionPendiente, marcarSalidaPendiente, anotarAnuncio,
-  gruposConPublicacionPendiente, salidasPendientes, anunciosPendientes,
-} from '@/src/sync/motor/publicacionPendiente';
+import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
+import { marcarPublicacionPendiente, marcarSalidaPendiente, anotarAnuncio, gruposConPublicacionPendiente, salidasPendientes, anunciosPendientes } from '@/src/sync/motor/publicacionPendiente';
 import { readCursor, writeCursor } from '@/src/sync/motor/cursor';
 import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
 import { fromHex } from '@/src/sync/nucleo/hexBytes';
-import { schedulePublish } from '@/src/sync/motor/relayEngine';
-import { createSecureStorage, SECURE_IDS } from '@/src/utils/secureStorage';
-import type { Expense, Group, User } from '@/src/types/models';
+import {
+  YO, persona, grupo, gasto, pago, plantilla, comentario, sembrar, foto, exportar, restaurar, publicados, deudas, activas, traspasar, prepararTelefono,
+} from '@/src/test-utils/restaurarRespaldo';
 
 jest.mock('@/src/sync/motor/relayEngine', () => ({
   schedulePublish: jest.fn(),
@@ -37,76 +30,7 @@ jest.mock('@/src/sync/motor/relayEngine', () => ({
   announceGroupToContacts: jest.fn(async () => {}),
 }));
 
-const YO = 'yo';
-const persona = (id: string, name = id, updatedAt = 1) =>
-  ({ id, name, email: '', authProvider: 'google', createdAt: 1, updatedAt, isDeleted: false }) as User;
-
-function grupo(id: string, miembros: string[] = [YO, 'ana'], over: Partial<Group> = {}): Group {
-  return {
-    id, name: id, currency: 'ARS', createdById: YO, createdAt: 1, updatedAt: 1, isDeleted: false,
-    miembros: Object.fromEntries(miembros.map(m => [m, { estado: 'in', at: 1 }])),
-    memberIds: miembros, ...over,
-  } as Group;
-}
-const gasto = (id: string, groupId: string, over: Partial<Expense> = {}): Expense => ({
-  id, groupId, description: id, amount: 1000, currency: 'ARS', paidById: YO,
-  splits: [{ userId: 'ana', amount: 1000, isPaid: false }], splitMode: 'custom', category: 'other',
-  date: 1, createdAt: 1, createdById: YO, updatedAt: 1, isDeleted: false, ...over,
-} as Expense);
-const pago = (id: string, groupId: string) => ({
-  id, groupId, fromUserId: 'ana', toUserId: YO, amount: 100, currency: 'ARS', date: 1,
-  createdAt: 1, createdById: YO, updatedAt: 1, isDeleted: false,
-}) as never;
-const plantilla = (id: string, groupId: string) => ({
-  id, groupId, description: id, amount: 100, currency: 'ARS', paidById: YO, splitMode: 'equal',
-  memberIds: [YO, 'ana'], category: 'other', rule: { frequency: 'monthly', interval: 1, startDate: Date.now() + 9e9 },
-  lastMaterializedAt: null, isActive: true, createdAt: 1, createdById: YO, updatedAt: 1, isDeleted: false,
-}) as never;
-const comentario = (id: string, expenseId: string) =>
-  ({ id, expenseId, authorId: 'ana', text: id, createdAt: 1, updatedAt: 1, isDeleted: false }) as never;
-
-/** Un grupo completo, como lo dejaría la app. */
-async function sembrar(id: string, miembros?: string[]): Promise<void> {
-  useGroupStore.getState().mergeGroups([grupo(id, miembros)]);
-  useExpenseStore.getState().mergeExpenses([gasto(`${id}-e`, id), gasto(`${id}-borrado`, id, { isDeleted: true })]);
-  usePaymentStore.getState().mergePayments([pago(`${id}-p`, id)]);
-  useRecurringStore.getState().mergeRecurring([plantilla(`${id}-r`, id)]);
-  useCommentStore.getState().mergeComments([comentario(`${id}-c`, `${id}-e`)]);
-  useGroupKeyStore.getState().adoptKeys([{ groupId: id, key: id.charCodeAt(0).toString(16).padStart(2, '0').repeat(32), epoch: 1 }]);
-  await new Promise(r => setTimeout(r, 20)); // `adoptKeys` marca el drenaje sin esperar
-  limpiarPendienteDeDrenaje(id);
-}
-
-/** Todo lo que el teléfono tiene de un grupo. */
-function foto(id: string) {
-  const gastos = useExpenseStore.getState().expenses.filter(e => e.groupId === id);
-  return {
-    grupo: useGroupStore.getState().getById(id),
-    gastos,
-    pagos: usePaymentStore.getState().payments.filter(p => p.groupId === id),
-    recurrentes: useRecurringStore.getState().recurring.filter(r => r.groupId === id),
-    comentarios: useCommentStore.getState().comments.filter(c => gastos.some(e => e.id === c.expenseId)),
-    clave: useGroupKeyStore.getState().getKey(id),
-    archivado: useArchiveStore.getState().archiveReason(id),
-  };
-}
-
-const exportar = () => serializeBackup(buildBackup());
-const restaurar = (archivo: string) => applyBackup(parseBackup(archivo));
-const publicados = () => (schedulePublish as jest.Mock).mock.calls.map(c => c[0]);
-
-beforeEach(() => {
-  flushScopedWrites();
-  for (const id of SECURE_IDS) createSecureStorage(id).clearAll();
-  useAuthStore.setState({ currentUser: persona(YO) });
-  for (const s of [useGroupStore, useExpenseStore, usePaymentStore, useUserStore, useRecurringStore, useCommentStore, useGroupKeyStore, useArchiveStore]) {
-    (s.getState() as { hydrate: () => void }).hydrate();
-  }
-  usePersonalStore.setState({ entries: [] });
-  recargarAlias();
-  useUserStore.getState().mergeUsers([persona(YO), persona('ana', 'Ana')]);
-  jest.clearAllMocks();
-});
+beforeEach(prepararTelefono);
 
 describe('un grupo que no está en el archivo', () => {
   it('queda entero: registros, tombstones, perfiles, clave y archivado', async () => {
@@ -227,23 +151,6 @@ describe('lo que sí está en el archivo sigue reemplazándose', () => {
 });
 
 describe('traspasos', () => {
-  const deudas = (id: string) => {
-    const g = useGroupStore.getState().getById(id)!;
-    const libro = libroDeDeudas(g, {
-      groups: useGroupStore.getState().groups,
-      expenses: useExpenseStore.getState().expenses,
-      payments: usePaymentStore.getState().payments,
-    });
-    return deudasDelGrupo(libro.expenses, libro.payments, g.memberIds).map(d => `${d.deudor}>${d.acreedor}:${d.monto}`);
-  };
-  const activas = () => useRecurringStore.getState().recurring.filter(r => !r.isDeleted).map(r => r.groupId);
-
-  async function traspasar() {
-    const nuevo = traspasarGrupo(useGroupStore.getState().getById('viejo')!, 'Saldo anterior', YO);
-    await new Promise(r => setTimeout(r, 20));
-    return nuevo.id;
-  }
-
   it('el viejo en el archivo y el nuevo posterior: el viejo queda archivado y la deuda es una sola', async () => {
     await sembrar('viejo');
     const archivo = exportar();

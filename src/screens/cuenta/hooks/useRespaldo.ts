@@ -13,7 +13,7 @@ import { exportarDiagnostico } from '@/src/services/exportDiagnostico';
 import { useExportarCsv } from '@/src/screens/cuenta/hooks/useExportarCsv';
 import { useLiveValue } from '@/src/hooks/useLiveValue';
 import { useAuthStore } from '@/src/store/authStore';
-import { esYo } from '@/src/store/identityAlias';
+import { esRespaldoAjeno } from '@/src/services/backupConservados';
 import { respaldoDeInvitadoAdoptable, adoptarRespaldoDeInvitado } from '@/src/services/adoptarRespaldoDeInvitado';
 import { claveDeErrorDeImport } from '@/src/screens/cuenta/perfilDeCuenta';
 import { almacenDegradado } from '@/src/utils/secureStorage';
@@ -86,7 +86,7 @@ export function useRespaldo() {
   function confirmarYAplicar(backup: ReturnType<typeof parseBackup>, cuenta: string | undefined) {
     Alert.alert(
       t('backup.import_confirm_title'),
-      t('backup.import_confirm_body'),
+      t(esRespaldoAjeno(backup) ? 'backup.import_confirm_foreign_body' : 'backup.import_confirm_body'),
       [
         { text: t('common.cancel'), style: 'cancel' },
         {
@@ -162,7 +162,7 @@ export function useRespaldo() {
       // T-188b: un backup AJENO (ownerId de otra persona) importa los datos
       // igual, pero SIN sus claves ni un alta mía a ningún grupo — hay que
       // decírselo ANTES de que elija guardar, no después.
-      if (backup.ownerId !== undefined && !esYo(backup.ownerId)) {
+      if (esRespaldoAjeno(backup)) {
         Alert.alert(
           t('backup.foreign_title'),
           t('backup.foreign_body'),

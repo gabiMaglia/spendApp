@@ -125,3 +125,25 @@ describe('useRespaldo.handleImport · almacén caído (T-374)', () => {
     degradado.mockRestore();
   });
 });
+
+describe('useRespaldo.handleImport · texto de la confirmación (T-346)', () => {
+  const cuerpo = () => (Alert.alert as jest.Mock).mock.calls.at(-1)[1] as string;
+
+  async function hastaConfirmar(sesion: User) {
+    useAuthStore.setState({ currentUser: sesion });
+    mockArchivo = JSON.stringify(respaldo([DUENO]));
+    const { result } = renderHook(() => useRespaldo());
+    await act(async () => { await result.current.handleImport(); });
+    if (botones().titulo === 'backup.foreign_title') act(() => botones().botones[1].onPress!());
+  }
+
+  it('con un respaldo ajeno no promete lo mismo que con el propio', async () => {
+    await hastaConfirmar({ ...SESION, authProvider: 'google' });
+    expect(cuerpo()).toBe('backup.import_confirm_foreign_body');
+  });
+
+  it('con el propio', async () => {
+    await hastaConfirmar(DUENO);
+    expect(cuerpo()).toBe('backup.import_confirm_body');
+  });
+});

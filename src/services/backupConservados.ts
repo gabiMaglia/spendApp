@@ -1,7 +1,8 @@
 /**
  * T-346: restaurar conserva los grupos que no están en el archivo (creados, o a
- * los que se entró, después de exportarlo). Acá se decide qué del teléfono se
- * queda y qué del archivo no puede caerle encima.
+ * los que se entró, después de exportarlo); con un respaldo ajeno, todos los
+ * míos. Acá se decide qué del teléfono se queda y qué del archivo no puede
+ * caerle encima.
  */
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
@@ -11,28 +12,50 @@ import { useRecurringStore } from '@/src/store/recurringStore';
 import { useCommentStore } from '@/src/store/commentStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { useAuthStore } from '@/src/store/authStore';
+import { esYo } from '@/src/store/identityAlias';
 import { expensePayers } from '@/src/algorithms/payers';
 import type { Group } from '@/src/types/models';
 import type { BackupFile } from './backupFormato';
 
-export function separarLoConservado(backup: BackupFile) {
+/** De otra cuenta. Un v1 no dice de quién es y no cuenta como ajeno. */
+export function esRespaldoAjeno(backup: BackupFile): boolean {
+  return backup.ownerId !== undefined && !esYo(backup.ownerId);
+}
+
+/**
+ * Los que el archivo no toca. Incluye toda la cadena de grupos anteriores
+ * (traspaso) que ya lo eran en el teléfono: su saldo es parte del conservado.
+ */
+function gruposConservados(backup: BackupFile, locales: readonly Group[]): Group[] {
   const enArchivo = new Set(backup.groups.map(g => g.id));
+  const ajeno = esRespaldoAjeno(backup);
+  const ids = new Set(locales.filter(g => ajeno || !enArchivo.has(g.id)).map(g => g.id));
+  const anterior = (g: Group) => !ids.has(g.id) && ids.has(g.supersededByGroupId ?? '');
+  for (let nuevos = locales.filter(anterior); nuevos.length > 0; nuevos = locales.filter(anterior)) {
+    for (const g of nuevos) ids.add(g.id);
+  }
+  return locales.filter(g => ids.has(g.id));
+}
+
+export function separarLoConservado(backup: BackupFile) {
   const locales = useGroupStore.getState().groups;
-  const groups = locales.filter(g => !enArchivo.has(g.id));
+  const groups = gruposConservados(backup, locales);
   const ids = new Set(groups.map(g => g.id));
 
-  // Un traspaso hecho después de exportar: la marca no se borra nunca (como en
-  // el merge) y las plantillas que se mudaron siguen canceladas.
+  // La marca local no se borra ni se pisa (como en el merge). La del archivo no
+  // puede apuntar a un conservado: sumaría su deuda ahí, y el respaldo no va
+  // firmado. Las relaciones que ya estaban son de grupos conservados.
   const marcas = new Map(locales.filter(g => g.supersededByGroupId).map(g => [g.id, g.supersededByGroupId]));
-  const delArchivo: Group[] = backup.groups.map(g =>
-    !g.supersededByGroupId && marcas.has(g.id) ? { ...g, supersededByGroupId: marcas.get(g.id) } : g);
-  const mudadas = new Set(delArchivo.filter(g => ids.has(g.supersededByGroupId ?? '')).map(g => g.id));
+  const delArchivo: Group[] = backup.groups.filter(g => !ids.has(g.id)).map(g => ({
+    ...g,
+    supersededByGroupId: marcas.get(g.id)
+      ?? (ids.has(g.supersededByGroupId ?? '') ? undefined : g.supersededByGroupId),
+  }));
 
   const expenses = useExpenseStore.getState().expenses.filter(e => ids.has(e.groupId));
   const gastos = new Set(expenses.map(e => e.id));
   const payments = usePaymentStore.getState().payments.filter(p => ids.has(p.groupId));
-  const recurring = useRecurringStore.getState().recurring
-    .filter(r => ids.has(r.groupId) || (r.isDeleted && mudadas.has(r.groupId)));
+  const recurring = useRecurringStore.getState().recurring.filter(r => ids.has(r.groupId));
   const comments = useCommentStore.getState().comments.filter(c => gastos.has(c.expenseId));
 
   const personas = new Set([
@@ -41,11 +64,14 @@ export function separarLoConservado(backup: BackupFile) {
     ...payments.flatMap(p => [p.fromUserId, p.toUserId]),
     ...comments.map(c => c.authorId),
   ]);
-  // Mi perfil vuelve al del archivo, como el resto de lo mío.
+  // Mi perfil vuelve al del archivo, como el resto de lo mío; si es ajeno, no.
+  const ajeno = esRespaldoAjeno(backup);
   const yo = useAuthStore.getState().currentUser?.id;
-  if (backup.users.some(u => u.id === yo)) personas.delete(yo!);
-  const users = useUserStore.getState().users.filter(u => personas.has(u.id));
-  const conservados = new Set(users.map(u => u.id));
+  if (yo && ajeno) personas.add(yo);
+  else if (backup.users.some(u => u.id === yo)) personas.delete(yo!);
+  // Con un ajeno se quedan todos mis perfiles, también los de fuera de un grupo.
+  const users = useUserStore.getState().users.filter(u => ajeno || personas.has(u.id));
+  const mios = new Set(users.map(u => u.id));
 
   // Nada del archivo entra en un grupo conservado ni pisa un registro suyo: un
   // archivo ajeno o editado escribiría en un grupo que no es el suyo.
@@ -62,7 +88,7 @@ export function separarLoConservado(backup: BackupFile) {
       payments: backup.payments.filter(entra),
       recurring: (backup.recurring ?? []).filter(entra),
       comments: (backup.comments ?? []).filter(c => !gastos.has(c.expenseId) && !propios.has(c.id)),
-      users: backup.users.filter(u => !conservados.has(u.id)),
+      users: backup.users.filter(u => !personas.has(u.id) && !mios.has(u.id)),
     },
   };
 }

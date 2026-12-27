@@ -23,7 +23,7 @@ import { exportarContactos, restaurarContactos } from '@/src/sync/contactos/cont
 import { syncedNow } from '@/src/utils/syncedClock';
 import { useBloqueoStore } from '@/src/store/bloqueoStore';
 import { BACKUP_FORMAT, BACKUP_VERSION, parseBackup, type BackupFile } from './backupFormato';
-import { separarLoConservado, archivadoCon } from './backupConservados';
+import { separarLoConservado, esRespaldoAjeno, archivadoCon } from './backupConservados';
 
 export { BACKUP_FORMAT, BACKUP_VERSION, parseBackup, type BackupFile };
 
@@ -211,13 +211,13 @@ export function applyBackup(backup: BackupFile): void {
    * del backup: cualquier grupo con clave local, restaurado o no por T-188b,
    * tiene sus stores recién reemplazados y necesita el mismo reset.
    */
-  void marcarConTopic(backup.groups.map(g => g.id));
-  conservarCopias(backup.groups.map(g => g.id));
+  void marcarConTopic(archivo.groups.map(g => g.id));
+  conservarCopias(archivo.groups.map(g => g.id));
 
   // El nombre del perfil sale de authStore (no de userStore): refrescar el
   // usuario de sesión con su registro restaurado, si viene en el backup.
   const current = useAuthStore.getState().currentUser;
-  if (current) {
+  if (current && !esRespaldoAjeno(backup)) {
     const restored = backup.users.find(u => u.id === current.id);
     if (restored) useAuthStore.getState().setUser(restored);
   }
