@@ -68,6 +68,18 @@ describe('T-354 · link ya canjeado por quien ya no está en el grupo', () => {
 
   beforeEach(() => useGroupKeyStore.setState({ keys: [] }));
 
+  const copiaConBaja = (at: number) => useGroupStore.setState({ groups: [{
+    id: G, memberIds: [], miembros: { ana: { estado: 'out', at } }, isDeleted: false,
+  } as unknown as Group] });
+
+  it('volvió con un link nuevo y la copia todavía muestra la baja anterior: no dice que ya no sirve', () => {
+    usado();
+    useGroupKeyStore.setState({ keys: [{ groupId: G, key: 'a'.repeat(64), epoch: 1 }] });
+    copiaConBaja(1); // la baja es anterior a este link
+    const { queryByText } = render(<JoinGroupScreen />);
+    expect(queryByText('join.used_title')).toBeNull();
+  });
+
   it('salió (sin copia ni clave): pide un link nuevo y no ofrece unirse', () => {
     usado();
     const { getByText, queryByText } = render(<JoinGroupScreen />);
@@ -78,7 +90,7 @@ describe('T-354 · link ya canjeado por quien ya no está en el grupo', () => {
   it('expulsado (conserva la copia y figura afuera): igual', () => {
     usado();
     useGroupKeyStore.setState({ keys: [{ groupId: G, key: 'a'.repeat(64), epoch: 1 }] });
-    useGroupStore.setState({ groups: [{ id: G, memberIds: [], isDeleted: false } as unknown as Group] });
+    copiaConBaja(Date.now() + 1_000);
     const { getByText } = render(<JoinGroupScreen />);
     expect(getByText('join.used_title')).toBeTruthy();
   });
