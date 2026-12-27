@@ -15,6 +15,7 @@ import { useLiveValue } from '@/src/hooks/useLiveValue';
 import { esYo } from '@/src/store/identityAlias';
 import { respaldoDeInvitadoAdoptable, adoptarRespaldoDeInvitado } from '@/src/services/adoptarRespaldoDeInvitado';
 import { claveDeErrorDeImport } from '@/src/screens/cuenta/perfilDeCuenta';
+import { almacenDegradado } from '@/src/utils/secureStorage';
 
 /** Exportar/importar el respaldo y exportar el diagnóstico de errores. */
 export function useRespaldo() {
@@ -91,6 +92,12 @@ export function useRespaldo() {
   }
 
   async function handleImport() {
+    // Con un bucket caído el respaldo propio se lee como ajeno y entra sin claves
+    // ni membresía: no se importa nada (T-374).
+    if (almacenDegradado()) {
+      Alert.alert(t('backup.import_error_title'), t('backup.sin_almacen'));
+      return;
+    }
     try {
       const res = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
       if (res.canceled || !res.assets?.[0]) return;

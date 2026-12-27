@@ -1,6 +1,8 @@
 import { renderHook, act } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
+import * as DocumentPicker from 'expo-document-picker';
+import * as secureStorage from '@/src/utils/secureStorage';
 import { useRespaldo } from '../useRespaldo';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
@@ -104,5 +106,22 @@ describe('useRespaldo.handleImport · invitado (T-249)', () => {
     await act(async () => { await result.current.handleImport(); });
 
     expect(botones().titulo).toBe('backup.foreign_title');
+  });
+});
+
+describe('useRespaldo.handleImport · almacén caído (T-374)', () => {
+  it('no abre el selector ni importa nada: avisa', async () => {
+    const degradado = jest.spyOn(secureStorage, 'almacenDegradado').mockReturnValue(true);
+    (DocumentPicker.getDocumentAsync as jest.Mock).mockClear();
+    useAuthStore.setState({ currentUser: SESION });
+    mockArchivo = JSON.stringify(respaldo([DUENO]));
+    const { result } = renderHook(() => useRespaldo());
+
+    await act(async () => { await result.current.handleImport(); });
+
+    expect(Alert.alert).toHaveBeenLastCalledWith('backup.import_error_title', 'backup.sin_almacen');
+    expect(DocumentPicker.getDocumentAsync).not.toHaveBeenCalled();
+    expect(mockAdoptar).not.toHaveBeenCalled();
+    degradado.mockRestore();
   });
 });
