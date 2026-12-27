@@ -49,7 +49,7 @@ export function buildCarryOverExpenses(
 /**
  * Un juego de saldos de una moneda convertido en gasto: quien tiene a favor es
  * pagador de su crédito y quien debe va en `splits`. `null` si no hay nada que
- * trasladar.
+ * trasladar, o si no cierra: un gasto así cambiaría la deuda.
  */
 export function gastoDeSaldos(
   entradas: { userId: string; amount: number }[],
@@ -58,7 +58,7 @@ export function gastoDeSaldos(
   const payers: Payer[] = entradas.filter(e => e.amount > 0).map(a => ({ userId: a.userId, amount: a.amount }));
   const splits: Split[] = entradas.filter(e => e.amount < 0)
     .map(d => ({ userId: d.userId, amount: -d.amount, isPaid: false }));
-  if (payers.length === 0 || splits.length === 0) return null;
+  if (payers.length === 0 || splits.length === 0 || !cierra(entradas)) return null;
 
   return {
     id: datos.id,
@@ -77,4 +77,15 @@ export function gastoDeSaldos(
     updatedAt: datos.at,
     isDeleted: false,
   };
+}
+
+const cierra = (entradas: { amount: number }[]) => entradas.reduce((s, e) => s + e.amount, 0) === 0;
+
+/** Si alguna moneda no suma 0, trasladarla cambiaría la deuda. */
+export function saldosCierran(saldos: BalanceByCurrency[]): boolean {
+  const porMoneda = new Map<CurrencyCode, { amount: number }[]>();
+  for (const { balances } of saldos) {
+    for (const b of balances) porMoneda.set(b.currency, [...(porMoneda.get(b.currency) ?? []), b]);
+  }
+  return [...porMoneda.values()].every(cierra);
 }
