@@ -68,3 +68,15 @@ it.each(['cancelado', 'abandonado'])('avisa cuando el borrado queda %s', async (
   expect(alerta).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/\S/));
   baja();
 });
+
+it('el aviso de almacenamiento ilegible sale una sola vez por arranque', async () => {
+  const alerta = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  reanudar.mockResolvedValue({ aviso: 'sin_almacen' });
+  diario.mockReturnValue({});
+  const baja = iniciarReintentoDeBorrado();
+  await jest.advanceTimersByTimeAsync(CADA_MS * 3);
+  expect(alerta).toHaveBeenCalledTimes(1);
+  expect(alerta.mock.calls[0][1]).toContain('almacenamiento');
+  baja();
+  reanudar.mockResolvedValue(null);
+});
