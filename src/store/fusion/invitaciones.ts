@@ -1,4 +1,5 @@
 import { createSecureStorage } from '@/src/utils/secureStorage';
+import { syncedNow } from '@/src/utils/syncedClock';
 import type { GroupInvite } from '@/src/sync/invitaciones/groupInvite';
 import type { ContactInvite } from '@/src/sync/contactos/contactInvite';
 import { kContactInvites, kContactPending, kInvites, kPending } from './ranuras';
@@ -43,12 +44,15 @@ export function mergeInviteList<T extends { token: string; expiresAt: number }>(
   storage.set(key(toAccountId), JSON.stringify([...porToken.values()]));
 }
 
+/** Las de grupo van selladas con la hora corregida. */
+export const viveDeGrupo = (i: { expiresAt: number }) => i.expiresAt > syncedNow();
+
 export function mergeInvites(fromAccountId: string, toAccountId: string): void {
-  mergeInviteList<GroupInvite>(kInvites, fromAccountId, toAccountId);
+  mergeInviteList<GroupInvite>(kInvites, fromAccountId, toAccountId, viveDeGrupo);
 }
 
 export function mergePendingJoins(fromAccountId: string, toAccountId: string): void {
-  mergeInviteList<GroupInvite>(kPending, fromAccountId, toAccountId);
+  mergeInviteList<GroupInvite>(kPending, fromAccountId, toAccountId, viveDeGrupo);
 }
 
 export function mergeContactInvites(fromAccountId: string, toAccountId: string): void {

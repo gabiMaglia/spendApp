@@ -2,20 +2,19 @@
  * Pasos de «sacado o salido, y vuelve con un link» (T-382). Quien lo use declara
  * los `jest.mock` con `buzonDeContacto`.
  */
+import { useAuthStore } from '@/src/store/authStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { publishToGroup } from '@/src/sync/motor/relaySync';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 import { reintentarPublicacionesPendientes, syncableGroupIds } from '@/src/sync/motor/agendaDePublicacion';
-import { marcarPublicacionPendiente } from '@/src/sync/motor/publicacionPendiente';
-import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { drainContactsNow } from '@/src/sync/contactos/motorDeContactos';
 import { publishClaim, processInvite, processAllInvites } from '@/src/sync/invitaciones/inviteEngine';
 import { createInvite, type GroupInvite } from '@/src/sync/invitaciones/groupInvite';
-import { salirDelGrupo, completarSalidasPendientes } from '@/src/services/salirDelGrupo';
+import { completarSalidasPendientes } from '@/src/services/salirDelGrupo';
 import { expulsar } from '@/src/services/expulsarDelGrupo';
-import { ensureIdentity, saveInvite, listPendingJoins } from '@/src/store/identityStore';
+import { ensureIdentity, saveInvite } from '@/src/store/identityStore';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
 import { fromHex } from '@/src/sync/nucleo/hexBytes';
@@ -25,16 +24,28 @@ import {
 } from '@/src/test-utils/dosTelefonosDeContacto';
 
 export const cortes = buzon as typeof buzon & { corte?: { topic: string; seq: number }; grandes: Set<string> };
-export const reloj = { salto: 0 };
+/** `salto` es el tiempo que pasa; los sesgos, lo que cada teléfono tiene corrido. */
+export const reloj = { salto: 0, sesgoDeAna: 0, sesgoDeInv: 0 };
 const ahoraReal = Date.now.bind(Date);
 /** Cada test arranca en blanco. */
 export function empezarReingreso(): void {
   reloj.salto = 0;
-  jest.spyOn(Date, 'now').mockImplementation(() => ahoraReal() + reloj.salto);
+  reloj.sesgoDeAna = 0;
+  reloj.sesgoDeInv = 0;
+  jest.spyOn(Date, 'now').mockImplementation(() => ahoraReal() + reloj.salto
+    + (useAuthStore.getState().currentUser?.id === ANA.id ? reloj.sesgoDeAna : reloj.sesgoDeInv));
   cortes.corte = undefined;
   cortes.grandes.clear();
   reiniciarTelefonos();
   tokenViejo = undefined;
+}
+
+/** Reloj corrido de verdad: la hora del teléfono y el desfase que midió. */
+export function correrReloj(quien: 'ana' | 'inv', ms: number): void {
+  if (quien === 'ana') reloj.sesgoDeAna = ms;
+  else reloj.sesgoDeInv = ms;
+  tomar(quien);
+  createSecureStorage('groupkeys').set('clock_offset_v1', String(-ms));
 }
 
 export const G = 'grupo-2';
@@ -137,4 +148,14 @@ export function veElGrupoCompleto(): void {
   expect(grupo().memberIds).toContain(INVITADO.id);
   expect(syncableGroupIds()).toContain(G);
   expect(tiene('mientras-afuera')).toBe(true);
+}
+
+export const lecturasDelGrupo = async () => {
+  const topic = await topicDelGrupo();
+  return buzon.pedidos.filter(t => t === topic).length;
+};
+
+export function sigueAfuera(): void {
+  expect(grupo().memberIds).not.toContain(INVITADO.id);
+  expect(syncableGroupIds()).not.toContain(G);
 }

@@ -4,6 +4,7 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { ensureIdentity, ensureWrapKeypair } from '@/src/store/identityStore';
 import { esYo } from '@/src/store/identityAlias';
 import { listarEntregas, marcarEntregada, olvidarEntrega, type Entrega } from '@/src/store/entregasStore';
+import { syncedNow } from '@/src/utils/syncedClock';
 import { publishNow } from '@/src/sync/motor/agendaDePublicacion';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
@@ -87,7 +88,7 @@ export async function reintentarPendientes(deviceId: string): Promise<void> {
   const cuenta = useAuthStore.getState().currentUser?.id;
   const lecturas = new Map<string, Promise<boolean>>();
   const vigentes = listarEntregas()
-    .filter(e => !e.enviada && Date.now() < e.expiresAt + BUZON_TTL_MS);
+    .filter(e => !e.enviada && syncedNow() < e.expiresAt + BUZON_TTL_MS);
   for (const entrega of vigentes) {
     if (enPausaPorRitmo() || useAuthStore.getState().currentUser?.id !== cuenta) return;
     await withTimeout(entregarClave(entrega, deviceId, lecturas), ENTREGA_TIMEOUT_MS, undefined);
