@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -175,7 +175,7 @@ export default function ContactClaimScreen() {
           <Ionicons name="close" size={24} color={c.text} />
         </Pressable>
       </View>
-      <View style={styles.body}>{contenido()}</View>
+      <ScrollView contentContainerStyle={styles.body}>{contenido()}</ScrollView>
     </SafeAreaView>
   );
 }
@@ -183,7 +183,7 @@ export default function ContactClaimScreen() {
 const styles = StyleSheet.create({
   safe:    { flex: 1 },
   header:  { paddingHorizontal: Spacing.screenPad, height: 52, justifyContent: 'center' },
-  body:    { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing[3], paddingHorizontal: Spacing[7] },
+  body:    { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing[3], paddingHorizontal: Spacing[7] },
   icon:    { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   centro:  { textAlign: 'center' },
   cta:     {

@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { v4 as uuidv4 } from 'uuid';
 import { useTranslation } from 'react-i18next';
 
+import { useAvisoDeSaldoSinCobrar } from '@/src/hooks/useAvisoDeSaldoSinCobrar';
 import { hapticDestructivo } from '@/src/utils/haptics';
 import { motivoDeExceso } from '@/src/services/topeDeRegistro';
 import { rechazaCambios } from '@/src/services/grupoCerrado';
@@ -27,6 +28,7 @@ export function useAccionesDeGasto({
 }) {
   const { t } = useTranslation();
   const updateExpense = useExpenseStore(s => s.updateExpense);
+  const avisarSaldo = useAvisoDeSaldoSinCobrar();
 
   const cerrado = () => rechazaCambios(expense?.groupId, currentUser?.id, t);
 
@@ -63,14 +65,19 @@ export function useAccionesDeGasto({
    */
   function borrarGasto() {
     if (!currentUser || !expense || cerrado()) return;
-    updateExpense(expense.id, {
+    const escribir = () => { if (!cerrado()) borrar(expense.id, currentUser.id); };
+    if (!avisarSaldo(expense.id, { isDeleted: true }, escribir)) escribir();
+  }
+
+  function borrar(expenseId: string, userId: string) {
+    updateExpense(expenseId, {
       isDeleted: true,
       // Etiqueta LWW sin firma para que Actividad muestre quién borró.
-      deletedById: currentUser.id,
+      deletedById: userId,
     });
     // Cascada: si no, los comentarios quedan huérfanos apuntando a un gasto
     // inexistente y viajando en cada sync.
-    removeCommentsForExpense(expense.id);
+    removeCommentsForExpense(expenseId);
     router.back();
   }
 

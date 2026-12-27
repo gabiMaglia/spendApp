@@ -39,7 +39,7 @@ jest.mock('@/src/sync/contactos/contactChannel', () => ({
 jest.mock('@/src/sync/contactos/contactInviteEngine', () => ({ processAllContactInvites: jest.fn(async () => false) }));
 
 import { startRelay, stopRelay, POLL_CAIDO_MS, reiniciarSyncPorCambioDeCuenta } from '../relayEngine';
-import { alTerminarLectura, pedirRelectura } from '../lecturaTerminada';
+import { alTerminarLectura, avisarLectura, pedirRelectura, ultimaLectura } from '../lecturaTerminada';
 import { useNovedadesEnCamino } from '@/src/store/novedadesEnCamino';
 import { useAuthStore } from '@/src/store/authStore';
 import type { User } from '@/src/types/models';
@@ -135,4 +135,10 @@ it('un cambio de cuenta apaga la búsqueda de la cuenta anterior', () => {
   reiniciarSyncPorCambioDeCuenta();
   expect(useNovedadesEnCamino.getState().estado).toBe('idle');
   expect(useNovedadesEnCamino.getState().animando).toBe(false);
+});
+
+it('T-387: al cambiar de cuenta, la lectura de la anterior no vale', () => {
+  avisarLectura(true);
+  reiniciarSyncPorCambioDeCuenta();
+  expect(ultimaLectura()).toBeNull();
 });

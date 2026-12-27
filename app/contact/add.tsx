@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet } from 'react-native';
+import { Alert, AppState, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCameraPermissions } from 'expo-camera';
@@ -48,7 +48,7 @@ export default function AddContactScreen() {
     escaneoEnCursoRef.current = v;
     setScannedState(v);
   }, []);
-  const [permission, requestPerm] = useCameraPermissions();
+  const [permission, requestPerm, releerPermiso] = useCameraPermissions();
   // Contacto que llegó por LINK y espera confirmación explícita (T-093 / SEC H-1):
   // ver `procesarContacto`.
   const [pendingLinkContact, setPendingLinkContact] = useState<ContactPayload | null>(null);
@@ -62,6 +62,14 @@ export default function AddContactScreen() {
       requestPerm();
     }
   }, [mode]);
+
+  // El permiso puede cambiar en Ajustes y el hook no se entera solo.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', estado => {
+      if (estado === 'active') void releerPermiso();
+    });
+    return () => sub.remove();
+  }, [releerPermiso]);
 
   const cerradoPorAltaRef = useCierreAlAltaRemota(mode);
 
@@ -138,6 +146,7 @@ export default function AddContactScreen() {
       ) : (
         <EscanerDeContacto
           permitido={!!permission?.granted}
+          bloqueado={permission?.canAskAgain === false}
           onPedirPermiso={requestPerm}
           scanned={scanned}
           onScanned={handleBarCodeScanned}

@@ -1,3 +1,4 @@
+import { AppState } from 'react-native';
 import { useAuthStore } from './authStore';
 import { flushScopedWrites, intentarVaciado } from './userScope';
 import { useGroupStore } from './groupStore';
@@ -34,6 +35,7 @@ import { olvidarFallosDeAplicacion } from '@/src/sync/nucleo/drainFailures';
 import { olvidarGeneraciones, marcarConTopic } from '@/src/sync/motor/pendingDrain';
 import { aplicarReinicioPendienteDeCuenta } from '@/src/sync/sesion/aparatoClonado';
 import { olvidarVersionesDePublicacion } from '@/src/sync/motor/publicacionPendiente';
+import { trasLaProximaLectura } from '@/src/sync/motor/lecturaTerminada';
 import { registrarGanchoPostSync, registrarGanchoTrasAplicar } from '@/src/sync/motor/ganchoPostSync';
 import { completarSalidasPendientes } from '@/src/services/salirDelGrupo';
 import { useBloqueoStore } from './bloqueoStore';
@@ -222,7 +224,8 @@ export function subscribeSessionRehydrate(): () => void {
    * siquiera entra al `if` de abajo) también consuma la marca.
    */
   let hidratacionInicialPendiente = true;
-  return useAuthStore.subscribe((state) => {
+  const soltarVuelta = generarAlVolver();
+  const soltarAuth = useAuthStore.subscribe((state) => {
     const esHidratacionInicial = hidratacionInicialPendiente;
     hidratacionInicialPendiente = false;
     const nextId = state.currentUser?.id ?? null;
@@ -268,6 +271,7 @@ export function subscribeSessionRehydrate(): () => void {
       }
     }
   });
+  return () => { soltarVuelta(); soltarAuth(); };
 }
 
 function rostersVigentes(): Record<string, string[]> {
@@ -276,19 +280,52 @@ function rostersVigentes(): Record<string, string[]> {
   return out;
 }
 
+let diaMaterializado = '';
+const diaDe = (ms: number) => new Date(ms).toDateString();
+
+/**
+ * La app puede quedar días en memoria: lo vencido desde entonces se genera al
+ * volver (T-387). Una vez por día, así volver a cada rato no recorre nada.
+ * `true` si creó algo.
+ */
+export function ponerRecurrentesAlDia(): boolean {
+  if (!useAuthStore.getState().currentUser || diaDe(Date.now()) === diaMaterializado) return false;
+  try {
+    return applyDueRecurring();
+  } catch (e) {
+    recordError({ message: `applyDueRecurring al volver: ${(e as Error)?.message ?? 'error'}`, stack: (e as Error)?.stack, fatal: false, screen: 'session' });
+    return false;
+  }
+}
+
+/**
+ * Espera la lectura del buzón: ahí puede venir un traspaso o la cuota que ya
+ * generó otro.
+ */
+function generarAlVolver(): () => void {
+  let cancelar = () => {};
+  const sub = AppState.addEventListener('change', estado => {
+    if (estado !== 'active') return;
+    cancelar();
+    cancelar = trasLaProximaLectura(() => { ponerRecurrentesAlDia(); });
+  });
+  return () => { cancelar(); sub.remove(); };
+}
+
 /**
  * Materializa los gastos recurrentes vencidos de la cuenta activa.
  *
- * No hay servidor ni tarea de fondo: esto corre al abrir la app y al cambiar de
- * cuenta. Es idempotente (cada plantilla recuerda su último vencimiento), así
+ * No hay servidor ni tarea de fondo: esto corre al abrir la app, al cambiar de
+ * cuenta y al volver a ella otro día. Es idempotente (cada plantilla recuerda su último vencimiento), así
  * que llamarlo de más no duplica nada.
  *
  * `sinTope`: el grupo al que no le corre el tope de gastos, porque se está por
  * traspasar o por frenar una de sus plantillas.
  */
-export function applyDueRecurring(now: number = Date.now(), sinTope?: string): void {
+export function applyDueRecurring(now: number = Date.now(), sinTope?: string): boolean {
   const templates = useRecurringStore.getState().recurring;
-  if (templates.length === 0) return;
+  if (templates.length === 0) return false;
+  diaMaterializado = diaDe(Date.now());
 
   // Una plantilla que apunta a un grupo archivado (incluido el archivado
   // irrevocable por límite, T-058) no puede seguir generando gastos: no hay
@@ -323,4 +360,5 @@ export function applyDueRecurring(now: number = Date.now(), sinTope?: string): v
   for (const t of updatedTemplates) {
     useRecurringStore.getState().updateRecurring(t.id, { lastMaterializedAt: t.lastMaterializedAt });
   }
+  return expenses.length + personalEntries.length > 0;
 }
