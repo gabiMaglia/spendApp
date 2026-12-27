@@ -12,6 +12,8 @@ import {
 import { anotarEntradaPorLink, meFui } from '@/src/sync/contactos/llegadas';
 import { salidasPendientes } from '@/src/sync/motor/publicacionPendiente';
 import { publishNow } from '@/src/sync/motor/agendaDePublicacion';
+import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
+import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { completarSalidasPendientes } from '@/src/services/salirDelGrupo';
 import { sendEnvelope, fetchSince } from '@/src/sync/adaptadores/supabase/relay';
 import {
@@ -139,6 +141,8 @@ async function enviarReclamo(invite: GroupInvite, me: User, deviceId: string): P
 /** `true` si no me queda ninguna salida de este grupo por publicar. */
 async function completarMiSalida(groupId: string): Promise<boolean> {
   if (!salidasPendientes().includes(groupId)) return true;
+  // T-392: trabada por la compuerta, primero hay que leer.
+  if (estaPendienteDeDrenaje(groupId)) await drainNow(groupId);
   await publishNow(groupId);
   await completarSalidasPendientes();
   return !salidasPendientes().includes(groupId);

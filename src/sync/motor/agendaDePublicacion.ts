@@ -12,7 +12,7 @@ import { estaPendienteDeDrenaje } from './pendingDrain';
 import { deviceId } from './cursor';
 import {
   marcarPublicacionPendiente, limpiarPublicacionPendiente, versionDePublicacion,
-  gruposConPublicacionPendiente, estaPublicacionPendiente, marcarSilencio, esSilenciosa,
+  gruposConPublicacionPendiente, estaPublicacionPendiente, marcarSilencio, esSilenciosa, salidasPendientes,
 } from './publicacionPendiente';
 
 /**
@@ -46,6 +46,19 @@ export function syncableGroupIds(): string[] {
   return useGroupStore.getState().groups
     .filter(g => !g.isDeleted && g.memberIds.some(esYo) && conClave.has(g.id))
     .map(g => g.id);
+}
+
+/**
+ * T-392: los que ya no sincronizo (borrados, o salí) pero tienen algo por
+ * contar y la compuerta de T-089 lo traba. Se leen hasta destrabarlos; sin
+ * marca o sin nada pendiente, dejan de leerse.
+ */
+export function gruposTrabados(): string[] {
+  const sincronizables = new Set(syncableGroupIds());
+  const porContar = new Set([...salidasPendientes(), ...gruposConPublicacionPendiente()]);
+  return [...porContar].filter(id => !sincronizables.has(id) && estaPendienteDeDrenaje(id)
+    && useGroupStore.getState().groups.some(g => g.id === id)
+    && Boolean(useGroupKeyStore.getState().getKey(id)));
 }
 
 const pendientes = new Map<string, ReturnType<typeof setTimeout>>();
