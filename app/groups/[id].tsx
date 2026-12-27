@@ -94,7 +94,7 @@ export default function GroupDetailScreen() {
   });
 
   const { handleShareInvite, handleLeave, handleExpel } = useAccionesDeGrupo({
-    group, currentUser, allExpenses, allPayments, getUserName,
+    group, currentUser, getUserName,
   });
 
   if (!group) {

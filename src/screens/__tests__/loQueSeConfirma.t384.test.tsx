@@ -106,7 +106,7 @@ describe('salir del grupo', () => {
     useAuthStore.setState({ currentUser: { id: 'ana', name: 'Ana' } as any });
     useExpenseStore.setState({ expenses: [] });
     const h = renderHook(() => useAccionesDeGrupo({
-      group: grupo, currentUser: { id: 'ana' } as any, allExpenses: [], allPayments: [], getUserName: id => id,
+      group: grupo, currentUser: { id: 'ana' } as any, getUserName: id => id,
     }));
     act(() => h.result.current.handleLeave());
   }
@@ -124,6 +124,33 @@ describe('salir del grupo', () => {
     pedirSalir();
     tocar();
     expect(salirDelGrupo).toHaveBeenCalledWith('g1', 'ana');
+  });
+});
+
+describe('expulsar', () => {
+  const siguenAdentro = () => useGroupStore.getState().getById('g1')!.memberIds;
+  function pedirExpulsion() {
+    useExpenseStore.setState({ expenses: [] });
+    const h = renderHook(() => useAccionesDeGrupo({
+      group: grupo, currentUser: { id: 'ana' } as any, getUserName: id => id,
+    }));
+    act(() => h.result.current.handleExpel('beto'));
+  }
+
+  it('si mientras tanto aparece una deuda, no expulsa y lo dice', () => {
+    pedirExpulsion();
+    const confirmacion = ultimo();
+    expect(confirmacion[0]).toContain('group_detail.expel_title');
+    llega(gasto('n1_e', 5000));
+    tocar(confirmacion);
+    expect(siguenAdentro()).toContain('beto');
+    expect(ultimo()[0]).toContain('group_detail.expel_blocked_title');
+  });
+
+  it('sin cambios, expulsa', () => {
+    pedirExpulsion();
+    tocar();
+    expect(siguenAdentro()).not.toContain('beto');
   });
 });
 

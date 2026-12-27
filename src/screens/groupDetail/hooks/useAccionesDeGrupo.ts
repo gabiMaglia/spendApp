@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import { hapticConfirmar, hapticExito } from '@/src/utils/haptics';
 import { formatMoney } from '@/src/constants/currencies';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
-import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { gruposParaDeudasAhora } from '@/src/store/gruposParaDeudas';
@@ -21,19 +20,17 @@ import { deudasDe, monedasConDeuda, tieneDeudaViva } from '@/src/algorithms/deud
 import {
   cuentasPorPersona, deudasDeGrupo, type CuentasConPersona,
 } from '@/src/screens/groupDetail/detalleDeGrupo';
-import type { Expense, Group, Payment, User } from '@/src/types/models';
+import type { Group, User } from '@/src/types/models';
 
 /**
  * Invitar por link, salir y expulsar: las acciones del detalle de grupo que
  * confirman con un `Alert`. T-223: salió de `app/groups/[id].tsx`.
  */
 export function useAccionesDeGrupo({
-  group, currentUser, allExpenses, allPayments, getUserName,
+  group, currentUser, getUserName,
 }: {
   group: Group | undefined;
   currentUser: User | null;
-  allExpenses: Expense[];
-  allPayments: Payment[];
   getUserName: (id: string) => string;
 }) {
   const { t } = useTranslation();
@@ -143,6 +140,27 @@ export function useAccionesDeGrupo({
     );
   }
 
+  /** El aviso que impide expulsar, o `null`. Lee los stores, como `frenoDeSalida`. */
+  function frenoDeExpulsion(groupId: string, yoId: string, uid: string): (() => void) | null {
+    const groups = gruposParaDeudasAhora();
+    const actual = groups.find(g => g.id === groupId);
+    if (!actual) return null;
+    const deudas = deudasDeGrupo(
+      useExpenseStore.getState().expenses, usePaymentStore.getState().payments, actual, groups,
+    );
+    // T-228: con deuda viva no se expulsa; se muestra cuánto y con quién.
+    if (!tieneDeudaViva(deudas, uid)) return null;
+    const conmigo = cuentasPorPersona(deudas, yoId).filter(c => c.userId === idCanonico(uid));
+    return () => Alert.alert(
+      t('group_detail.expel_blocked_title', { name: getUserName(uid) }),
+      conLineas(
+        t('group_detail.expel_blocked_body', { currencies: monedasConDeuda(deudas, uid).join(', ') }),
+        lineasDeCuentas(conmigo),
+      ),
+      [{ text: t('common.cancel'), style: 'cancel' }],
+    );
+  }
+
   /**
    * Expulsar (T-182). Sólo el creador la ve, y nunca sobre sí mismo — las dos
    * condiciones se chequean acá Y de nuevo adentro de `expulsar()`.
@@ -151,23 +169,10 @@ export function useAccionesDeGrupo({
     if (!group || !currentUser || !esYo(group.createdById) || uid === group.createdById) return;
     // En uno traspasado no hay deuda que lo frene y seguiría en el nuevo (T-380).
     if (rechazaAltas(group.id, currentUser.id, t)) return;
+    const freno = frenoDeExpulsion(group.id, currentUser.id, uid);
+    if (freno) { freno(); return; }
 
     const nombre = getUserName(uid);
-    const deudas = deudasDeGrupo(allExpenses, allPayments, group, useGroupStore.getState().groups);
-    // T-228: con deuda viva no se expulsa; se muestra cuánto y con quién.
-    if (tieneDeudaViva(deudas, uid)) {
-      const conmigo = cuentasPorPersona(deudas, currentUser.id).filter(c => c.userId === idCanonico(uid));
-      Alert.alert(
-        t('group_detail.expel_blocked_title', { name: nombre }),
-        conLineas(
-          t('group_detail.expel_blocked_body', { currencies: monedasConDeuda(deudas, uid).join(', ') }),
-          lineasDeCuentas(conmigo),
-        ),
-        [{ text: t('common.cancel'), style: 'cancel' }],
-      );
-      return;
-    }
-
     Alert.alert(
       t('group_detail.expel_title', { name: nombre }),
       t('group_detail.expel_body', { name: nombre }),
@@ -177,8 +182,10 @@ export function useAccionesDeGrupo({
           text: t('group_detail.expel_confirm'),
           style: 'destructive',
           onPress: () => {
-            // El traspaso de otro puede haber llegado con el aviso abierto.
+            // El traspaso o una deuda pueden haber llegado con el aviso abierto.
             if (rechazaAltas(group.id, currentUser.id, t)) return;
+            const ahora = frenoDeExpulsion(group.id, currentUser.id, uid);
+            if (ahora) { ahora(); return; }
             if (expulsar(group.id, uid) === 'ok') hapticExito();
           },
         },
