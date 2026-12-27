@@ -3,7 +3,7 @@
 > **BORRADOR TÉCNICO — no publicar sin revisar.**
 > Redactado el 2026-09-04 verificando el código, no de memoria: cada afirmación de acá se
 > comprobó contra el esquema del relay (`supabase/001_mailbox.sql`, `007_ttl_cron.sql`), el
-> armado del sobre (`src/sync/relaySync.ts`), el cifrado (`src/sync/envelopeCrypto.ts`) y los
+> armado del sobre (`src/sync/motor/relaySync.ts`), el cifrado (`src/sync/nucleo/envelopeCrypto.ts`) y los
 > permisos del manifest generado.
 >
 > **No soy abogado.** Esto describe con precisión lo que la app hace; la forma legal —jurisdicción,
@@ -12,7 +12,7 @@
 > exactamente el error que esta app ya cometió una vez (la pantalla de privacidad afirmaba tres
 > cosas falsas hasta el 2026-09-02).
 
-**Última actualización:** [fecha de publicación]
+**Última actualización:** 27 de diciembre de 2026
 **Contacto:** gab.maglia@gmail.com
 
 ---
@@ -86,18 +86,31 @@ paquetes. **Alguien de afuera no puede**, porque sin la clave el `topic` no se p
 el contenido descifrar.
 
 ### Cotizaciones de monedas
-Si tenés gastos en **más de una moneda**, la app pide la tabla de cotizaciones del día a un
+Si la app tiene que convertir entre monedas (porque tenés montos en más de una, o porque la moneda
+en la que ves tus totales o la de tu presupuesto es otra), pide la tabla de cotizaciones del día a un
 servicio público de terceros (`open.er-api.com`). Esa llamada **no manda ningún dato tuyo**: pide
 la tabla completa del dólar contra todas las monedas, sin decir quién sos ni qué gastos tenés.
 Como cualquier pedido a internet, ese servicio ve tu dirección IP.
 
-**Si usás una sola moneda, esa llamada no se hace nunca.**
+**Si no hay nada que convertir, esa llamada no se hace.**
 
 ### Otros terceros
 - **Supabase** aloja el buzón y las cuentas del buzón.
 - **Cloudflare Turnstile**: si entrás como invitado, una verificación contra bots. Cloudflare ve tu
   IP y datos técnicos del navegador interno de la app.
 - **Google**: al entrar con Google, la app descarga una vez tu foto de perfil desde sus servidores.
+- **Expo** y, para entregarlos, **Apple Push Notification service** en iPhone y **Firebase Cloud
+  Messaging** de Google en Android, si tenés activadas las notificaciones. Reciben la dirección de tu
+  teléfono y el texto fijo del aviso; nunca el contenido de tus grupos.
+
+### Avisos con la app cerrada
+Sólo si tenés activadas las notificaciones, el servidor guarda el **registro de tu teléfono**: su
+dirección de notificaciones (un token de Expo), las etiquetas de tus grupos —las mismas de los
+paquetes— y el idioma del aviso. No lleva tu mail ni tu identificador. Se borra al cerrar sesión o al
+borrar la cuenta, y si no se renueva vence solo a los 30 días. Para frenar repeticiones y abusos se
+anotan además la etiqueta del grupo, el dispositivo que publicó y la hora del último aviso (10
+minutos como máximo), un contador de altas por hora de tu cuenta (una hora) y el comprobante de
+entrega de cada aviso (24 horas).
 
 ---
 
@@ -116,12 +129,10 @@ quedan además en la cuenta del buzón (ver arriba). No los usamos para contacta
 |---|---|---|
 | **Cámara** | Escanear el QR de un contacto y sacarle la foto a un recibo | Sólo cuando tocás esas funciones |
 | **Fotos** | Elegir tu foto de perfil, con el selector del sistema (en Android no pide permiso de galería) | Sólo al elegirla |
-| **Notificaciones** | Avisarte de gastos nuevos, comentarios, pagos, restauraciones e invitaciones. **Se generan en tu teléfono**, no las manda un servidor | Si las aceptás |
+| **Notificaciones** | Avisarte de gastos nuevos, comentarios, pagos, restauraciones e invitaciones. Se generan en tu teléfono al sincronizar; con la app cerrada, el servidor manda un único aviso sin detalle («Hay novedades en tus grupos») | Si las aceptás |
 | **Internet / estado de red** | Dejar y buscar paquetes en el buzón | Al sincronizar |
 
-**La app NO pide micrófono, NO pide Bluetooth y NO pide ubicación.** La librería de conexión que
-usamos los traía de fábrica porque sirve también para videollamadas; los bloqueamos a propósito
-y hay un test automático que falla si vuelven.
+**La app NO pide micrófono, NO pide Bluetooth y NO pide ubicación.**
 
 ---
 
@@ -129,7 +140,7 @@ y hay un test automático que falla si vuelven.
 
 - **No hay publicidad** y no hay identificadores de publicidad.
 - **No hay analítica**: no medimos qué pantallas ves ni cuánto usás la app.
-- **No vendemos ni compartimos datos con nadie.** No hay con quién: no los tenemos.
+- **No vendemos ni compartimos datos con nadie.**
 - **No hay rastreo entre apps.**
 
 ---
@@ -140,18 +151,21 @@ Desde **Yo → Borrar cuenta** se borra, de tu teléfono:
 
 - todos tus gastos, grupos, pagos y movimientos personales;
 - tu perfil, tus preferencias y tus claves;
-- el vínculo entre tus cuentas de Google y Apple, si lo habías hecho.
+- el vínculo entre tus cuentas de Google y Apple, si lo habías hecho;
+- los datos del invitado que sumaste a la cuenta.
 
-Y del buzón se sacan **los paquetes que dejó este teléfono** y **tu cuenta del buzón** (mail,
-identificador, clave pública y contadores; `supabase/012_borrar_mi_cuenta.sql`), en el momento. En
-el buzón de cada grupo queda **un último aviso cifrado**: lo que este teléfono tenía del grupo y tu
-perfil ya como «Cuenta borrada», sin nombre, mail ni foto. **Caduca solo a los 30 días.** Si no
-hay internet, la app lo reintenta cuando la abras con conexión; tu cuenta del buzón se borra al
-final. Si dejar el aviso falla en 7 días distintos teniendo conexión, se borra igual, siempre que la
-app conserve tu sesión, y la app te dice que puede haber quedado algo sin limpiar. **Si volvés a entrar antes de que termine, el borrado se cancela** (lo ya borrado del
+Y del buzón se sacan **los paquetes que dejó este teléfono**, su registro de avisos y **tu cuenta del
+buzón** (mail, identificador, clave pública y contadores; `supabase/012_borrar_mi_cuenta.sql`).
+Con conexión se hace en el momento; si no la hay, o se llegó al límite de envíos, la app sigue cuando la abras con conexión. Tu cuenta del buzón se borra al final.
+
+En el buzón de cada grupo queda, cifrado, lo último que envía este teléfono: todos los datos de ese grupo que tenía (gastos, pagos, comentarios, integrantes) y tu perfil ya como «Cuenta borrada», sin tu nombre, tu mail ni tu foto. Si un contacto tuyo se sumó a un grupo en los últimos 30 días, también se le deja en su buzón la clave de ese grupo, cifrada. Todo eso caduca solo a los 30 días.
+
+Si el envío a tus grupos falla en 7 días distintos teniendo conexión (la espera por el límite de envíos no cuenta), la cuenta se borra igual, siempre que la app conserve tu sesión, y la app te avisa si pudo quedar algo sin limpiar. **Si volvés a entrar antes de que termine, el borrado se cancela** (lo ya borrado del
 teléfono no vuelve). Si la sesión se perdió no podemos borrar la cuenta: la app te avisa, y se
-resuelve entrando de nuevo y borrándola otra vez. Si ya no tenés la app,
-se pide por mail desde la cuenta y se borra a mano en un máximo de 30 días.
+resuelve entrando de nuevo y borrándola otra vez. Si ya no tenés la app o no podés usarla, se pide por
+mail desde la cuenta y se borra a mano en un máximo de 30 días.
+
+Si en el teléfono queda otra cuenta o un invitado, se guarda en él durante 30 días una huella de la cuenta borrada (no su identificador ni tus datos), sólo para que tus grupos la sigan viendo como “Cuenta borrada”. Mientras el borrado no termina, el teléfono guarda el identificador de la cuenta y lo que falta enviar a tus grupos, cifrado. Si el borrado se cancela o se abandona, eso se sigue intentando enviar hasta 30 días después de que lo pediste, y ahí se descarta.
 
 **Lo que ese botón no puede borrar, y hay que decirlo claro:**
 
@@ -159,20 +173,21 @@ se pide por mail desde la cuenta y se borra a mano en un máximo de 30 días.
    otras personas: borrarlos les rompería las cuentas a ellos. Van a seguir viendo esos
    movimientos. Tu **nombre y tu foto sí desaparecen**: al borrar la cuenta se avisa a tus grupos,
    y la próxima vez que sincronicen (dentro de los 30 días) vas a figurar como «Cuenta borrada».
-   Si se pierde la sesión, tus grupos no reciben el aviso y pueden seguir viendo tu nombre y tu foto; los paquetes del buzón vencen a los 30 días.
+   Si se pierde la sesión, puede que tus grupos no reciban el aviso y sigan viendo tu nombre y tu foto; los paquetes del buzón vencen a los 30 días.
 2. **Los paquetes que dejó otra instalación de la app.** Si reinstalaste, o si tenías la app en
    otro teléfono, esos paquetes ya no se pueden sacar desde acá: la llave que prueba que son tuyos
    vive en el teléfono que los dejó. **Caducan solos a los 30 días**, como todos.
 
-**Período de retención adicional:** los paquetes cifrados del buzón se borran solos **a los 30
-días** de haber llegado, se hayan leído o no. Es el único dato que sobrevive al borrado de la
-cuenta fuera de los teléfonos de tus grupos, y no lo podemos leer.
+**Cuánto queda guardado en el servidor:** los paquetes cifrados del buzón se borran solos **a los 30
+días** de haber llegado, se hayan leído o no, y no los podemos leer. Si la baja del registro de avisos
+no llegó al servidor, ese registro vence también a los 30 días; lo que se anota para no repetir avisos
+se borra en 24 horas como máximo.
 
 **Si tenías deudas abiertas**, borrar la cuenta no las cancela: los movimientos que las respaldan
 siguen en los teléfonos de tu grupo. No los podemos borrar y no los borramos — son la cuenta de
 otra persona.
 
-Si ya no tenés la app, escribinos a gab.maglia@gmail.com **desde el mail de tu cuenta** de Google o
+Si ya no tenés la app o no podés usarla, escribinos a gab.maglia@gmail.com **desde el mail de tu cuenta** de Google o
 Apple: borramos tu cuenta del buzón (mail, identificador, clave pública y contadores) en un máximo
 de 30 días y te avisamos. Lo que está en tu teléfono o en los de tus grupos no lo podemos tocar.
 

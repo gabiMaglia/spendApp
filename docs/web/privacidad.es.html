@@ -36,7 +36,7 @@
 <body>
 <p class="idiomas"><a href="privacidad.en.html">English</a> <a href="privacidad.pt.html">Português</a></p>
 <h1>Política de privacidad</h1>
-<p class="fecha">HushSplit · actualizada el 5 de diciembre de 2026</p>
+<p class="fecha">HushSplit · actualizada el 27 de diciembre de 2026</p>
 
 <h2>Lo corto</h2>
 <p>
@@ -99,9 +99,9 @@ mails, no los usamos para publicidad y no los compartimos con nadie.</p>
       vez tu foto de perfil desde los servidores de Google.</li>
   <li><strong>Cloudflare Turnstile</strong>, si entrás como invitado: una verificación contra bots.
       Cloudflare ve tu dirección IP y datos técnicos del navegador interno de la app.</li>
-  <li><strong>Cotizaciones de monedas</strong>: si tenés gastos en más de una moneda, la app pide la
-      tabla del día a un servicio público (open.er-api.com). No manda ningún dato tuyo; como
-      cualquier pedido a internet, ese servicio ve tu IP. Con una sola moneda, no se hace nunca.</li>
+  <li><strong>Cotizaciones de monedas</strong>: si la app tiene que convertir entre monedas (porque tenés montos en más de una, o porque la moneda en la que ves tus totales o la de tu presupuesto es otra), pide la tabla del día a un
+      servicio público (open.er-api.com). No manda ningún dato tuyo; como cualquier pedido a internet,
+      ese servicio ve tu IP. Si no hay nada que convertir, esa llamada no se hace.</li>
   <li><strong>Expo</strong> (el servicio de notificaciones de la plataforma con la que está hecha la
       app) y, para entregarlas, <strong>Apple Push Notification service</strong> en iPhone y
       <strong>Firebase Cloud Messaging</strong> de Google en Android, si tenés activadas las
@@ -130,15 +130,20 @@ mails, no los usamos para publicidad y no los compartimos con nadie.</p>
 
 <h2>Borrar tu cuenta</h2>
 <p>
-  Desde <strong>Yo → Borrar cuenta</strong> se borra de tu teléfono todo lo de esa cuenta; del
-  buzón, los paquetes que dejó ese teléfono (queda
-  un último aviso cifrado para tus grupos, sin tu nombre ni tu foto, durante 30 días como máximo); y <strong>tu cuenta del buzón</strong>: mail,
-  identificador, clave pública y contadores, y el registro de avisos de ese teléfono. Si no hay internet en ese momento, la app reintenta lo del
-  servidor cuando la abras con conexión (si volvés a entrar antes de que termine, el borrado se
-  cancela; si se perdió la sesión, te avisa para que entres y la borres de nuevo). Si ya no tenés la app, escribinos desde el
-  mail de tu cuenta y la borramos. Los detalles, y lo que no se puede borrar, están en la
+  Desde <strong>Yo → Borrar cuenta</strong> se borra de tu teléfono todo lo de esa cuenta, incluidos
+  los datos del invitado que sumaste a la cuenta; del buzón, los paquetes que dejó ese teléfono, el registro de avisos de ese teléfono y
+  <strong>tu cuenta del buzón</strong>: mail, identificador, clave pública y contadores. Con conexión se hace en el momento; si no la hay, o se llegó al límite de envíos, la app sigue cuando la abras con conexión. Tu cuenta del buzón se borra al final.
+</p>
+<p>En el buzón de cada grupo queda, cifrado, lo último que envía este teléfono: todos los datos de ese grupo que tenía (gastos, pagos, comentarios, integrantes) y tu perfil ya como «Cuenta borrada», sin tu nombre, tu mail ni tu foto. Si un contacto tuyo se sumó a un grupo en los últimos 30 días, también se le deja en su buzón la clave de ese grupo, cifrada. Todo eso caduca solo a los 30 días.</p>
+<p>
+  Si el envío a tus grupos falla en 7 días distintos teniendo conexión (la espera por el límite de envíos no cuenta), la cuenta se borra igual, siempre que la app conserve tu sesión, y la app te avisa si pudo quedar algo sin limpiar. Si volvés a entrar antes de que termine, el borrado se cancela. Si se perdió la sesión, te
+  avisa para que entres y la borres de nuevo. Si se pierde la sesión, puede que tus grupos no reciban el aviso y sigan viendo tu nombre y tu foto; los paquetes del buzón vencen a los 30 días.
+</p>
+<p>Si en el teléfono queda otra cuenta o un invitado, se guarda en él durante 30 días una huella de la cuenta borrada (no su identificador ni tus datos), sólo para que tus grupos la sigan viendo como “Cuenta borrada”. Mientras el borrado no termina, el teléfono guarda el identificador de la cuenta y lo que falta enviar a tus grupos, cifrado. Si el borrado se cancela o se abandona, eso se sigue intentando enviar hasta 30 días después de que lo pediste, y ahí se descarta.</p>
+<p>
+  Si ya no tenés la app o no podés usarla, escribinos desde el mail de tu cuenta y la borramos. Los
+  detalles, y lo que no se puede borrar, están en la
   <a href="borrar-cuenta.es.html">página de borrado de cuenta</a>.
-  Si se pierde la sesión, tus grupos no reciben el aviso y pueden seguir viendo tu nombre y tu foto; los paquetes del buzón vencen a los 30 días.
 </p>
 
 <h2>Preguntas</h2>

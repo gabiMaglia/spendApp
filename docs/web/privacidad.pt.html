@@ -36,7 +36,7 @@
 <body>
 <p class="idiomas"><a href="privacidad.es.html">Español</a> <a href="privacidad.en.html">English</a></p>
 <h1>Política de privacidade</h1>
-<p class="fecha">HushSplit · atualizada em 5 de dezembro de 2026</p>
+<p class="fecha">HushSplit · atualizada em 27 de dezembro de 2026</p>
 
 <h2>O resumo</h2>
 <p>
@@ -99,9 +99,9 @@ não usamos para publicidade e não compartilhamos com ninguém.</p>
       sua foto de perfil dos servidores do Google.</li>
   <li><strong>Cloudflare Turnstile</strong>, se você entra como convidado: uma verificação contra
       robôs. A Cloudflare vê seu endereço IP e dados técnicos do navegador interno do app.</li>
-  <li><strong>Cotações de moedas</strong>: se você tem despesas em mais de uma moeda, o app pede a
-      tabela do dia a um serviço público (open.er-api.com). Não envia nenhum dado seu; como qualquer
-      pedido à internet, esse serviço vê seu IP. Com uma moeda só, isso nunca acontece.</li>
+  <li><strong>Cotações de moedas</strong>: se o app precisa converter entre moedas (porque você tem valores em mais de uma, ou porque a moeda em que você vê seus totais ou a do seu orçamento é outra), ele pede a tabela do dia a um
+      serviço público (open.er-api.com). Não envia nenhum dado seu; como qualquer pedido à internet,
+      esse serviço vê seu IP. Se não há nada para converter, isso não acontece.</li>
   <li><strong>Expo</strong> (o serviço de notificações da plataforma com que o app é feito) e, para
       entregá-las, o <strong>Apple Push Notification service</strong> no iPhone e o
       <strong>Firebase Cloud Messaging</strong> do Google no Android, se as notificações estiverem
@@ -131,15 +131,20 @@ não usamos para publicidade e não compartilhamos com ninguém.</p>
 
 <h2>Excluir sua conta</h2>
 <p>
-  Em <strong>Eu → Excluir conta</strong> se apaga do seu telefone tudo dessa conta; da caixa, os
-  pacotes que esse telefone deixou (fica um
-  último aviso criptografado para seus grupos, sem seu nome nem sua foto, por no máximo 30 dias); e <strong>sua conta da caixa</strong>: e-mail, identificador,
-  chave pública e contadores, além do registro de avisos desse telefone. Se não houver internet nesse momento, o app tenta de novo a parte
-  do servidor quando você o abrir com conexão (se você entrar de novo antes de terminar, a exclusão é
-  cancelada; se a sessão foi perdida, ele avisa para você entrar e apagar de novo). Se você não tem mais o app, escreva para nós do
-  e-mail da sua conta e nós a apagamos. Os detalhes, e o que não pode ser apagado, estão na
+  Em <strong>Eu → Excluir conta</strong> se apaga do seu telefone tudo dessa conta, incluindo
+  os dados do convidado que você somou à conta; da caixa, os pacotes que esse telefone deixou, o registro de avisos desse telefone e
+  <strong>sua conta da caixa</strong>: e-mail, identificador, chave pública e contadores. Com conexão isso é feito na hora; sem ela, ou se o limite de envios foi atingido, o app continua quando você o abrir com conexão. Sua conta da caixa é apagada por último.
+</p>
+<p>Na caixa de cada grupo fica, criptografado, o último envio deste telefone: todos os dados desse grupo que ele tinha (despesas, pagamentos, comentários, integrantes) e seu perfil já como «Conta excluída», sem seu nome, seu e-mail nem sua foto. Se um contato seu entrou em um grupo nos últimos 30 dias, a chave desse grupo também é deixada na caixa dele, criptografada. Tudo isso expira sozinho em 30 dias.</p>
+<p>
+  Se o envio aos seus grupos falhar em 7 dias diferentes com conexão (a espera pelo limite de envios não conta), a conta é apagada mesmo assim, desde que o app ainda tenha sua sessão, e o app avisa se algo pode ter ficado sem limpar. Se você entrar de novo antes de terminar, a exclusão é cancelada. Se a sessão foi perdida,
+  ele avisa para você entrar e apagar de novo. Se a sessão for perdida, seus grupos podem não receber o aviso e continuar vendo seu nome e sua foto; os pacotes da caixa expiram em 30 dias.
+</p>
+<p>Se no telefone ficar outra conta ou um convidado, fica guardada nele por 30 dias uma impressão da conta excluída (não o identificador nem seus dados), só para que seus grupos continuem vendo-a como “Conta excluída”. Enquanto a exclusão não termina, o telefone guarda o identificador da conta e o que falta enviar aos seus grupos, criptografado. Se a exclusão for cancelada ou abandonada, o app continua tentando enviar até 30 dias depois do seu pedido, e então descarta.</p>
+<p>
+  Se você não tem mais o app ou não consegue usá-lo, escreva para nós do e-mail da sua conta e nós a
+  apagamos. Os detalhes, e o que não pode ser apagado, estão na
   <a href="borrar-cuenta.pt.html">página de exclusão de conta</a>.
-  Se a sessão for perdida, seus grupos não recebem o aviso e podem continuar vendo seu nome e sua foto; os pacotes da caixa expiram em 30 dias.
 </p>
 
 <h2>Perguntas</h2>
