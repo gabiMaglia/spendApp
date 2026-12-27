@@ -1,4 +1,5 @@
 import { AppState } from 'react-native';
+import type { RecurringExpense } from '@/src/types/models';
 import { useAuthStore } from './authStore';
 import { flushScopedWrites, intentarVaciado } from './userScope';
 import { useGroupStore } from './groupStore';
@@ -312,21 +313,8 @@ function generarAlVolver(): () => void {
   return () => { cancelar(); sub.remove(); };
 }
 
-/**
- * Materializa los gastos recurrentes vencidos de la cuenta activa.
- *
- * No hay servidor ni tarea de fondo: esto corre al abrir la app, al cambiar de
- * cuenta y al volver a ella otro día. Es idempotente (cada plantilla recuerda su último vencimiento), así
- * que llamarlo de más no duplica nada.
- *
- * `sinTope`: el grupo al que no le corre el tope de gastos, porque se está por
- * traspasar o por frenar una de sus plantillas.
- */
-export function applyDueRecurring(now: number = Date.now(), sinTope?: string): boolean {
-  const templates = useRecurringStore.getState().recurring;
-  if (templates.length === 0) return false;
-  diaMaterializado = diaDe(Date.now());
-
+/** Las plantillas que hoy pueden generar. */
+function queGeneran(templates: RecurringExpense[], sinTope?: string): RecurringExpense[] {
   // Una plantilla que apunta a un grupo archivado (incluido el archivado
   // irrevocable por límite, T-058) no puede seguir generando gastos: no hay
   // pantalla que la deje escribir ahí, y sin este filtro esta vía —que no pasa
@@ -342,8 +330,39 @@ export function applyDueRecurring(now: number = Date.now(), sinTope?: string): b
   const gastos = useExpenseStore.getState().expenses;
   const lleno = (groupId: string) => groupId !== sinTope
     && estaBloqueado(gastos.filter(e => e.groupId === groupId && !e.isDeleted).length);
-  const templatesActivas = templates.filter(t =>
+  return templates.filter(t =>
     t.groupId === '' || (!isArchived(t.groupId) && !borrados.has(t.groupId) && !lleno(t.groupId)));
+}
+
+/**
+ * ¿Frenar esta plantilla va a cargar cuotas vencidas? Mismas reglas que
+ * `applyDueRecurring`, sin escribir nada.
+ */
+export function cargariaVencidas(plantilla: RecurringExpense): boolean {
+  const r = materializeRecurring(queGeneran([plantilla], plantilla.groupId), Date.now(), rostersVigentes());
+  const hay = new Set([
+    ...useExpenseStore.getState().expenses.map(e => e.id),
+    ...usePersonalStore.getState().entries.map(e => e.id),
+  ]);
+  return [...r.expenses, ...r.personalEntries].some(e => !hay.has(e.id));
+}
+
+/**
+ * Materializa los gastos recurrentes vencidos de la cuenta activa.
+ *
+ * No hay servidor ni tarea de fondo: esto corre al abrir la app, al cambiar de
+ * cuenta y al volver a ella otro día. Es idempotente (cada plantilla recuerda su último vencimiento), así
+ * que llamarlo de más no duplica nada.
+ *
+ * `sinTope`: el grupo al que no le corre el tope de gastos, porque se está por
+ * traspasar o por frenar una de sus plantillas.
+ */
+export function applyDueRecurring(now: number = Date.now(), sinTope?: string): boolean {
+  const templates = useRecurringStore.getState().recurring;
+  if (templates.length === 0) return false;
+  diaMaterializado = diaDe(Date.now());
+
+  const templatesActivas = queGeneran(templates, sinTope);
 
   const { expenses, personalEntries, updatedTemplates, problems } = materializeRecurring(templatesActivas, now, rostersVigentes());
   for (const p of problems) anotarProblemaUnaVez(p);
