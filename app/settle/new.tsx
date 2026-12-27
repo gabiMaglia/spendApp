@@ -21,7 +21,7 @@ import { useExpenseStore } from '@/src/store/expenseStore';
 import { hapticSeleccionar } from '@/src/utils/haptics';
 import { esYo, miIdEnElGrupo } from '@/src/store/identityAlias';
 import { useColors } from '@/src/skins/useSkin';
-import { hintDe, puedeGuardarSaldo } from '@/src/screens/settle/saldoDeGrupo';
+import { destinatariosDelSaldo, hintDe, puedeGuardarSaldo } from '@/src/screens/settle/saldoDeGrupo';
 import { useDeudaDelPar } from '@/src/screens/settle/hooks/useDeudaDelPar';
 import { useGuardarSaldo } from '@/src/screens/settle/hooks/useGuardarSaldo';
 import { SelectorModoSaldo } from '@/src/screens/settle/components/SelectorModoSaldo';
@@ -146,6 +146,8 @@ function SaldarEnGrupo() {
   const exceedsMax = excedeElTope(amount, tope);
   const canSave    = !decimalesNoAdmitidos && puedeGuardarSaldo({ amount, exceedsMax, fromId, toId, groupId, grupoArchivado });
 
+  const destinatarios = destinatariosDelSaldo(modoTodo, acreedores, amount, toId);
+
   const { handleSave, momento } = useGuardarSaldo({
     canSave, exceedsMax, currentUser, modoTodo, acreedores, amount,
     groupId, fromId, toId, currency, date, addPayment,
@@ -224,7 +226,7 @@ function SaldarEnGrupo() {
 
           <TarjetaTransferencia
             fromId={fromId}
-            toId={toId}
+            toIds={destinatarios}
             onPressFrom={isPrefilled ? undefined : () => setShowFrom(true)}
             onPressTo={isPrefilled ? undefined : () => setShowTo(true)}
           />

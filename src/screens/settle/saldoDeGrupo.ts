@@ -2,6 +2,7 @@ import { formatMoney } from '@/src/constants/currencies';
 import type { CurrencyCode } from '@/src/constants/currencies';
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
 import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
+import { repartoParejo, type Acreedor } from '@/src/algorithms/repartoSaldo';
 import { idCanonico } from '@/src/store/identityAlias';
 import type { Balance, Expense, Group, Payment } from '@/src/types/models';
 
@@ -9,6 +10,18 @@ import type { Balance, Expense, Group, Payment } from '@/src/types/models';
  * Lógica pura de «Saldar deuda». T-223: salió de `app/settle/new.tsx` tal
  * cual; los montos son enteros en menor unidad (ADR-002).
  */
+
+/**
+ * A quién se le paga lo que hay en pantalla. En modo «todo» sale del mismo
+ * reparto que escribe el guardado (T-358); sin monto todavía, son todos.
+ */
+export function destinatariosDelSaldo(
+  modoTodo: boolean, acreedores: Acreedor[], amount: number, toId: string,
+): string[] {
+  if (!modoTodo) return [toId];
+  const reparto = repartoParejo(acreedores, amount);
+  return (reparto.length > 0 ? reparto : acreedores).map(r => r.userId);
+}
 
 /** Balances reales del grupo en esta moneda: gastos MENOS lo ya pagado. */
 export function balancesEnMoneda(
