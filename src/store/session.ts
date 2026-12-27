@@ -5,6 +5,7 @@ import { useArchiveStore } from './archiveStore';
 import { useExpenseStore } from './expenseStore';
 import { usePaymentStore } from './paymentStore';
 import { useUserStore } from './userStore';
+import { ponerNombreAMisPerfilesViejos } from './misPerfilesViejos';
 import { usePersonalStore } from './personalStore';
 import { useRecurringStore } from './recurringStore';
 import { useCommentStore } from './commentStore';
@@ -192,6 +193,7 @@ export function rehidratarTrasFusion(cuentaDestino: string): void {
   const user = useAuthStore.getState().currentUser;
   if (user) useUserStore.getState().addOrUpdateUser(user);
   void marcarConTopic(useGroupKeyStore.getState().keys.map(k => k.groupId));
+  ponerNombreAMisPerfilesViejos();
   void startRelay();
 }
 

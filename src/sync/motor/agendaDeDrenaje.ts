@@ -5,6 +5,7 @@ import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useCommentStore } from '@/src/store/commentStore';
 import { flushScopedWrites } from '@/src/store/userScope';
+import { revisarMisPerfilesViejos } from '@/src/store/misPerfilesViejos';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { snapshot, noticesFor, type Snapshot } from '@/src/services/syncNotices';
 import { announce } from '@/src/services/notifications';
@@ -76,6 +77,7 @@ export async function drainNow(groupId: string, alLeer?: (leido: boolean) => voi
     // T-089: sólo se limpia con el buzón leído hasta el final (`r.completo`).
     if (r.completo) {
       terminarRelectura(topic);
+      revisarMisPerfilesViejos(groupId); // T-338: con el buzón leído entero
       const estabaTrabado = estaPendienteDeDrenaje(groupId);
       limpiarPendienteDeDrenaje(groupId);
       // T-252: una publicación que `publishNow` cortó por `pending_drain` no se
