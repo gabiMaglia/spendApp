@@ -8,7 +8,12 @@ jest.mock('@/src/sync/motor/relayEngine', () => ({
   deviceId: () => 'dev', reiniciarSyncPorCambioDeCuenta: jest.fn(), anunciarMiTarjeta: jest.fn(),
 }));
 
+import { act, renderHook } from '@testing-library/react-native';
 import { applyDueRecurring } from '@/src/store/session';
+import { movimientosDerivados, derivadosDelGrupo } from '@/src/algorithms/movimientosDerivados';
+import { cuotaHeredada } from '@/src/algorithms/cuotasHeredadas';
+import { useGroupsTotalBalance } from '@/src/store/selectoresDeDeuda';
+import { envolver } from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
 import { traspasarGrupo } from '@/src/services/groupTraspaso';
 import { metricasDelMes } from '@/src/algorithms/metricasDelMes';
 import { gruposConGasto } from '@/src/algorithms/quienPone';
@@ -180,4 +185,69 @@ it('una cuota sin plantilla heredera se cuenta como siempre, y un id ilegible ta
     splits: [{ userId: 'b', amount: 1000, isPaid: false }],
   }));
   expect(casilleros({ ...t, expenses: [...t.expenses, ...sueltas] }).leDeben).toBe(52000);
+});
+
+/** Un sobre suelto por el topic de `topic`, como lo armaría un cliente modificado. */
+const crudo = (t: Telefono, topic: string, tipo: 'recurring' | 'expenses', registro: unknown) => hacer(t, () =>
+  applyDelta(acotarDeltaAlGrupo(envolver(tipo, [registro] as never, 'c'), topic), t.user!.id));
+
+const enNuevo = (t: Telefono, nuevo: string) => t.recurring.filter(r => r.groupId === nuevo && !r.isDeleted);
+
+it('B1: una heredera plantada en el grupo viejo no ocupa la de verdad', () => {
+  const { t: a, nuevo } = traspasar(con('a'));
+  let b = con('b');
+  for (const id of [`de_n1_abc~${nuevo}`, `de_n1_abc~${'z'.repeat(36)}`]) {
+    b = crudo(b, 'g-viejo', 'recurring', tpl({ id, amount: 999999 }));
+    // Tampoco con el grupo nuevo declarado, si entra por el viejo.
+    b = crudo(b, 'g-viejo', 'recurring', tpl({ id: `${id}x`, groupId: nuevo, amount: 999999 }));
+  }
+  b = enviar(a, b);
+  expect(enNuevo(b, nuevo).map(r => r.amount)).toEqual([30000]);
+});
+
+it('B1: una falsa en el viejo no cuenta como heredera', () => {
+  const groups = [
+    grupo({ supersededByGroupId: 'g-nuevo' }), grupo({ id: 'g-nuevo', createdAt: d(1, 20) }),
+  ];
+  const cuota = gasto({ id: `rec_de_n1_abc_${d(2, 10)}` });
+  useRecurringStore.setState({ recurring: [tpl({ id: 'de_n1_abc~g-nuevo' }), tpl({ id: 'de_n1_abc~otra' })] });
+  expect(cuotaHeredada(cuota, groups)).toBe(false);
+  useRecurringStore.setState({ recurring: [tpl({ id: 'de_n1_abc~otra', groupId: 'g-nuevo' })] });
+  expect(cuotaHeredada(cuota, groups)).toBe(true);
+});
+
+it.each([
+  ['borrada y absurda', 99999999999999, true],
+  ['de la regla pero lejana', d(12, 10), false],
+  ['de una fecha que la regla no da', d(1, 21), false],
+])('B2: una cuota basura en el viejo (%s) no corre el alta ni anula la recurrente', (_n, at, isDeleted) => {
+  const basura = gasto({ id: `rec_de_n1_abc_${at}`, amount: 1, date: at, createdAt: at, isDeleted });
+  const inicial = con('a');
+  let { t: a, nuevo } = traspasar({ ...inicial, expenses: [...inicial.expenses, basura] });
+  expect(a.groups.find(g => g.id === nuevo)!.createdAt).toBe(d(1, 20));
+  expect(enNuevo(a, nuevo)[0]!.lastMaterializedAt).toBe(d(1, 10));
+  reloj(d(3, 15));
+  a = abrir(a);
+  expect(a.expenses.filter(e => e.groupId === nuevo && e.id.startsWith('rec_'))).toHaveLength(2);
+});
+
+it('O1: Personal cuenta la cuota una vez, también al congelar el grupo', () => {
+  const { a, b } = escenario();
+  const conLaDeB = enviar(b, a, ['g-viejo']);
+  usar(conLaDeB);
+  const f = { expenses: conLaDeB.expenses, payments: [], groups: conLaDeB.groups, me: 'a' };
+  const deFebrero = (es: { date: number; amount: number }[]) =>
+    es.filter(e => new Date(e.date).getUTCMonth() === 1).reduce((t, e) => t + e.amount, 0);
+  expect(deFebrero(movimientosDerivados(f))).toBe(30000);
+  expect(deFebrero(derivadosDelGrupo({ ...f, groupId: 'g-viejo' }))).toBe(0);
+});
+
+it('O6: la pantalla se recalcula cuando llega la heredera', () => {
+  const { b, nuevo } = escenario();
+  usar({ ...b, recurring: b.recurring.filter(r => r.groupId !== nuevo) });
+  const r = renderHook(() => useGroupsTotalBalance('b'));
+  const debe = () => r.result.current.reduce((n, x) => n + x.youOwe, 0);
+  expect(debe()).toBe(80000);
+  act(() => applyDelta(acotarDeltaAlGrupo(envolver('recurring', enNuevo(b, nuevo), 'a'), nuevo), 'b'));
+  expect(debe()).toBe(65000);
 });

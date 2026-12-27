@@ -1,6 +1,4 @@
 import { v4 as uuidv4 } from 'uuid';
-import { idHeredado } from '@/src/algorithms/cuotasHeredadas';
-import { origenRecurrenteDe, type OrigenRecurrente } from '@/src/algorithms/derivedRecurring';
 import type { Group } from '@/src/types/models';
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
 import { buildCarryOverExpenses } from '@/src/algorithms/groupCarryOver';
@@ -9,14 +7,15 @@ import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { anotarSucesorVisto, useArchiveStore } from '@/src/store/archiveStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
-import { useRecurringStore } from '@/src/store/recurringStore';
 import { announceGroupToContacts } from '@/src/sync/motor/relayEngine';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { truncar, MAX_TEXTO_CORTO } from '@/src/sync/nucleo/topes';
 import { applyDueRecurring } from '@/src/store/session';
-import { flushScopedWrites } from '@/src/store/userScope';
 import { recordError } from './errorLog';
+import {
+  MARGEN_DE_CUOTA_MS, cuotasGeneradas, recrearRecurrentes,
+} from './recurrentesDelTraspaso';
 import { schedulePublish } from '@/src/store/publicarGrupo';
 import { conAlta, rosterDe } from '@/src/algorithms/roster';
 
@@ -66,33 +65,6 @@ function candidatoTruncado(base: string, n: number): string {
 }
 
 /**
- * Conserva calendario, reparto, pagador, pausa y hasta dónde generó. El id es
- * nuevo: mover la plantilla no llegaba a los demás teléfonos.
- */
-function recrearRecurrentes(
-  viejoId: string, nuevoId: string, createdById: string, generadas: OrigenRecurrente[],
-): void {
-  const { recurring, addRecurring, removeRecurring } = useRecurringStore.getState();
-  const ahora = syncedNow();
-  for (const vieja of recurring.filter(r => r.groupId === viejoId && !r.isDeleted)) {
-    const { k: _k, s: _s, rev: _rev, ...datos } = vieja;
-    // Una cuota que otro creó con el reloj adelantado ya se trasladó: no se repite.
-    const yaGeneradas = generadas.filter(c => c.templateId === vieja.id).map(c => c.vencimiento);
-    const lastMaterializedAt = yaGeneradas.length > 0
-      ? Math.max(vieja.lastMaterializedAt ?? 0, ...yaGeneradas)
-      : vieja.lastMaterializedAt;
-    addRecurring({
-      ...datos, id: idHeredado(vieja.id, nuevoId), groupId: nuevoId, lastMaterializedAt,
-      createdById, createdAt: ahora, updatedAt: ahora,
-    });
-    removeRecurring(vieja.id);
-  }
-  // El alta y la baja van al disco ya, junto con el resto del traspaso.
-  flushScopedWrites();
-  schedulePublish(nuevoId, undefined, { silenciosa: true });
-}
-
-/**
  * Traspasa un grupo a uno nuevo (T-058, PO 2026-09-20): no copia los gastos
  * viejos — cierra el balance del grupo viejo en uno o más `Expense` de
  * traspaso (uno por moneda, `buildCarryOverExpenses`) dentro del grupo
@@ -121,12 +93,7 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   const libro = libroDeDeudas(grupoViejo, { groups: useGroupStore.getState().groups, expenses, payments });
   const balances = calculateBalancesByCurrency(libro.expenses, libro.payments, grupoViejo.memberIds);
 
-  const plantillas = new Set(useRecurringStore.getState().recurring
-    .filter(r => r.groupId === grupoViejo.id && !r.isDeleted).map(r => r.id));
-  const generadas = expenses.filter(e => e.groupId === grupoViejo.id).flatMap(e => {
-    const origen = origenRecurrenteDe(e.id);
-    return origen && plantillas.has(origen.templateId) ? [origen] : [];
-  });
+  const generadas = cuotasGeneradas(grupoViejo.id, ahora + MARGEN_DE_CUOTA_MS);
   const nombresExistentes = useGroupStore.getState().groups
     .filter(g => !g.isDeleted)
     .map(g => g.name);
