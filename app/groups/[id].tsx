@@ -7,10 +7,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { Typography } from '@/src/constants/typography';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
+import { rechazaAltas } from '@/src/services/grupoCerrado';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
-import { useUserStore } from '@/src/store/userStore';
-import { useGroupExpenseCount, useGrupoArchivado } from '@/src/store/selectors';
+import { useGroupExpenseCount, useGrupoArchivado, useNombres } from '@/src/store/selectors';
 import { useTotalesDelGrupo } from '@/src/store/selectoresDeDeuda';
 import { useGroupSyncFailure } from '@/src/hooks/useSyncFailure';
 import { useManifestGap } from '@/src/hooks/useManifestGap';
@@ -56,7 +56,7 @@ export default function GroupDetailScreen() {
   const allGroups    = useGroupStore(s => s.groups);
 
   const allPayments = usePaymentStore(s => s.payments);
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
 
   const [inviteVisible, setInviteVisible] = useState(false);
   const { handleAddContact, handleAddMemberSinApp } = useAltaDeMiembro(group, () => setInviteVisible(false), inviteVisible);
@@ -180,7 +180,7 @@ export default function GroupDetailScreen() {
         onClose={() => setMenuVisible(false)}
         group={group}
         currentUser={currentUser}
-        onAddPerson={() => setInviteVisible(true)}
+        onAddPerson={() => { if (!rechazaAltas(group.id, currentUser?.id, t)) setInviteVisible(true); }}
         onShareInvite={() => { void handleShareInvite(); }}
         onLeave={handleLeave}
         lineasDeDeudas={avisoDeDeudas}

@@ -13,8 +13,7 @@ import { esYo } from '@/src/store/identityAlias';
 import { contarSinVer } from '@/src/screens/activity/utils/sinVer';
 import { useMarcarActividadVista } from '@/src/screens/activity/hooks/useMarcarActividadVista';
 import { useAuthStore } from '@/src/store/authStore';
-import { useUserStore } from '@/src/store/userStore';
-import { useActivityFeed } from '@/src/store/selectors';
+import { useActivityFeed, useNombres } from '@/src/store/selectors';
 import { TabHeader } from '@/src/components/TabHeader';
 import { useHeaderPadding, useLimiteContenido } from '@/src/components/CollapsibleHeader';
 
@@ -49,7 +48,7 @@ export default function ActivityScreen() {
   const limiteContenido = useLimiteContenido();
   const c = useColors();
   const { currentUser } = useAuthStore();
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
   const { scrollHandler, progress, contenidoMinimo, alMedirScroll } = useHeaderColapsable();
   // Aero: la barra flota sobre el contenido; su alto queda libre abajo (T-227).
   const barra = useRellenoBarraPestanas();

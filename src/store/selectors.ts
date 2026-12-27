@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
+import i18n from '@/src/i18n';
 import { useShallow } from 'zustand/react/shallow';
 import type { CurrencyCode } from '@/src/constants/currencies';
-import type { Expense, Payment, PersonalEntry } from '@/src/types/models';
+import type { Expense, Payment, PersonalEntry, User } from '@/src/types/models';
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
 import { familiaDeTraspaso, libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { contactosConHistorial } from '@/src/algorithms/historialConContacto';
@@ -74,6 +75,38 @@ export function useGroupExpenseCount(groupId: string): number {
 // Se suscribe al dato y no a `isArchived`: archivarse con la pantalla abierta la repinta.
 export function useGrupoArchivado(groupId: string | undefined): boolean {
   return useArchiveStore(s => !!groupId && s.isArchived(groupId));
+}
+
+// ── Nombres al día ─────────────────────────────────────────────────────────
+
+// Vive fuera de React a propósito: el compilador borra las dependencias que un
+// hook declara y no usa, y la función quedaba memorizada para siempre (T-364).
+type Nombres = (id: string) => string;
+
+const firmas = new WeakMap<User[], string>();
+let ultimo: { clave: string; nombres: Nombres } | undefined;
+
+// Una vez por lista de usuarios: zustand corre el selector en cada render.
+function firmaDeNombres(users: User[]): string {
+  let firma = firmas.get(users);
+  if (firma === undefined) {
+    firma = JSON.stringify(users.map(u => [u.id, u.deletedAt ? null : u.name])
+      .sort(([a], [b]) => String(a).localeCompare(String(b))));
+    firmas.set(users, firma);
+  }
+  return firma;
+}
+
+/** La misma función mientras no cambie ningún par id-nombre ni el idioma. */
+function seleccionarNombres({ users }: { users: User[] }): Nombres {
+  const clave = `${i18n.language} ${firmaDeNombres(users)}`;
+  if (ultimo?.clave !== clave) ultimo = { clave, nombres: id => useUserStore.getState().getUserName(id) };
+  return ultimo.nombres;
+}
+
+/** `getUserName` que cambia de identidad cuando cambia algún nombre. */
+export function useNombres(): Nombres {
+  return useUserStore(seleccionarNombres);
 }
 
 // ── Te deben / Debés, deuda direccional y balances por persona ────────────────
@@ -181,7 +214,7 @@ export function useActivityFeed(currentUserId: string): ActivityKind[] {
   const expenses      = useExpenseStore(s => s.expenses);
   const payments      = usePaymentStore(s => s.payments);
   const personalEntries = usePersonalStore(s => s.entries);
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
 
   return useMemo(() => {
     // Solo grupos donde participa el usuario
@@ -260,5 +293,5 @@ export function useActivityFeed(currentUserId: string): ActivityKind[] {
     return events
       .sort((a, b) => b._ts - a._ts)
       .map(({ _ts: _ignored, ...rest }) => rest as ActivityKind);
-  }, [groups, expenses, payments, personalEntries, currentUserId]);
+  }, [groups, expenses, payments, personalEntries, currentUserId, getUserName]);
 }

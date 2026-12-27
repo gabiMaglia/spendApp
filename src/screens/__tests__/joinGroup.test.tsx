@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 import JoinGroupScreen from '@/app/groups/join';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
@@ -114,4 +114,21 @@ describe('T-354 · link ya canjeado por quien ya no está en el grupo', () => {
     const { queryByText } = render(<JoinGroupScreen />);
     expect(queryByText('join.used_title')).toBeNull();
   });
+});
+
+it('T-364: el grupo llega con la pantalla abierta y deja de ofrecer unirse', () => {
+  useGroupKeyStore.setState({ keys: [] });
+  // Otro token: el de arriba ya quedó anotado como canjeado.
+  const { useLocalSearchParams } = jest.requireMock('expo-router');
+  useLocalSearchParams.mockReturnValue({
+    ...useLocalSearchParams(), t: 'bb'.repeat(32),
+  });
+  const r = render(<JoinGroupScreen />);
+  expect(r.getByText('join.accept')).toBeTruthy();
+  act(() => {
+    useGroupStore.setState({
+      groups: [{ id: '550e8400-e29b-41d4-a716-446655440000', memberIds: ['ana'], isDeleted: false } as unknown as Group],
+    });
+  });
+  expect(r.queryByText('join.accept') === null).toBe(true);
 });

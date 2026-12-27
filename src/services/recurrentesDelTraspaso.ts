@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { idHeredado, tieneHeredera } from '@/src/algorithms/cuotasHeredadas';
 import { origenRecurrenteDe, type OrigenRecurrente } from '@/src/algorithms/derivedRecurring';
 import { dueSlots } from '@/src/algorithms/recurrence';
+import { materializeRecurring } from '@/src/services/materializeRecurring';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
@@ -10,7 +11,7 @@ import { schedulePublish } from '@/src/store/publicarGrupo';
 import { flushScopedWrites, readScoped, writeScoped } from '@/src/store/userScope';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { syncedNow } from '@/src/utils/syncedClock';
-import type { RecurringExpense } from '@/src/types/models';
+import type { Group, RecurringExpense } from '@/src/types/models';
 
 /** T-331: qué pasa con las plantillas recurrentes cuando se traspasa un grupo. */
 
@@ -31,6 +32,13 @@ const vivasDe = (groupId: string): RecurringExpense[] =>
 export function anotarTraspaso(viejo: string, nuevo: string): void {
   const diario: Diario = { viejo, nuevo, plantillas: vivasDe(viejo).map(r => r.id) };
   writeScoped(storage, DIARIO, JSON.stringify(diario));
+}
+
+/** Las que el traspaso va a cargar antes de cortar y todavía no están. */
+export function cuotasEnEspera(grupo: Group, ahora: number): number {
+  const ya = new Set(useExpenseStore.getState().expenses.map(e => e.id));
+  return materializeRecurring(vivasDe(grupo.id), ahora, { [grupo.id]: grupo.memberIds })
+    .expenses.filter(e => !ya.has(e.id)).length;
 }
 
 /**

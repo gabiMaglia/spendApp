@@ -49,9 +49,10 @@ export default function JoinGroupScreen() {
 
   const params = useLocalSearchParams();
   const currentUser = useAuthStore(s => s.currentUser);
-  const getById = useGroupStore(s => s.getById);
 
   const invite = useMemo(() => inviteFromParams(params as Record<string, unknown>), [params]);
+  // Se suscribe a la copia: el grupo puede llegar con la pantalla abierta.
+  const copia = useGroupStore(s => (invite ? s.getById(invite.groupId) : undefined));
   const [estado, setEstado] = useState<Estado>('listo');
   const vivo = useRef(true);
 
@@ -68,12 +69,11 @@ export default function JoinGroupScreen() {
 
   const yaSoyMiembro = Boolean(
     invite && currentUser &&
-    getById(invite.groupId)?.memberIds.some(esYo),
+    copia?.memberIds.some(esYo),
   );
 
   // T-354: ya entré con este link y no estoy (salí o me sacaron). Sin copia ni
   // clave, o con una baja posterior al canje; con clave y sin copia, está bajando.
-  const copia = invite ? getById(invite.groupId) : undefined;
   const linkGastado = Boolean(
     invite && joinYaUsado(invite.token) && (copia
       ? miBajaEn(copia) > bajaAlCanjear(invite.token)
