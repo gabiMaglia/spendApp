@@ -2,6 +2,7 @@ import type { CurrencyCode } from '@/src/constants/currencies';
 import { convertMinor, type FxCache } from '@/src/services/fx';
 import { toMonthKey } from '@/src/store/personalStore';
 import { nextMonth } from '@/src/utils/monthLabel';
+import { mesDeArrastre } from '@/src/utils/toMonthKey';
 import type { PersonalBudget, PersonalEntry } from '@/src/types/models';
 
 export type ResultadoArrastre =
@@ -71,8 +72,9 @@ export type Cierre = {
   faltan: CurrencyCode[];
 };
 
+// Uno borrado cuenta: volver a cerrarlo lo resucitaría (T-326).
 const yaArrastrado = (entries: readonly PersonalEntry[], month: string) =>
-  entries.some(e => !e.isDeleted && e.kind === 'carryover' && toMonthKey(e.date) === month);
+  entries.some(e => e.kind === 'carryover' && mesDeArrastre(e) === month);
 
 /**
  * Cierra mes por mes desde `desde` hasta el anterior a `hasta`, acumulando: el

@@ -5,7 +5,7 @@ import { mismaPersona } from '@/src/store/identityAlias';
 import {
   ensureIdentity, ensureWrapKeypair,
   savePendingJoin, removePendingJoin, listInvites, listPendingJoins, marcarJoinEnviado,
-  msDesdePrimerReclamo,
+  msDesdePrimerReclamo, marcarJoinUsado,
 } from '@/src/store/identityStore';
 import { sendEnvelope, fetchSince } from '@/src/sync/adaptadores/supabase/relay';
 import {
@@ -225,6 +225,7 @@ async function redeem(grant: InviteGrant, invite: GroupInvite, myUserId: string)
     }
     // El ingreso por link está cerrado: o ya la teníamos, o decide el usuario
     // desde el aviso.
+    marcarJoinUsado(invite);
     removePendingJoin(invite.token);
     // T-172 (ítem 2, ronda 2/5): el ingreso cerró bien, así que un aviso de
     // demora que hubiera salido para este token queda contradiciendo un
@@ -249,6 +250,7 @@ async function redeem(grant: InviteGrant, invite: GroupInvite, myUserId: string)
   useGroupKeyStore.getState().adoptKeys([
     { groupId: grant.groupId, key: clave, epoch: grant.epoch },
   ]);
+  marcarJoinUsado(invite);
   removePendingJoin(invite.token);
   // T-172 (ítem 2, ronda 2/5): mismo motivo que arriba — el ingreso acaba de
   // completarse de verdad, no puede quedar un aviso diciendo lo contrario.

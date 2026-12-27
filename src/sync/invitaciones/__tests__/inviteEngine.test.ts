@@ -12,7 +12,7 @@ import { useExpenseStore } from '@/src/store/expenseStore';
 import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
 import { fromHex } from '@/src/sync/nucleo/hexBytes';
 import {
-  ensureIdentity, ensureWrapKeypair, saveInvite, listPendingJoins,
+  ensureIdentity, ensureWrapKeypair, saveInvite, listPendingJoins, findInviteToken,
 } from '@/src/store/identityStore';
 import { useAuthStore } from '@/src/store/authStore';
 import { useUserStore } from '@/src/store/userStore';
@@ -385,6 +385,67 @@ describe('T-347 · el grupo todavía no se leyó (restaurado o reingresado)', ()
 
     expect(await betoEntra(invite)).toEqual(['g1']);
     expect(useGroupStore.getState().getById('g1')!.memberIds).toContain(BETO.id);
+  });
+});
+
+describe('T-354 · restaurado y sin leer: admitir no pisa lo que pasó después del respaldo', () => {
+  /** Ana publica `despues` del grupo, restaura el respaldo viejo y llega el reclamo de Beto. */
+  async function reclamoTrasRestaurar(despues: Partial<Group>): Promise<GroupInvite> {
+    const { invite } = anaInvita();
+    useGroupStore.setState({ groups: [{ ...grupo([ANA.id]), ...despues }] });
+    expect((await publishToGroup('g1', ANA.id, deviceId())).ok).toBe(true);
+    usar('beto', BETO);
+    await publishClaim(invite, 'dev-beto');
+    usar('ana', ANA);
+    useGroupStore.setState({ groups: [grupo([ANA.id])] });
+    await marcarConTopic(['g1']);
+    return invite;
+  }
+
+  const delGrupo = () => useGroupStore.getState().getById('g1')!;
+  const entregas = async (invite: GroupInvite) =>
+    (relayMock.__buzones.get(await deriveInviteTopic(invite.token)) ?? []).filter(e => e.sender === deviceId());
+
+  it('el renombrado posterior al respaldo se conserva y el que entra queda', async () => {
+    const invite = await reclamoTrasRestaurar({ name: 'Viaje al sur', updatedAt: 2_000 });
+
+    await processInvite(invite, deviceId());
+
+    expect(delGrupo().name).toBe('Viaje al sur');
+    expect(delGrupo().memberIds).toContain(BETO.id);
+    expect(await entregas(invite)).toHaveLength(1);
+  });
+
+  it('un grupo borrado después del respaldo no revive ni entrega la clave', async () => {
+    const invite = await reclamoTrasRestaurar({ isDeleted: true, updatedAt: 2_000 });
+
+    await processInvite(invite, deviceId());
+
+    expect(delGrupo().isDeleted).toBe(true);
+    expect(delGrupo().memberIds).not.toContain(BETO.id);
+    expect(await entregas(invite)).toHaveLength(0);
+  });
+
+  it('si me expulsaron después del respaldo, no entrego la clave', async () => {
+    const invite = await reclamoTrasRestaurar({
+      memberIds: [], miembros: { [ANA.id]: { estado: 'out' as const, at: 5_000 } }, updatedAt: 2_000,
+    });
+
+    await processInvite(invite, deviceId());
+
+    expect(delGrupo().memberIds).not.toContain(BETO.id);
+    expect(await entregas(invite)).toHaveLength(0);
+  });
+
+  it('sin poder leer no suma a nadie ni consume la invitación', async () => {
+    const invite = await reclamoTrasRestaurar({});
+    const k = useGroupKeyStore.getState().getKey('g1')!;
+    relayMock.__estado.noSeLee.add(await deriveTopic(fromHex(k.key), k.epoch));
+
+    await processInvite(invite, deviceId());
+
+    expect(delGrupo().memberIds).toEqual([ANA.id]);
+    expect(findInviteToken('g1', invite.token)?.claimedBy).toBeUndefined();
   });
 });
 

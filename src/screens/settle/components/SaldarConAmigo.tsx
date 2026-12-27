@@ -34,7 +34,7 @@ export function SaldarConAmigo({ amigoId }: { amigoId: string }) {
     <SafeAreaView edges={[]} style={[styles.safe, { backgroundColor: c.bg }]}>
       <DetailHeader icon="close" title={t('settle.title')} onBack={() => router.back()} />
       <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: Spacing[4] + relleno }]}>
-        <TarjetaTransferencia fromId={yo} toId={amigoId} onPressFrom={undefined} onPressTo={undefined} />
+        <TarjetaTransferencia fromId={yo} toIds={[amigoId]} onPressFrom={undefined} onPressTo={undefined} />
 
         {pagos.length === 0 ? (
           <Text style={[Typography.bodyM, { color: c.textSecondary }]}>{t('settle.friend_nothing')}</Text>

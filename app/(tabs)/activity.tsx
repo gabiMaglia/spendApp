@@ -67,7 +67,7 @@ export default function ActivityScreen() {
   const vistaHasta = useSettingsStore(s => s.actividadVistaHasta);
   const todayNewCount = contarSinVer(todayEvents, vistaHasta, esYo);
   useMarcarActividadVista();
-  const trustFor = useActivityTrust(filteredFeed);
+  const trustFor = useActivityTrust(visibles);
 
   useContadorDeRenders('Actividad', {
     feedCount: feed.length, filteredCount: filteredFeed.length, activeFilter, query,

@@ -11,6 +11,7 @@ import { useRecurringStore } from './recurringStore';
 import { useCommentStore } from './commentStore';
 import { useGroupKeyStore } from './groupKeyStore';
 import { purgeMergedScopes } from './accountLink';
+import { secretosViejos } from '@/src/sync/contactos/buzonesViejos';
 import { adoptarMonedaDelPresupuesto } from '@/src/services/monedaDelPresupuesto';
 import { migrarReplicadosUnaVez } from '@/src/services/runMigrateReplicated';
 import { startRelay, reiniciarSyncPorCambioDeCuenta } from '@/src/sync/motor/relayEngine';
@@ -144,6 +145,8 @@ function hidratarDatosDeCuentaActiva(): void {
   migrarReplicadosUnaVez();
 
   // Limpieza tardía de scopes fusionados que ya pasaron el período de gracia.
+  // Antes se copian los secretos de contacto que viven en ellos (T-353).
+  secretosViejos();
   purgeMergedScopes();
 }
 

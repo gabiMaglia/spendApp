@@ -8,6 +8,7 @@ import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { useGroupStore } from '@/src/store/groupStore';
 import type { Balance, Expense, Group, Payment } from '@/src/types/models';
 import { balancesEnMoneda } from '@/src/screens/settle/saldoDeGrupo';
+import { esYo } from '@/src/store/identityAlias';
 
 /**
  * Cuánto se debe en el grupo elegido y entre el par elegido, y el autollenado
@@ -75,14 +76,15 @@ export function useDeudaDelPar({
    */
   /**
    * A quiénes les debo en ESTE grupo (ADR-006, decisión 2).
+   * Con «De:» en otra persona queda vacío: «todo» registra MIS pagos (PLA-10).
    *
    * Con más de un acreedor, saldar de a uno obliga a repetir la operación
    * tantas veces como personas — y a acordarse de todas. El modo "todo" las
    * cubre de una.
    */
   const acreedores = useMemo(
-    () => acreedoresSinCompensar(deudas, currentUserId, currency),
-    [deudas, currentUserId, currency],
+    () => (esYo(fromId) ? acreedoresSinCompensar(deudas, currentUserId, currency) : []),
+    [deudas, fromId, currentUserId, currency],
   );
   const deudaEnGrupo = totalAdeudado(acreedores);
 

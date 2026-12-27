@@ -22,7 +22,7 @@ import { useExpenseStore } from '@/src/store/expenseStore';
 import { hapticSeleccionar } from '@/src/utils/haptics';
 import { esYo, miIdEnElGrupo } from '@/src/store/identityAlias';
 import { useColors } from '@/src/skins/useSkin';
-import { hintDe, puedeGuardarSaldo } from '@/src/screens/settle/saldoDeGrupo';
+import { destinatariosDelSaldo, hintDe, puedeGuardarSaldo } from '@/src/screens/settle/saldoDeGrupo';
 import { useDeudaDelPar } from '@/src/screens/settle/hooks/useDeudaDelPar';
 import { useGuardarSaldo } from '@/src/screens/settle/hooks/useGuardarSaldo';
 import { SelectorModoSaldo } from '@/src/screens/settle/components/SelectorModoSaldo';
@@ -138,11 +138,15 @@ function SaldarEnGrupo() {
     group, allExpenses, allPayments, currency, groupId, fromId, toId,
     currentUserId: currentUser?.id ?? '', setAmountMinor,
   });
-  const [modoTodo, setModoTodo] = useState(false);
+  const [eligioTodo, setModoTodo] = useState(false);
+  // Sólo vale mientras el selector está a la vista (más de un acreedor mío).
+  const modoTodo = eligioTodo && acreedores.length > 1;
 
   const tope       = modoTodo ? deudaEnGrupo : topeDelSaldo(deudaTotal, maxAmount);
   const exceedsMax = excedeElTope(amount, tope);
   const canSave    = !decimalesNoAdmitidos && puedeGuardarSaldo({ amount, exceedsMax, fromId, toId, groupId, grupoArchivado });
+
+  const destinatarios = destinatariosDelSaldo(modoTodo, acreedores, amount, toId);
 
   const { handleSave, momento } = useGuardarSaldo({
     canSave, exceedsMax, currentUser, modoTodo, acreedores, amount,
@@ -154,6 +158,7 @@ function SaldarEnGrupo() {
     const g = groups.find(x => x.id === id);
     const mems = g?.memberIds ?? [];
     setGroupId(id);
+    setModoTodo(false);
     if (!isPrefilled) {
       const newFrom = mems.some(esYo) ? miIdEnElGrupo(mems) : (mems[0] ?? '');
       const newTo   = mems.filter(uid => uid !== newFrom)[0] ?? '';
@@ -166,9 +171,21 @@ function SaldarEnGrupo() {
     setShowGroup(false);
   }
 
+  // Elegir a quién es pagarle a esa persona: se sale de «todo», y lo que se
+  // guarda es lo que se ve.
+  function handleToChange(id: string) {
+    hapticSeleccionar();
+    setToId(id);
+    // Con la misma persona el par no cambia y nadie repondría su monto.
+    if (modoTodo && id === toId) setAmountMinor(deudaTotal);
+    setModoTodo(false);
+    setShowTo(false);
+  }
+
   function handleFromChange(id: string) {
     hapticSeleccionar();
     setFromId(id);
+    setModoTodo(false);
     if (toId === id) setToId(members.filter(uid => uid !== id)[0] ?? '');
     setShowFrom(false);
   }
@@ -209,7 +226,7 @@ function SaldarEnGrupo() {
 
           <TarjetaTransferencia
             fromId={fromId}
-            toId={toId}
+            toIds={destinatarios}
             onPressFrom={isPrefilled ? undefined : () => setShowFrom(true)}
             onPressTo={isPrefilled ? undefined : () => setShowTo(true)}
           />
@@ -248,7 +265,7 @@ function SaldarEnGrupo() {
         members={members} fromId={fromId} onFromChange={handleFromChange}
         showTo={showTo} onCloseTo={() => setShowTo(false)}
         toOptions={toOptions} toId={toId}
-        onToChange={uid => { hapticSeleccionar(); setToId(uid); setShowTo(false); }}
+        onToChange={handleToChange}
         showDate={showDate} onCloseDate={() => setShowDate(false)}
         date={date}
         onDateChange={d => { hapticSeleccionar(); setDate(d); }}
