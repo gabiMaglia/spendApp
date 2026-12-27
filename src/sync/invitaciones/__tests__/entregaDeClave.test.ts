@@ -8,6 +8,7 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useAuthStore } from '@/src/store/authStore';
 import { guardarEntrega, listarEntregas, type Entrega } from '@/src/store/entregasStore';
 import { salirDelGrupo } from '@/src/services/salirDelGrupo';
+import { borrarCopiaDeGrupo } from '@/src/services/borrarCopiaDeGrupo';
 import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
 import { fromHex } from '@/src/sync/nucleo/hexBytes';
 import type { Group } from '@/src/types/models';
@@ -273,5 +274,17 @@ describe('T-356 · pedidos viejos del mismo grupo', () => {
     usar('ana', ANA);
     await processInvite(ultimo, deviceId());
     expect(await betoLee(ultimo)).toBe(clave);
+  });
+});
+
+describe('T-356 · con T-360: borrar la copia no descarta pedidos', () => {
+  it('el pedido de un link nuevo sobrevive a borrarCopiaDeGrupo (llegada de una clave reenviada)', async () => {
+    const { invite } = anaInvita();
+    usar('beto', BETO);
+    await publishClaim(invite, 'dev-beto');
+
+    borrarCopiaDeGrupo('g1');
+
+    expect(listPendingJoins().map(i => i.token)).toEqual([invite.token]);
   });
 });
