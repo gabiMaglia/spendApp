@@ -31,17 +31,6 @@ describe('quien enlaza estando en el grupo', () => {
     expect(comoLoVeAna(INVITADO.id)).toBe('Roberto');
   });
 
-  it('quien ya había enlazado con la versión anterior se arregla al abrir la app', async () => {
-    await invitadoAdentro();
-    enlazar(GOOGLE);
-    // Como quedaba antes: el perfil viejo con el nombre de invitado.
-    const viejo = useUserStore.getState().getUserById(INVITADO.id)!;
-    useUserStore.getState().addOrUpdateUser({ ...viejo, name: 'Invitado' });
-    rehydrateForActiveUser();
-    await sincronizar();
-    expect(comoLoVeAna(INVITADO.id)).toBe('Beto');
-  });
-
   it('abrir la app de nuevo no vuelve a sellar el perfil', async () => {
     await invitadoAdentro();
     enlazar(GOOGLE);
@@ -57,11 +46,11 @@ describe('quien enlaza estando en el grupo', () => {
     expect(useUserStore.getState().getUserById(INVITADO.id)).toBeUndefined();
   });
 
-  it('el nombre de relleno no pisa al que ya se ve', async () => {
+  it('quien se llama como un relleno igual propaga su cambio de nombre', async () => {
     await invitadoAdentro();
     enlazar(GOOGLE);
-    actualizarMiPerfil({ name: 'Usuario' });
-    expect(useUserStore.getState().getUserById(INVITADO.id)!.name).toBe('Beto');
+    actualizarMiPerfil({ name: 'Guest' });
+    expect(useUserStore.getState().getUserById(INVITADO.id)!.name).toBe('Guest');
   });
 });
 

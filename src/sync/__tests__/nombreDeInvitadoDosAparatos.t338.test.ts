@@ -6,13 +6,15 @@ import {
   reiniciarTelefonos, mockAgenda, INVITADO, GOOGLE, tomar, clonarAparato, enlazar, publicar, comoLoVeAna, invitadoAdentro,
   type Aparato,
 } from '@/src/test-utils/telefonosDeInvitado';
-import { drainGroup } from '@/src/sync/motor/relaySync';
+import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
+import { createSecureStorage } from '@/src/utils/secureStorage';
 import { applyDelta } from '@/src/sync/adaptadores/hushsplit/applyDelta';
 import { rehydrateForActiveUser } from '@/src/store/session';
 import { useAuthStore } from '@/src/store/authStore';
 import { useUserStore } from '@/src/store/userStore';
+import { useGroupStore } from '@/src/store/groupStore';
 import { actualizarMiPerfil } from '@/src/store/miPerfil';
-import { ponerNombreAMisPerfilesViejos } from '@/src/store/misPerfilesViejos';
+import { ponerNombreAMisPerfilesViejos, revisarMisPerfilesViejos } from '@/src/store/misPerfilesViejos';
 import type { User } from '@/src/types/models';
 
 beforeEach(reiniciarTelefonos);
@@ -28,7 +30,7 @@ async function publicarLoProgramado(): Promise<number> {
 /** El aparato baja lo nuevo y publica sólo lo que eso le haya programado. */
 async function turno(cual: Aparato): Promise<number> {
   tomar(cual);
-  await drainGroup('grupo-1', useAuthStore.getState().currentUser!.id, `d-${cual}`, 0);
+  await drainNow('grupo-1');
   return publicarLoProgramado();
 }
 
@@ -108,39 +110,116 @@ describe('dos aparatos de la misma cuenta (T-338)', () => {
   });
 });
 
-describe('cuándo se reescribe el perfil viejo (T-338)', () => {
-  it.each(['Invitado', 'Guest', 'Convidado'])('si llega uno más nuevo llamado «%s», lo vuelve a sellar', async name => {
+/** Como quedó en la 1.0.9: enlazado, el perfil viejo como invitado, y sin haber releído. */
+function volverA109(name = 'Invitado'): void {
+  ponerEnElViejo({ name });
+  const gk = createSecureStorage('groupkeys');
+  for (const k of gk.getAllKeys()) if (k.startsWith('cursor::v2::') || k.startsWith('releyendo::')) gk.delete(k);
+  createSecureStorage('auth').delete(`perfiles_viejos_v1::u:${useAuthStore.getState().currentUser!.id}`);
+}
+
+async function abrir(): Promise<number> {
+  rehydrateForActiveUser();
+  return publicarLoProgramado();
+}
+
+/** Lee el buzón como el motor y publica lo que eso haya programado. */
+async function leerElBuzon(): Promise<number> {
+  await drainNow('grupo-1');
+  return publicarLoProgramado();
+}
+
+describe('un aparato sin actualizar no deshace «Cuenta borrada» (B-2)', () => {
+  it.each([
+    ['sin haber bajado la baja', false],
+    ['habiéndola bajado ya la 1.0.9', true],
+  ])('%s', async (_n, laBajo) => {
     await enlazadoYPublicado();
-    const entrante = perfilViejo().updatedAt + 60_000;
-    recibirDelViejo({ name, updatedAt: entrante });
+    clonarAparato();
+    tomar('inv2');
+    volverA109();
+    tomar('inv');
+    const cuando = Date.now() + 1000;
+    const baja = { name: 'Cuenta borrada', deletedAt: cuando, updatedAt: cuando };
+    ponerEnElViejo(baja);
+    await publicar('grupo-1');
+    mockAgenda.clear();
+    await turno('ana');
+    tomar('inv2');
+    // La 1.0.9 descarta el perfil propio y avanza SU cursor, que ya no se usa.
+    if (laBajo) createSecureStorage('groupkeys').set('cursor::un-topic', '999');
+
+    expect(await abrir()).toBe(0);
+    expect(await leerElBuzon()).toBe(0);
+    actualizarMiPerfil({ name: 'Roberto' });
+    expect(await publicarLoProgramado()).toBe(0);
+    await turno('ana');
+    tomar('ana');
+    expect(useUserStore.getState().getUserById(INVITADO.id)!.deletedAt).toBe(cuando);
+  });
+});
+
+describe('quien ya venía enlazado se arregla al leer el buzón, una sola vez (T-338)', () => {
+  it.each(['Invitado', 'Guest', 'Convidado'])('desde «%s»: no al abrir, sí al terminar de leer', async name => {
+    await enlazadoYPublicado();
+    volverA109(name);
+    expect(await abrir()).toBe(0);
+    expect(perfilViejo().name).toBe(name);
+    expect(await leerElBuzon()).toBe(1);
     expect(perfilViejo().name).toBe('Beto');
-    expect(perfilViejo().updatedAt).toBeGreaterThan(entrante);
-    expect(mockAgenda.size).toBe(1);
+    expect(comoLoVeAna(INVITADO.id)).toBe('Invitado');
+    await turno('ana');
+    expect(comoLoVeAna(INVITADO.id)).toBe('Beto');
   });
 
-  it.each(['Guest', 'Convidado'])('al abrir arregla el que quedó como «%s»', async name => {
+  it('leer un grupo donde el perfil viejo no está no lo toca', async () => {
     await enlazadoYPublicado();
-    ponerEnElViejo({ name });
-    rehydrateForActiveUser();
+    volverA109();
+    useGroupStore.getState().addGroup({
+      ...useGroupStore.getState().getById('grupo-1')!, id: 'grupo-2',
+      memberIds: ['otra-persona'], miembros: { 'otra-persona': { estado: 'in', at: 1 } },
+    });
+    revisarMisPerfilesViejos('grupo-2');
+    expect(perfilViejo().name).toBe('Invitado');
+    revisarMisPerfilesViejos('grupo-1');
     expect(perfilViejo().name).toBe('Beto');
+  });
+
+  it('la segunda lectura del mismo grupo ya no reescribe', async () => {
+    await enlazadoYPublicado();
+    await leerElBuzon();
+    ponerEnElViejo({ name: 'Invitado' });
+    expect(await leerElBuzon()).toBe(0);
+    expect(perfilViejo().name).toBe('Invitado');
   });
 
   it('un nombre elegido por la persona no se pisa solo, pero sí al renombrarse', async () => {
     await enlazadoYPublicado();
-    ponerEnElViejo({ name: 'Tito' });
-    rehydrateForActiveUser();
+    volverA109('Tito');
+    await leerElBuzon();
     actualizarMiPerfil({ avatar: 'data:image/jpeg;base64,AAAA' });
     expect(perfilViejo().name).toBe('Tito');
     expect(mockAgenda.size).toBe(0);
     actualizarMiPerfil({ name: 'Roberto' });
     expect(perfilViejo().name).toBe('Roberto');
+    expect(mockAgenda.size).toBe(1);
+  });
+});
+
+describe('cuándo no se reescribe (T-338)', () => {
+  it('el renombre sella por encima del sello anterior aunque haya quedado adelante', async () => {
+    await enlazadoYPublicado();
+    const adelante = Date.now() + 120_000;
+    ponerEnElViejo({ updatedAt: adelante });
+    actualizarMiPerfil({ name: 'Roberto' });
+    expect(perfilViejo().updatedAt).toBeGreaterThan(adelante);
   });
 
   it('con la cuenta propia marcada como borrada no escribe nada', async () => {
     await enlazadoYPublicado();
     ponerEnElViejo({ name: 'Invitado' });
     useAuthStore.getState().setUser({ ...useAuthStore.getState().currentUser!, deletedAt: 5 });
-    ponerNombreAMisPerfilesViejos();
+    ponerNombreAMisPerfilesViejos({ renombre: true });
     expect(perfilViejo().name).toBe('Invitado');
     expect(mockAgenda.size).toBe(0);
   });
@@ -153,12 +232,19 @@ describe('cuándo se reescribe el perfil viejo (T-338)', () => {
     expect(mockAgenda.size).toBe(0);
   });
 
-  it('si llega la baja no reescribe, aunque acá siga como invitado', async () => {
+  it('vista una baja, no se reescribe nunca más', async () => {
     await enlazadoYPublicado();
-    ponerEnElViejo({ name: 'Invitado' });
     expect(perfilViejo().deletedAt).toBeUndefined();
     recibirDelViejo({ name: 'Cuenta borrada', deletedAt: 5 });
-    expect(perfilViejo().name).toBe('Invitado');
+    actualizarMiPerfil({ name: 'Roberto' });
+    expect(perfilViejo().name).toBe('Beto');
+    expect(mockAgenda.size).toBe(0);
+  });
+
+  it('recibir un relleno más nuevo no reescribe por sí solo', async () => {
+    await enlazadoYPublicado();
+    recibirDelViejo({ name: 'Invitado' });
+    expect(perfilViejo().name).toBe('Beto');
     expect(mockAgenda.size).toBe(0);
   });
 });

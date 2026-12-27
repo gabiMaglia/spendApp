@@ -173,7 +173,6 @@ export function rehydrateForActiveUser(): void {
   // usuario, y así se persista en el namespace correcto.
   const user = useAuthStore.getState().currentUser;
   if (user) useUserStore.getState().addOrUpdateUser(user);
-  ponerNombreAMisPerfilesViejos();
 }
 
 /**

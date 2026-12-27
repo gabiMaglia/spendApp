@@ -7,8 +7,9 @@ import { publishClaim, processAllInvites } from '@/src/sync/invitaciones/inviteE
 import { reintentarReclamos } from '@/src/sync/invitaciones/reclamosPendientes';
 import { createInvite, type GroupInvite } from '@/src/sync/invitaciones/groupInvite';
 import { processAllContactInvites } from '@/src/sync/contactos/contactInviteEngine';
-import { drainGroup, publishToGroup } from '@/src/sync/motor/relaySync';
-import { limpiarPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
+import { publishToGroup } from '@/src/sync/motor/relaySync';
+import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
+import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 import { ofrecerFusionDeInvitado } from '@/src/screens/auth/cuentaDeLogin';
 import { rehydrateForActiveUser } from '@/src/store/session';
 import { useAuthStore, recordGuestAccount } from '@/src/store/authStore';
@@ -90,6 +91,8 @@ export function tomar(cual: Aparato): void {
   enMano = cual;
   useAuthStore.getState().hydrate();
   rehydrateForActiveUser();
+  // Cada teléfono con su id: es el que excluye el drenaje al leer lo ajeno.
+  createSecureStorage('groupkeys').set('device_id', `d-${cual}`);
 }
 
 export const usuario = (id: string, name: string, authProvider: User['authProvider'] = 'google'): User => ({
@@ -123,7 +126,7 @@ export async function vuelta(): Promise<void> {
   await reintentarReclamos(d);
   const adoptados = await processAllInvites(d);
   await processAllContactInvites(d);
-  for (const g of adoptados) await drainGroup(g, useAuthStore.getState().currentUser!.id, d, 0);
+  for (const g of adoptados) await drainNow(g);
 }
 
 const CLAVE = 'ab'.repeat(32);
@@ -186,8 +189,9 @@ export async function correr(orden: Orden, pedido: () => Promise<boolean>): Prom
 /** Como el motor: primero lee el buzón y recién ahí publica (T-347). */
 export async function publicar(grupo: string): Promise<void> {
   const uid = useAuthStore.getState().currentUser!.id;
-  await drainGroup(grupo, uid, `d-${enMano}`, 0);
-  limpiarPendienteDeDrenaje(grupo);
+  await drainNow(grupo);
+  // Una marca puesta con la lectura en vuelo la descarta; el motor vuelve a leer.
+  if (estaPendienteDeDrenaje(grupo)) await drainNow(grupo);
   expect((await publishToGroup(grupo, uid, `d-${enMano}`)).ok).toBe(true);
 }
 
@@ -196,7 +200,7 @@ export async function sincronizar(): Promise<void> {
   tomar('inv');
   await publicar('grupo-1');
   tomar('ana');
-  await drainGroup('grupo-1', ANA.id, 'd-ana', 0);
+  await drainNow('grupo-1');
 }
 
 export const comoLoVeAna = (id: string) => {
