@@ -10,7 +10,8 @@ import { usePersonalStore } from '@/src/store/personalStore';
 import { useAuthStore, pendingGuestAccountId, clearGuestAccount } from '@/src/store/authStore';
 import { useSettingsStore } from '@/src/store/settingsStore';
 import { useEntryGateStore, __resetEntryGate } from '@/src/store/entryGateStore';
-import { writeScoped } from '@/src/store/userScope';
+import { writeScoped, flushScopedWrites } from '@/src/store/userScope';
+import { subscribeSessionRehydrate } from '@/src/store/session';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { barrerScope } from '@/src/store/accountLink';
 import { recargarAlias } from '@/src/store/identityAlias';
@@ -21,6 +22,8 @@ import type { Group, User } from '@/src/types/models';
 jest.mock('@/src/sync/motor/relayEngine', () => ({
   schedulePublish: jest.fn(),
   anunciarMiTarjeta: jest.fn(),
+  startRelay: jest.fn(async () => {}),
+  reiniciarSyncPorCambioDeCuenta: jest.fn(),
 }));
 
 function user(id: string, over: Partial<User> = {}): User {
@@ -175,4 +178,22 @@ describe('adoptarRespaldoDeInvitado (T-249)', () => {
     adoptarRespaldoDeInvitado(respaldoDeInvitado(), DUENO);
     expect(buildBackup().ownerId).toBe(DUENO.id);
   });
+});
+
+// T-346: restaurar conserva grupos, así que al adoptar tienen que ser los de la
+// identidad adoptada y nunca los del invitado que se descarta.
+it('adoptar conserva los grupos de la identidad adoptada y ninguno del invitado descartado', () => {
+  const soltar = subscribeSessionRehydrate();
+  useAuthStore.setState({ currentUser: DUENO });
+  useGroupStore.setState({ groups: [] });
+  useGroupStore.getState().mergeGroups([group('posterior')]);
+  flushScopedWrites();
+  useAuthStore.setState({ currentUser: SESION_NUEVA });
+  useGroupStore.getState().mergeGroups([{ ...group('descartado'), isDeleted: true }]);
+  flushScopedWrites();
+
+  adoptarRespaldoDeInvitado(respaldoDeInvitado(), DUENO);
+  soltar();
+
+  expect(useGroupStore.getState().groups.map(g => g.id).sort()).toEqual(['g1', 'posterior']);
 });

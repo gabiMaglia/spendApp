@@ -125,7 +125,7 @@ WatermelonDB se evaluó y se sacó el 2026-09-03: seis semanas instalado sin que
 
 ## Backup y recuperación {#backup}
 
-Archivo `.hushsplit` **v3** (`src/services/backup.ts`, T-213): JSON **en claro** con todo lo que la app persiste por cuenta, incluidas las claves de grupo, exportable e importable desde Cuenta → Respaldo mediante la hoja de compartir del sistema. Importar es **RESTORE por reemplazo**: deja los datos exactamente como el archivo. No hay integración con iCloud ni Google Drive. Desde el mismo lugar se exportan CSV de gastos y de movimientos personales (`csvExport.ts`).
+Archivo `.hushsplit` **v3** (`src/services/backup.ts`, T-213): JSON **en claro** con todo lo que la app persiste por cuenta, incluidas las claves de grupo, exportable e importable desde Cuenta → Respaldo mediante la hoja de compartir del sistema. Importar es **RESTORE**: lo personal, las preferencias y los grupos que están en el archivo quedan como en él; los grupos que no figuran (creados, o a los que se entró, después de exportar) se conservan enteros (T-346, `backupConservados.ts`). No hay integración con iCloud ni Google Drive. Desde el mismo lugar se exportan CSV de gastos y de movimientos personales (`csvExport.ts`).
 
 ---
 
