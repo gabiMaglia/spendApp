@@ -2,6 +2,7 @@ import {
   csvField, toCsv, expensesToCsv, personalToCsv, csvFileName, montoPlano,
 } from '../csvExport';
 import type { Expense, Group, Payment, PersonalEntry } from '@/src/types/models';
+import { monthLabel } from '@/src/utils/monthLabel';
 
 // Mediodía local: las fechas del CSV son las del calendario del teléfono.
 const DAY = new Date(2026, 7, 16, 12).getTime();
@@ -182,6 +183,12 @@ describe('expensesToCsv', () => {
 });
 
 describe('personalToCsv', () => {
+  it('el arrastre sale en el idioma de la exportación, no en el que se guardó (PLA-11)', () => {
+    const e = entry({ kind: 'carryover', description: `Saldo de ${monthLabel('2026-07', 'es')}` });
+    const fila = filas(personal([e], 'en'))[1].split(',');
+    expect(fila[3]).toBe(`personal.carryover_description(${monthLabel('2026-07', 'en')})`);
+  });
+
   it.each([
     [entry(), 'personal.kind_expense', '-5,00'],
     [entry({ kind: 'income' }), 'personal.kind_income', '5,00'],

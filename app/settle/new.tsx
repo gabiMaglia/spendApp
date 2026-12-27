@@ -17,6 +17,7 @@ import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
+import { registrarPago } from '@/src/services/registrarPago';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { hapticSeleccionar } from '@/src/utils/haptics';
 import { esYo, miIdEnElGrupo } from '@/src/store/identityAlias';
@@ -54,7 +55,6 @@ function SaldarEnGrupo() {
   const relleno = useRellenoDetailHeader();
 
   const { currentUser } = useAuthStore();
-  const { addPayment } = usePaymentStore();
   const allGroups   = useGroupStore(s => s.groups);
   const allExpenses = useExpenseStore(s => s.expenses);
   const allPayments = usePaymentStore(s => s.payments);
@@ -138,7 +138,9 @@ function SaldarEnGrupo() {
     group, allExpenses, allPayments, currency, groupId, fromId, toId,
     currentUserId: currentUser?.id ?? '', setAmountMinor,
   });
-  const [modoTodo, setModoTodo] = useState(false);
+  const [eligioTodo, setModoTodo] = useState(false);
+  // Sólo vale mientras el selector está a la vista (más de un acreedor mío).
+  const modoTodo = eligioTodo && acreedores.length > 1;
 
   const tope       = modoTodo ? deudaEnGrupo : topeDelSaldo(deudaTotal, maxAmount);
   const exceedsMax = excedeElTope(amount, tope);
@@ -146,7 +148,7 @@ function SaldarEnGrupo() {
 
   const { handleSave, momento } = useGuardarSaldo({
     canSave, exceedsMax, currentUser, modoTodo, acreedores, amount,
-    groupId, fromId, toId, currency, date, addPayment,
+    groupId, fromId, toId, currency, date, addPayment: registrarPago,
   });
 
   function handleGroupChange(id: string) {
@@ -154,6 +156,7 @@ function SaldarEnGrupo() {
     const g = groups.find(x => x.id === id);
     const mems = g?.memberIds ?? [];
     setGroupId(id);
+    setModoTodo(false);
     if (!isPrefilled) {
       const newFrom = mems.some(esYo) ? miIdEnElGrupo(mems) : (mems[0] ?? '');
       const newTo   = mems.filter(uid => uid !== newFrom)[0] ?? '';
@@ -166,9 +169,21 @@ function SaldarEnGrupo() {
     setShowGroup(false);
   }
 
+  // Elegir a quién es pagarle a esa persona: se sale de «todo», y lo que se
+  // guarda es lo que se ve.
+  function handleToChange(id: string) {
+    hapticSeleccionar();
+    setToId(id);
+    // Con la misma persona el par no cambia y nadie repondría su monto.
+    if (modoTodo && id === toId) setAmountMinor(deudaTotal);
+    setModoTodo(false);
+    setShowTo(false);
+  }
+
   function handleFromChange(id: string) {
     hapticSeleccionar();
     setFromId(id);
+    setModoTodo(false);
     if (toId === id) setToId(members.filter(uid => uid !== id)[0] ?? '');
     setShowFrom(false);
   }
@@ -248,7 +263,7 @@ function SaldarEnGrupo() {
         members={members} fromId={fromId} onFromChange={handleFromChange}
         showTo={showTo} onCloseTo={() => setShowTo(false)}
         toOptions={toOptions} toId={toId}
-        onToChange={uid => { hapticSeleccionar(); setToId(uid); setShowTo(false); }}
+        onToChange={handleToChange}
         showDate={showDate} onCloseDate={() => setShowDate(false)}
         date={date}
         onDateChange={d => { hapticSeleccionar(); setDate(d); }}

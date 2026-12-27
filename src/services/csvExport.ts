@@ -4,6 +4,7 @@ import { expensePayers } from '@/src/algorithms/payers';
 import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
 import { esGastoDeTraspaso } from '@/src/algorithms/traspaso';
 import { unirMovimientos } from '@/src/algorithms/unirMovimientos';
+import { descripcionDeEntrada } from '@/src/screens/personal/utils/descripcionDeEntrada';
 import type { Expense, Group, Payment, PersonalEntry, PersonalEntryKind } from '@/src/types/models';
 
 /**
@@ -143,7 +144,7 @@ export function personalToCsv({ entries, userName, t, lang }: Comunes & { entrie
     const name = e.counterpartId ? userName(e.counterpartId) : '';
     if (e.kind === 'payment_out') return t('personal.payment_out_to', { name });
     if (e.kind === 'payment_in') return t('personal.payment_in_from', { name });
-    return e.description;
+    return descripcionDeEntrada(e, t, lang);
   };
   const filas = unirMovimientos(entries, []).map(e => ({
     date: e.date,

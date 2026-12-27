@@ -9,10 +9,12 @@ import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
+import { registrarPago } from '@/src/services/registrarPago';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { useUserStore } from '@/src/store/userStore';
 import { hapticExito, hapticAdvertencia } from '@/src/utils/haptics';
 import { useMomentoExito } from '@/src/hooks/useMomentoExito';
+import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
 import { armarPago } from '@/src/screens/settle/armarPago';
 
 /**
@@ -27,7 +29,6 @@ export function useSaldoConAmigo(amigoId: string) {
   const groups      = useGroupStore(s => s.groups);
   const expenses    = useExpenseStore(s => s.expenses);
   const payments    = usePaymentStore(s => s.payments);
-  const addPayment  = usePaymentStore(s => s.addPayment);
   const archivedIds = useArchiveStore(s => s.archivedIds);
   // El nombre se resuelve DENTRO del selector: así se re-evalúa cuando cambia el store.
   const nombre      = useUserStore(s => s.getUserName(amigoId));
@@ -40,8 +41,11 @@ export function useSaldoConAmigo(amigoId: string) {
   );
   const totales = useMemo(() => totalesPorMoneda(pagos), [pagos]);
 
-  function guardar() {
-    if (!currentUser) return;
+  // Dos toques abren dos diálogos: sólo el primer «Saldar» escribe.
+  const guardar = useUnaSolaVez(escribir);
+
+  function escribir(): boolean {
+    if (!currentUser) return false;
     const date = new Date();
     const nuevos = pagos.map(p => armarPago(
       { groupId: p.groupId, fromUserId: currentUser.id, toUserId: p.toUserId, amount: p.amount, currency: p.currency },
@@ -52,15 +56,16 @@ export function useSaldoConAmigo(amigoId: string) {
     const motivo = nuevos.map(motivoDeExceso).find(m => m !== null) ?? null;
     if (motivo) {
       Alert.alert(t('sync.record_too_big_title'), t(motivo));
-      return;
+      return false;
     }
     hapticExito();
-    for (const pago of nuevos) addPayment(pago);
+    for (const pago of nuevos) registrarPago(pago);
     mostrar({
       montos: totales.map(x => ({ minor: x.amount, code: x.currency })),
       titulo: t('settle.done_title'),
       detalle: t('settle.done_to', { name: nombre }),
     });
+    return true;
   }
 
   /** Modal antes de tocar deudas (PO): a quién y cuánto se paga en cada grupo. */

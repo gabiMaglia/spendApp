@@ -15,9 +15,6 @@ jest.mock('@/src/sync/motor/relayEngine', () => ({
   schedulePublish: jest.fn(), deviceId: () => 'dev', startRelay: jest.fn(),
   announceGroupToContacts: jest.fn(),
 }));
-jest.mock('@/src/services/notifications', () => ({
-  announceRecurringTraspasoBlocked: jest.fn().mockResolvedValue(1),
-}));
 
 const viejo: Group = {
   id: 'g-viejo', name: 'Viaje', currency: 'ARS', memberIds: ['ana', 'beto'],

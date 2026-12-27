@@ -13,9 +13,12 @@ import type { TimelineItem } from '@/src/screens/groupDetail/detalleDeGrupo';
 
 /** Historial del grupo (gastos + pagos). T-223: salió de `app/groups/[id].tsx`. */
 export function TimelineDeGrupo({
-  timeline, currentUserId, getUserName, marcaDeGasto, marcaDePago,
+  timeline, total, currentUserId, getUserName, marcaDeGasto, marcaDePago,
 }: {
+  /** Las filas a dibujar (la ventana). */
   timeline: TimelineItem[];
+  /** Cuántas hay en el historial entero. */
+  total: number;
   currentUserId: string;
   getUserName: (id: string) => string;
   marcaDeGasto: Readonly<Record<string, TrustState>>;
@@ -26,7 +29,7 @@ export function TimelineDeGrupo({
 
   return (
     <>
-      <SectionLabel label={t('group_detail.activity_label', { count: timeline.length })} />
+      <SectionLabel label={t('group_detail.activity_label', { count: total })} />
       {timeline.length === 0 ? (
         <Band>
           <View style={styles.emptyBox}>

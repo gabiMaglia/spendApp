@@ -12,6 +12,7 @@ import { DetailHeader, useRellenoDetailHeader } from '@/src/components/Collapsib
 import { ActionButton } from '@/src/components/ActionButton';
 import { ButtonRack } from '@/src/components/ButtonRack';
 import { useBaseInferior } from '@/src/hooks/useBaseInferior';
+import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
 
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
@@ -80,8 +81,11 @@ export default function NewGroupScreen() {
     );
   }
 
-  function handleSave() {
-    if (!canSave || !currentUser) return;
+  const handleSave = useUnaSolaVez(crear);
+
+  /** Devuelve true si creó el grupo. */
+  function crear(): boolean {
+    if (!canSave || !currentUser) return false;
 
     const memberIdsSeleccionados = selectedIds.includes(currentUser.id)
       ? selectedIds
@@ -116,7 +120,7 @@ export default function NewGroupScreen() {
     const motivo = motivoDeExceso(nuevo);
     if (motivo) {
       Alert.alert(t('sync.record_too_big_title'), t(motivo));
-      return;
+      return false;
     }
     hapticExito();
     addGroup(nuevo);
@@ -127,6 +131,7 @@ export default function NewGroupScreen() {
     void announceGroupToContacts(id);
 
     router.back();
+    return true;
   }
 
   return (
