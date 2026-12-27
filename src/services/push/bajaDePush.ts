@@ -6,8 +6,8 @@ export const TOPE_BAJA_MS = 6_000;
 /**
  * Da de baja el push en la cola de la sesión del buzón (T-299, ADR-018).
  *
- * `unregister_push` exige sesión, así que tiene que correr ANTES de que el
- * logout la cierre. `reabrirSesionAnonima` y `signOutOfDirectory` (que dispara
+ * Con el SQL 015 `unregister_push` ya no exige sesión; un servidor sin 015 la
+ * rechaza, así que igual corre ANTES de que el logout la cierre. `reabrirSesionAnonima` y `signOutOfDirectory` (que dispara
  * `authStore.signOut`) usan esa misma cola FIFO: encolar ésta ACÁ, antes de
  * ellas y en el mismo tick, es lo que garantiza el orden.
  *

@@ -23,65 +23,42 @@ No hay servidor con lógica de negocio ni base de datos compartida en claro.
 
 Locales por cuenta (no viajan; el backup los cubre): `PersonalEntry` (`kind` expense/income/carryover guardados; group_replicated/payment_out/payment_in se derivan de gastos y pagos y sólo se guardan congelados al salir de un grupo, T-229), `PersonalBudget`, archivados, ajustes, contactos, alias.
 
-Derivados en runtime, nunca persistidos: `DeudaPar`, `Balance`/`BalanceByCurrency`, `Transaction` (sugerencia de `simplifyDebts`), `Notice`. El DER completo está en `engram/qa/auditoria-negocio-2026-09-29.md` §6.
+Derivados en runtime, nunca persistidos: `DeudaPar`, `Balance`/`BalanceByCurrency`, `Notice`. El DER completo está en `engram/qa/auditoria-negocio-2026-09-29.md` §6.
 
 ---
 
-## Motor de sincronización: `SyncEngine`
+## Motor de sincronización
 
-> **Nota de rutas (T-206-A).** `SyncEngine.ts` es un nombre conceptual: no
-> existe ese archivo. La implementación real vive repartida en
-> `src/sync/motor/` (cuándo sincronizar), `src/sync/nucleo/` (el protocolo) y
-> `src/sync/adaptadores/hushsplit/applyDelta.ts` (el merge LWW de abajo). Ver
-> `src/sync/README.md` para el mapa completo de carpetas.
+El código está repartido en `src/sync/motor/` (cuándo sincronizar), `src/sync/nucleo/` (el protocolo) y `src/sync/adaptadores/hushsplit/applyDelta.ts` (lo que llega entra a los stores). Ver `src/sync/README.md`.
 
-### Regla fundamental: Last-Write-Wins por `updatedAt`
+### Merge por niveles
 
-```typescript
-// concepto — implementación real en src/sync/adaptadores/hushsplit/applyDelta.ts
-export class SyncEngine {
-  /**
-   * Combina estado local y remoto. Gana siempre el registro con mayor updatedAt.
-   * Si isDeleted=true con updatedAt mayor, el borrado se propaga.
-   */
-  mergeData<T extends SyncMeta>(local: T[], remote: T[]): T[] {
-    const map = new Map<string, T>();
+No es un Last-Write-Wins del registro entero. `src/store/mergeLevels.ts` resuelve cada registro firmado por partes:
 
-    for (const item of local) {
-      map.set(item.id, item);
-    }
+1. **Núcleo** (lo que decide plata y autoría): entre uno firmado y uno sin firma gana el firmado; si no, el de `rev` mayor, que sólo sube el autor y va dentro de la firma.
+2. **Colaborativo** (`miembros`, `autoriaDisputada`): no se elige, se une.
+3. **El resto** (`updatedAt`, `isDeleted`, nombre del grupo, URI del recibo): LWW por `updatedAt`, con tope de reloj (un valor demasiado adelantado no gana).
 
-    for (const item of remote) {
-      const existing = map.get(item.id);
-      if (!existing || item.updatedAt > existing.updatedAt) {
-        map.set(item.id, item);
-      }
-    }
+El merge no verifica firmas: verificar sólo sirve para marcar y medir. Los movimientos personales usan su propia regla (`mergePersonalPure.ts`) y en las recurrentes la baja gana siempre (`fusionarRecurrentes.ts`).
 
-    return Array.from(map.values());
-  }
-
-  // NO hay buildDelta por fecha: se publica el ESTADO del grupo por rebanadas
-  // (regla #8 de CLAUDE.md, ADR-007, T-191).
-}
-```
+No hay delta por fecha: se publica el ESTADO del grupo por rebanadas (ADR-007, T-191).
 
 ### Por qué los tombstones evitan la resurrección de datos
 
 Escenario sin tombstones:
 1. Usuario A borra un gasto (offline) → lo elimina de su DB.
 2. Usuario B tiene el gasto → al sincronizar, B "enseña" el gasto a A.
-3. SyncEngine lo ve como nuevo en A y lo recrea. El gasto resucita.
+3. El merge lo ve como nuevo en A y lo recrea. El gasto resucita.
 
 Con tombstones (`isDeleted: true`, `updatedAt` actualizado):
 1. Usuario A marca el gasto con `isDeleted: true, updatedAt: Date.now()`.
-2. Al sincronizar con B, `mergeData` compara timestamps.
+2. Al sincronizar con B, el merge compara `updatedAt` (nivel «resto»).
 3. Si `updatedAt` de A > `updatedAt` de B, el estado `isDeleted=true` gana.
 4. El gasto queda marcado como borrado en ambos dispositivos. Nunca resucita.
 
 > **Nota T-146:** El drenaje pagina (`DRAIN_FETCH_LIMIT` × `DRAIN_MAX_PAGES`), no
-> avanza el cursor sobre una rebanada que falló (3 intentos, `drainFailures.ts`)
-> y la `ckey` de una rebanada es por índice (T-146).
+> avanza el cursor sobre una rebanada que falló (3 intentos, `drainFailures.ts`).
+> La `ckey` de una rebanada sale del campo y del prefijo de id de su cubo (T-191).
 
 ---
 
@@ -105,7 +82,7 @@ Dos mecanismos:
 | Método | Flujo | Archivo |
 |---|---|---|
 | **Contacto por QR presencial** | Cada uno escanea el QR del otro; queda un canal de contacto cifrado. Crear un grupo con un contacto le entrega la clave por ese canal (sección siguiente). | `app/contact/add.tsx`, `src/sync/contactos/` |
-| **Deep link al grupo** | El creador comparte un link con `groupId` + clave envuelta; expira a las 48 h. | `src/sync/invitaciones/groupInvite.ts`, `app/groups/join.tsx` |
+| **Link al grupo** | Un miembro comparte un link con el `groupId` y un token; expira a las 48 h. La clave no viaja en el link: quien lo abre manda su pública por el buzón y recibe la clave envuelta para él. | `src/sync/invitaciones/groupInvite.ts`, `app/groups/join.tsx` |
 
 No hay invitación por username: sin directorio no hay a quién buscar.
 
@@ -129,6 +106,10 @@ Residual (ADR-013): atar el `groupId` a su creador con firma daría un árbitro 
 
 La sync corre sola: al abrir la app, al recuperar red, por Realtime y con un poll de respaldo cada 90 s (20 s si un canal se cayó, DEC-04). Ver `src/sync/README.md` para el mapa de carpetas y `docs/ADR-007-el-estado-vive-en-el-buzon.md` para por qué el buzón conserva el estado completo.
 
+## Avisos push
+
+Con la app cerrada llega un push **sin contenido** («hay novedades en uno de tus grupos»): el servidor no puede saber qué cambió. El teléfono registra su token para los topics de sus grupos (`src/services/push/`), la base dispara la Edge Function `supabase/functions/push` al entrar un sobre (`supabase/013a`, `013b`), y el envío es por Expo Push (FCM en Android, APNs en iOS). El detalle de cada aviso lo arma la app, en local, después de sincronizar.
+
 ## Almacenamiento local
 
 | Qué guarda | Dónde |
@@ -150,4 +131,4 @@ Archivo `.hushsplit` **v3** (`src/services/backup.ts`, T-213): JSON **en claro**
 
 ## Autenticación
 
-Google (Expo Auth Session), Apple (`expo-apple-authentication`) o **invitado** sin proveedor (`authProvider: 'guest'`). El `sub` del proveedor (o un id local para invitado) es el id de la cuenta; no hay sesión en servidor. La identidad criptográfica es del aparato (Ed25519/X25519, ADR-004) y se ata a la cuenta por el directorio de claves de Supabase, salvo para invitados, que quedan fuera del directorio pero sincronizan igual. Varias cuentas en el mismo teléfono se enlazan por alias (ADR-008). El detalle vive en `src/sync/sesion/` y `src/sync/confianza/`.
+Google (`@react-native-google-signin/google-signin`), Apple (`expo-apple-authentication`) o **invitado** sin proveedor (`authProvider: 'guest'`). El `sub` del proveedor (o un id local para invitado) es el id de la cuenta. Para hablar con el buzón hay una sesión de Supabase Auth: de cuenta con Google o Apple, anónima (con CAPTCHA) para el invitado. La identidad criptográfica es del aparato (Ed25519/X25519, ADR-004) y se ata a la cuenta por el directorio de claves de Supabase, salvo para invitados, que quedan fuera del directorio pero sincronizan igual. Varias cuentas en el mismo teléfono se enlazan por alias (ADR-008). El detalle vive en `src/sync/sesion/` y `src/sync/confianza/`.

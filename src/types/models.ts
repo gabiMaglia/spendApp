@@ -381,10 +381,3 @@ export interface BalanceByCurrency {
   userId: string;
   balances: { currency: CurrencyCode; amount: number }[];
 }
-
-export interface Transaction {
-  fromUserId: string;
-  toUserId: string;
-  amount: number;
-  currency: CurrencyCode;
-}

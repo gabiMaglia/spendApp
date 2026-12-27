@@ -11,7 +11,6 @@
     "ios:deploy": "eas build --platform ios --profile production --auto-submit --non-interactive",
     "android:build": "eas build --platform android --profile production --local",
     "devices": "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb devices",
-    "reset-project": "node ./scripts/reset-project.js",
     "eas-build-post-install": "node scripts/verificar-env-build.js",
     "verificar-tienda": "node scripts/verificar-requisitos-tienda.js",
     "lint": "expo lint",

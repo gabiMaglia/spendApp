@@ -11,10 +11,6 @@ import type { Split, SplitMode } from '@/src/types/models';
  *                   (ADR-002 §4) — determinista e independiente del orden de
  *                   entrada, para que dos dispositivos P2P generen los mismos
  *                   splits sin importar en qué orden armaron memberIds.
- *   'percentage' — values[i] = % de cada miembro (deben sumar 100). Los montos
- *                  se redondean con Math.round; si el redondeo no cierra exacto
- *                  contra el total, el resto/déficit se corrige con el MISMO
- *                  criterio determinista por userId ascendente.
  *   'shares'     — values[i] = cantidad de partes de cada miembro (enteros > 0).
  *                  Ej: [2,1,1] reparte mitad / cuarto / cuarto. Sirve para
  *                  "yo ocupo la habitación doble y ustedes las simples" sin
@@ -27,14 +23,14 @@ import type { Split, SplitMode } from '@/src/types/models';
  * @param totalAmount  Monto total del gasto, entero en menor unidad
  * @param memberIds    IDs de los miembros en el split, en orden
  * @param mode         Modo de división
- * @param values       Para 'percentage' y 'custom': array de longitud memberIds.length − 1
- *                     (el último miembro se calcula solo en 'custom') o memberIds.length
- *                     (para 'percentage' todos deben estar).
+ * @param values       'shares': una cantidad por miembro. 'custom': un monto por
+ *                     miembro menos el último, que se calcula solo.
  */
 export function buildSplits(
   totalAmount: number,
   memberIds: string[],
-  mode: SplitMode,
+  // Los porcentajes no pasan por acá: ver `splitsPorPorcentajes`.
+  mode: Exclude<SplitMode, 'percentage'>,
   values?: number[],
 ): Split[] {
   if (memberIds.length === 0) return [];
@@ -53,43 +49,6 @@ export function buildSplits(
       return memberIds.map(userId => ({
         userId,
         amount: base + (extra.has(userId) ? 1 : 0),
-        isPaid: false,
-      }));
-    }
-
-    case 'percentage': {
-      if (!values || values.length !== memberIds.length) {
-        throw new Error('buildSplits: percentage requiere values con un % por miembro');
-      }
-      const rawAmounts = values.map(pct => Math.round(totalAmount * pct / 100));
-      const sum = rawAmounts.reduce((a, b) => a + b, 0);
-      const diff = totalAmount - sum; // entero, puede ser + o - por acumulación de redondeo
-
-      if (diff === 0) {
-        return memberIds.map((userId, i) => ({
-          userId,
-          amount: rawAmounts[i]!,
-          isPaid: false,
-        }));
-      }
-
-      // Corrección determinista: se distribuye 1 unidad de diferencia (signo de diff)
-      // por miembro, en orden de userId ascendente, hasta agotar el diff.
-      const order = memberIds
-        .map((userId, i) => ({ userId, i }))
-        .sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0));
-      const step = diff > 0 ? 1 : -1;
-      let remaining = Math.abs(diff);
-      const adjusted = [...rawAmounts];
-      for (const { i } of order) {
-        if (remaining === 0) break;
-        adjusted[i] = adjusted[i]! + step;
-        remaining -= 1;
-      }
-
-      return memberIds.map((userId, i) => ({
-        userId,
-        amount: adjusted[i]!,
         isPaid: false,
       }));
     }
@@ -159,14 +118,4 @@ export function buildSplits(
 export function calculateRemainder(totalAmount: number, enteredAmounts: number[]): number {
   const sum = enteredAmounts.reduce((a, b) => a + b, 0);
   return totalAmount - sum;
-}
-
-/**
- * Valida que los porcentajes de un split 'percentage' sumen 100 (con tolerancia
- * — opera sobre porcentajes, no sobre montos, así que la tolerancia float aquí
- * es intencional y no forma parte de ADR-002).
- */
-export function validatePercentages(percentages: number[]): boolean {
-  const sum = percentages.reduce((a, b) => a + b, 0);
-  return Math.abs(sum - 100) < 0.1;
 }

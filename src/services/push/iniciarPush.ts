@@ -102,7 +102,7 @@ export function iniciarPush(): () => void {
   };
 }
 
-/** Baja del registro (logout, borrar cuenta). Necesita la sesión del buzón viva. */
+/** Baja del registro (logout, borrar cuenta). Sin el SQL 015 sólo entra con la sesión del buzón viva. */
 export function darDeBajaPush(): Promise<void> {
   return obtener().darDeBaja();
 }

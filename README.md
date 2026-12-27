@@ -1,50 +1,53 @@
-# Welcome to your Expo app 👋
+# HushSplit
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+App móvil para dividir gastos (Expo / React Native) **sin backend de negocio**: todo se calcula en el teléfono. Los miembros de un grupo se sincronizan a través de un buzón en Supabase que sólo guarda sobres cifrados de punta a punta y no puede abrirlos.
 
-## Get started
+## Qué hace
 
-1. Install dependencies
+Grupos con una moneda, gastos con varios pagadores, deudas por par, saldar, gastos recurrentes, presupuesto personal, invitación por QR o link, respaldo y exportación a CSV, en español, inglés y portugués. La lista completa, y lo que **no** hace, está en [docs/FEATURES.md](docs/FEATURES.md).
 
-   ```bash
-   npm install
-   ```
+## Cómo correrla
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+Usa módulos nativos, así que necesita un *development build*: Expo Go no alcanza.
 
 ```bash
-npm run reset-project
+npm install
+npm run ios       # o: npm run android  (compila e instala el build)
+npm start         # servidor de desarrollo
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+La configuración va en un `.env` local que no se versiona:
 
-## Learn more
+| Variable | Para qué |
+|---|---|
+| `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` | el buzón de sincronización (sin ellas la app queda local) |
+| `EXPO_PUBLIC_GOOGLE_CLIENT_ID_WEB`, `EXPO_PUBLIC_GOOGLE_CLIENT_ID_IOS` | ingreso con Google |
+| `EXPO_PUBLIC_TURNSTILE_SITEKEY`, `EXPO_PUBLIC_TURNSTILE_HOSTNAME` | CAPTCHA de la sesión anónima |
 
-To learn more about developing your project with Expo, look at the following resources:
+Android necesita además un `google-services.json` propio en la raíz (avisos push), que tampoco se versiona. El esquema del servidor está en `supabase/`.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Comprobaciones
 
-## Join the community
+```bash
+npm run lint
+npx tsc --noEmit
+npm test
+```
 
-Join our community of developers creating universal apps.
+## Estructura
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+| Carpeta | Qué hay |
+|---|---|
+| `app/` | rutas (Expo Router) |
+| `src/screens/` | lógica y componentes de cada pantalla |
+| `src/components/` | componentes reutilizables |
+| `src/store/` | estado (Zustand) y persistencia (MMKV) |
+| `src/algorithms/` | reparto, deudas, recurrentes |
+| `src/services/` | backup, CSV, push, borrado de cuenta, cotizaciones |
+| `src/sync/` | sincronización cifrada ([mapa](src/sync/README.md)) |
+
+## Documentación
+
+- [Arquitectura](docs/ARCHITECTURE.md)
+- [Funciones](docs/FEATURES.md)
+- [Algoritmos](docs/ALGORITHMS.md)

@@ -105,6 +105,7 @@ export type Notice =
    * plantilla queda congelada en el grupo viejo, ya archivado. Informativo:
    * el traspaso del resto ya se aplicó, no hay nada que aprobar.
    */
+  // Ya no se emite (T-331); queda para las bandejas que guardó la 1.0.9.
   | { kind: 'group_traspaso_recurring_blocked'; groupId: string; groupName: string; newGroupId: string }
   /**
    * Comentaron un gasto compartido (T-194).

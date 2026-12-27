@@ -1,4 +1,4 @@
-import { buildSplits, calculateRemainder, validatePercentages } from '../buildSplits';
+import { buildSplits, calculateRemainder } from '../buildSplits';
 
 // Montos en menor unidad (ADR-002) — ej. $120,00 ARS → 12000.
 
@@ -43,40 +43,6 @@ describe('buildSplits — equal', () => {
 
   it('sets isPaid=false by default', () => {
     buildSplits(10000, ['a', 'b'], 'equal').forEach(s => expect(s.isPaid).toBe(false));
-  });
-});
-
-// ── percentage ───────────────────────────────────────────────────────────────
-describe('buildSplits — percentage', () => {
-  it('calculates amounts from percentages', () => {
-    const splits = buildSplits(20000, ['a', 'b'], 'percentage', [75, 25]);
-    expect(splits[0]!.amount).toBe(15000);
-    expect(splits[1]!.amount).toBe(5000);
-    expect(splits.reduce((s, x) => s + x.amount, 0)).toBe(20000);
-  });
-
-  it('handles uneven percentages', () => {
-    const splits = buildSplits(10000, ['a', 'b', 'c'], 'percentage', [50, 30, 20]);
-    expect(splits[0]!.amount).toBe(5000);
-    expect(splits[1]!.amount).toBe(3000);
-    expect(splits[2]!.amount).toBe(2000);
-    expect(splits.reduce((s, x) => s + x.amount, 0)).toBe(10000);
-  });
-
-  it('closes exactly when rounding does not add up (deterministic correction)', () => {
-    // 10000 * 33.33% = 3333.0000...; 3 miembros con 33.33/33.33/33.34 →
-    // el redondeo entero debe cerrar exacto contra el total.
-    const splits = buildSplits(10000, ['a', 'b', 'c'], 'percentage', [33.33, 33.33, 33.34]);
-    const total = splits.reduce((s, x) => s + x.amount, 0);
-    expect(total).toBe(10000);
-  });
-
-  it('throws if values length does not match memberIds', () => {
-    expect(() => buildSplits(10000, ['a', 'b'], 'percentage', [100])).toThrow();
-  });
-
-  it('throws if values is missing', () => {
-    expect(() => buildSplits(10000, ['a', 'b'], 'percentage')).toThrow();
   });
 });
 
@@ -131,20 +97,6 @@ describe('calculateRemainder', () => {
 
   it('returns negative when others exceed the total', () => {
     expect(calculateRemainder(10000, [6000, 6000])).toBe(-2000);
-  });
-});
-
-describe('validatePercentages', () => {
-  it('returns true when percentages sum to 100', () => {
-    expect(validatePercentages([50, 30, 20])).toBe(true);
-  });
-
-  it('returns true with floating point near 100', () => {
-    expect(validatePercentages([33.33, 33.33, 33.34])).toBe(true);
-  });
-
-  it('returns false when percentages do not sum to 100', () => {
-    expect(validatePercentages([40, 30])).toBe(false);
   });
 });
 

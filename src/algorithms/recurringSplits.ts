@@ -4,7 +4,7 @@ import type { RecurringExpense, Split } from '@/src/types/models';
 /**
  * Reparto de un gasto a partir de lo que guarda la plantilla recurrente (T-251).
  *
- * El modo «porcentaje» de la pantalla NO es `buildSplits('percentage')`: el
+ * El modo «porcentaje» no pasa por `buildSplits`: el
  * usuario tipea el % de todos menos el último, los montos de esos se redondean
  * desde su % y el último recibe el resto. Para que la cuota materializada sea
  * EXACTAMENTE la que vio el usuario, la pantalla y el materializador comparten

@@ -37,12 +37,11 @@ export function convertMinorAmount(
  * **Todo id entra por `idCanonico()`** (T-048 · D-3). Quien enlazó dos cuentas
  * tiene registros escritos con las dos identidades —y no se reescriben nunca
  * (D-6)—, así que sin esto la misma persona sería DOS nodos del grafo de
- * deudas: su saldo aparecería partido, y `simplifyDebts` podría emitirle una
- * transferencia de una mitad de sí misma a la otra.
+ * deudas: su saldo aparecería partido y la app le pediría pagarse a sí misma.
  *
  * Va en la ENTRADA y no en las comparaciones, que es toda la diferencia:
  * colapsar dos claves de un `Map` es sumar sus valores, así que Σ de los
- * balances queda invariante y una transferencia entre dos alias de la misma
+ * balances queda invariante y una deuda entre dos alias de la misma
  * persona pasa a ser **aritméticamente imposible**, no improbable (ADR-008 §9).
  */
 export function calculateBalances(
