@@ -37,6 +37,8 @@ export type DeleteJournal = {
    * y el reintento puede publicarlo sin las claves que el borrado destruyó.
    */
   finales?: Record<string, string[]>;
+  /** Como `finales`, sólo con los datos: ni perfil ni mi salida (T-395). */
+  sinPerfil?: Record<string, string[]>;
   /** Identidades que se borran con la cuenta (T-359). Sus alias se van con ella. */
   enlazadas?: string[];
   /** `sender` con el que salen los `finales`. */

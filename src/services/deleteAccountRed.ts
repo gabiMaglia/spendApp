@@ -1,4 +1,5 @@
 import { readJournal, writeJournal, type DeleteJournal } from '@/src/store/deleteJournal';
+import { conservarFinales } from '@/src/store/estadoPorReponer';
 import { deleteMyAccount, deleteMyEnvelopes, sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
 import { permitirEnvio } from '@/src/sync/adaptadores/supabase/compuerta';
 import { olvidarCursor } from '@/src/sync/motor/relayEngine';
@@ -21,9 +22,9 @@ import { signOutOfDirectory } from '@/src/sync/sesion/directoryAuth';
  * final anonimizado (T-314). **Anota después de cada uno**: si la app muere en
  * el medio, lo hecho no se repite.
  *
- * El orden es purga y publicación, y un topic sale de la lista sólo con las dos
- * hechas. Cortado en el medio, el buzón queda como lo dejaba la purga sola; el
- * reintento vuelve a purgar (se lleva lo que hubiera salido a medias) y publica.
+ * No se purga sin haber podido enviar antes un sobre de datos (T-395). Un topic
+ * sale de la lista con la purga y la publicación hechas; cortado en el medio, el
+ * reintento vuelve a purgar y publica.
  */
 export function purgar(diario: DeleteJournal, puedeSeguir = async () => true): Promise<void> {
   // Una sola a la vez por diario: dos corridas publicarían el estado final dos veces.
@@ -61,6 +62,11 @@ async function purgarPendientes(
     const conSesion = !!diario.finales?.[topic] || diario.preparado === undefined;
     if (!(conSesion ? await puedeSeguir() : nadieMas(diario))) continue;
     if (!vigente()) return;
+    // Sin red o sin cuota, purgar le sacaría al grupo lo que nadie leyó (T-395).
+    const prueba = await publicar(diario, topic, diario.sinPerfil?.[topic]?.slice(0, 1) ?? [], sigue);
+    if (!vigente()) return;
+    if (prueba === 'sin_cuota') break;
+    if (prueba === 'pendiente') continue;
     let r;
     try {
       r = await deleteMyEnvelopes(topic);
@@ -73,7 +79,7 @@ async function purgarPendientes(
       // `no_pledge`: este aparato no tiene con qué probar que escribió eso
       // (reinstalación, sobres anteriores a T-088). Reintentarlo no lo arregla:
       // lo levanta el TTL de 30 días.
-      const envio = await publicarFinal(diario, topic, sigue);
+      const envio = await publicar(diario, topic, diario.finales?.[topic] ?? [], sigue);
       if (!vigente()) return;
       // Con la cuota agotada no se sigue: purgar sin poder reponer deja al grupo sin nada.
       if (envio === 'sin_cuota') break;
@@ -92,10 +98,10 @@ async function purgarPendientes(
   guardar(diario);
 }
 
-async function publicarFinal(
-  diario: DeleteJournal, topic: string, puedeSeguir: () => Promise<boolean>,
+async function publicar(
+  diario: DeleteJournal, topic: string, sobres: string[], puedeSeguir: () => Promise<boolean>,
 ): Promise<'hecho' | 'pendiente' | 'sin_cuota'> {
-  for (const sobre of diario.finales?.[topic] ?? []) {
+  for (const sobre of sobres) {
     // Antes de CADA envío: entre uno y otro puede cambiar la sesión.
     if (!(await puedeSeguir())) return 'pendiente';
     try {
@@ -113,6 +119,7 @@ async function publicarFinal(
 function quitar(diario: DeleteJournal, topic: string): void {
   diario.pendientes = diario.pendientes.filter(t => t !== topic);
   delete diario.finales?.[topic];
+  delete diario.sinPerfil?.[topic];
   // Es el único momento en que se tiene el topic derivado: el cursor de
   // relectura que quedaría apuntando a un grupo sin clave se va con él.
   try { olvidarCursor(topic); } catch { /* basura, no un defecto */ }
@@ -142,10 +149,15 @@ export function guardar(diario: DeleteJournal): void {
   } catch { /* … */ }
 }
 
-/** Se deja de intentar: lo que quede en el buzón caduca solo a los 30 días. */
+/**
+ * Se deja de intentar: lo que quede en el buzón caduca solo a los 30 días. Lo
+ * que falte reponer no se tira (T-395).
+ */
 export function abandonar(diario: DeleteJournal, porque: string): void {
+  conservarFinales(diario);
   diario.pendientes = [];
   delete diario.finales;
+  delete diario.sinPerfil;
   if (diario.cuentaEnServidor === 'pendiente') diario.cuentaEnServidor = 'abandonada';
   recordError({ message: `borrado de cuenta: ${porque}`, fatal: false });
   guardar(diario);
