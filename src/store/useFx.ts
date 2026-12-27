@@ -29,18 +29,21 @@ export function useFx(): { fx: FxCache | null; display: CurrencyCode; loading: b
   const display = useSettingsStore(s => s.displayCurrency);
   const monedasEnUso = useCurrenciesInUse();
   const [fx, setFx] = useState<FxCache | null>(() => readCache());
-  const [loading, setLoading] = useState(() => needsRates(monedasEnUso, display) && !fx);
+  // Se deriva en el render: con un estado aparte quedaba un render sin
+  // cotización y sin «cargando», y el aviso de total parcial parpadeaba (T-351).
+  const pedido = `${display}|${monedasEnUso.join(',')}`;
+  const [resuelto, setResuelto] = useState<string | null>(null);
+  const loading = needsRates(monedasEnUso, display) && !fx && resuelto !== pedido;
 
   useEffect(() => {
     let vivo = true;
-    if (needsRates(monedasEnUso, display) && !readCache()) setLoading(true);
     void ensureRates(monedasEnUso, display).then(r => {
       if (!vivo) return;
       setFx(r);
-      setLoading(false);
+      setResuelto(pedido);
     });
     return () => { vivo = false; };
-  }, [monedasEnUso, display]);
+  }, [monedasEnUso, display, pedido]);
 
   return { fx, display, loading };
 }

@@ -59,8 +59,9 @@ export function StatCards({
                     numberOfLines={1}
                     adjustsFontSizeToFit
                     minimumFontScale={0.75}
+                    accessibilityLabel={it.pending ? it.pendingLabel : undefined}
                   >
-                    {it.value}
+                    {it.pending ? '--' : it.value}
                   </Text>
                 )}
               </Tocable>

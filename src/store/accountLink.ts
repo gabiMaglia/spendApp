@@ -838,8 +838,12 @@ export const EXCLUIDOS_FUSION: Record<string, string> = {
     'group_arrivals_v1: reintentos de grupos que están por llegar (T-360). Se rearman solos desde las claves sin grupo, que sí se fusionan; la purga y el borrado de cuenta la barren por sufijo.',
   'sync/contactos/buzonesViejos':
     'contact_secrets_viejos_v1: se arma solo, al leerlo, desde los scopes de mis identidades viejas (T-353). Fusionarlo sería copiarlo dos veces; la purga y el borrado de cuenta lo barren por sufijo.',
+  'store/misPerfilesViejos':
+    'perfiles_viejos_v1: qué grupos ya revisé y qué vi llegar de mis perfiles (T-338). Sin heredarlo, cada grupo se revisa una vez más, que es lo que hace falta tras enlazar.',
   'services/archivarTraspasados':
     'Marca one-shot "ya publiqué la marca de este traspaso" (T-311), no data del usuario. Perderla al fusionar sólo hace que se publique una vez más.',
+  'services/recurrentesDelTraspaso':
+    'Diario de un traspaso en curso (T-352): se vacía al terminar y, si la app se cortó, se completa al rehidratar la cuenta que lo escribió. No es data del usuario.',
   'services/runMigrateReplicated':
     'Marca one-shot "esta cuenta ya migró sus réplicas" (ADR-006), no data del usuario. Fusionarla no aplica y heredarla no haría falta: todo scope que existe en este device llegó ahí por un `rehydrateForActiveUser`, y ése corre la migración. La cuenta origen ya migró lo suyo antes de que se fusione.',
   'sync/confianza/authorHealth':

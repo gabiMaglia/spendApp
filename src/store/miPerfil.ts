@@ -1,5 +1,6 @@
 import { useAuthStore } from './authStore';
 import { useUserStore } from './userStore';
+import { ponerNombreAMisPerfilesViejos } from './misPerfilesViejos';
 import { syncedNow } from '@/src/utils/syncedClock';
 import type { User } from '@/src/types/models';
 
@@ -34,6 +35,7 @@ export function actualizarMiPerfil(cambios: Partial<User>): User | null {
   const actualizado = { ...yo, ...cambios, updatedAt: syncedNow() };
   useAuthStore.getState().setUser(actualizado);
   useUserStore.getState().addOrUpdateUser(actualizado);
+  if (cambios.name !== undefined && cambios.name !== yo.name) ponerNombreAMisPerfilesViejos({ renombre: true });
   void anunciar();
 
   return actualizado;

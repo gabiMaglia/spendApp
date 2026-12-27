@@ -19,6 +19,19 @@ const ESPERA_ANTES_DE_REGISTRAR_MS = 2_000;
 /** Espera creciente ante un fallo de red; agotada, se espera al próximo disparo. */
 const REINTENTOS_MS = [30_000, 120_000, 480_000];
 const REINTENTOS_BAJA_MS = [0, 400, 1_200];
+/** Ningún paso puede dejar la fila trabada: la baja espera su turno en ella. */
+const TOPE_PASO_MS = 15_000;
+
+function conTope<T>(p: Promise<T>, alLlegarTarde?: (v: T) => void): Promise<T> {
+  return new Promise<T>((resolver, rechazar) => {
+    let vencido = false;
+    const reloj = setTimeout(() => { vencido = true; rechazar(new Error('tope')); }, TOPE_PASO_MS);
+    p.then(
+      v => { clearTimeout(reloj); if (vencido) alLlegarTarde?.(v); else resolver(v); },
+      e => { clearTimeout(reloj); rechazar(e); },
+    );
+  });
+}
 
 export type Idioma = 'es' | 'en' | 'pt';
 
@@ -62,11 +75,33 @@ export function crearRegistradorPush(deps: DepsRegistroPush) {
   let timerTope: ReturnType<typeof setTimeout> | null = null;
   let timerBaja: ReturnType<typeof setTimeout> | null = null;
   let reintentosBaja = 0;
+  /** Altas que el servidor confirmó, y respuestas que llegaron ya vencidas. */
+  let altasOk = 0;
+  let tardias = 0;
 
   const limpiarTimers = () => {
     for (const t of [timerDebounce, timerReintento, timerTope, timerBaja]) if (t) clearTimeout(t);
     timerDebounce = timerReintento = timerTope = timerBaja = null;
   };
+
+  /**
+   * El servidor aplicó algo que ya se había dado por perdido, quizá encima de
+   * un pedido posterior: se olvida lo declarado y se vuelve a reconciliar.
+   */
+  function llegoTarde(op: 'alta' | 'baja', r: ResultadoRpc): void {
+    if (!r.ok) return;
+    if (op === 'alta') deps.hayRegistro.escribir(true);
+    tardias++;
+    ultimaFirma = null;
+    registrador.pedir();
+  }
+
+  const fallo = (): ResultadoRpc => ({ ok: false });
+  const registrar = (a: Parameters<DepsRegistroPush['registrar']>[0]) =>
+    conTope(deps.registrar(a), r => llegoTarde('alta', r)).catch(fallo);
+  const desregistrar = (secreto: string) =>
+    conTope(deps.desregistrar(secreto), r => llegoTarde('baja', r)).catch(fallo);
+  const leerSecreto = () => conTope(deps.secreto());
 
   /** Sin red puede tardar lo que sea: se repite el último plazo hasta que salga. */
   function programarBaja(code?: string): void {
@@ -87,9 +122,9 @@ export function crearRegistradorPush(deps: DepsRegistroPush) {
     const pendiente = () => mi === epoca && deps.sesionCargada() && !deps.haySesionDeApp()
       && deps.hayRegistro.leer();
     if (!pendiente()) return;
-    const secreto = await deps.secreto();
+    const secreto = await leerSecreto();
     if (!secreto || !pendiente()) return;
-    const r = await deps.desregistrar(secreto).catch((): ResultadoRpc => ({ ok: false }));
+    const r = await desregistrar(secreto);
     if (!r.ok) return programarBaja(r.code);
     deps.hayRegistro.escribir(false);
     ultimaFirma = null;
@@ -97,25 +132,42 @@ export function crearRegistradorPush(deps: DepsRegistroPush) {
 
   async function darDeBajaSiHaceFalta(secreto: string, mi: number): Promise<void> {
     if (!deps.hayRegistro.leer() || mi !== epoca) return;
-    const r = await deps.desregistrar(secreto).catch((): ResultadoRpc => ({ ok: false }));
+    const r = await desregistrar(secreto);
     if (r.ok) { deps.hayRegistro.escribir(false); ultimaFirma = null; }
+  }
+
+  async function bajaExplicita(habiaUsuario: boolean): Promise<void> {
+    if (!deps.hayRegistro.leer()) return;
+    const secreto = await leerSecreto();
+    if (!secreto) return;
+    let code: string | undefined;
+    for (const espera of REINTENTOS_BAJA_MS) {
+      if (espera) await new Promise<void>(r => setTimeout(r, espera));
+      // Entró alguien mientras se insistía: su alta reemplaza este registro.
+      if (!habiaUsuario && deps.haySesionDeApp()) return;
+      const r = await desregistrar(secreto);
+      if (r.ok) { deps.hayRegistro.escribir(false); return; }
+      code = r.code;
+      if (esDefinitivo(code)) break;
+    }
+    programarBaja(code);
   }
 
   async function reconciliar(mi: number): Promise<void> {
     if (mi !== epoca) return;
     if (!deps.relayConfigurado()) return;
     if (!deps.haySesionDeApp()) return bajaPendiente();
-    const secreto = await deps.secreto();
+    const secreto = await leerSecreto();
     if (!secreto || mi !== epoca) return;
 
-    if (!(await deps.permiso())) return darDeBajaSiHaceFalta(secreto, mi);
+    if (!(await conTope(deps.permiso()))) return darDeBajaSiHaceFalta(secreto, mi);
 
     let token: string | null = null;
-    try { token = await deps.tokenExpo(); } catch { token = null; }
+    try { token = await conTope(deps.tokenExpo()); } catch { token = null; }
     // Sin token no se sabe nada del servidor: no se da de baja ni se registra.
     if (!token || mi !== epoca) return;
 
-    const topics = [...new Set(await deps.topics())].sort().slice(0, TOPE_TOPICS);
+    const topics = [...new Set(await conTope(deps.topics()))].sort().slice(0, TOPE_TOPICS);
     if (topics.length === 0) return darDeBajaSiHaceFalta(secreto, mi);
 
     const lang = deps.idioma();
@@ -134,11 +186,17 @@ export function crearRegistradorPush(deps: DepsRegistroPush) {
     }
     altas.push(ahora);
 
-    const r = await deps.registrar({ secreto, token, topics, lang }).catch((): ResultadoRpc => ({ ok: false }));
+    const tardiasAntes = tardias;
+    const r = await registrar({ secreto, token, topics, lang });
+    // Quedó en el servidor aunque la época haya cambiado: la baja que espera
+    // turno tiene que verlo.
+    if (r.ok) { altasOk++; deps.hayRegistro.escribir(true); }
     if (mi !== epoca) return;
     if (r.ok) {
-      ultimaFirma = firma; ultimoOk = deps.ahora(); reintentos = 0;
-      deps.hayRegistro.escribir(true);
+      reintentos = 0;
+      // Si mientras tanto entró una respuesta vencida, pudo aplicarse encima
+      // de ésta: no se da por declarado.
+      if (tardias === tardiasAntes) { ultimaFirma = firma; ultimoOk = deps.ahora(); }
       return;
     }
     // 22023: el servidor no acepta ESTE estado; repetirlo es un loop.
@@ -167,29 +225,24 @@ export function crearRegistradorPush(deps: DepsRegistroPush) {
     },
 
     /**
-     * Baja explícita (logout, borrar cuenta). Necesita la sesión del buzón
-     * viva: quien llama la corre ANTES de cerrarla.
+     * Baja explícita (logout, borrar cuenta). Sale ya, sin esperar turno: sin
+     * el SQL 015 sólo entra con la sesión del buzón viva, y quien llama la
+     * cierra a los pocos segundos. Si había un alta en vuelo se repite detrás
+     * de ella en la fila.
      */
-    async darDeBaja(): Promise<void> {
+    darDeBaja(): Promise<void> {
       epoca++;
       limpiarTimers();
       ultimaFirma = null; firmaRechazada = null; reintentos = 0; reintentosBaja = 0;
-      if (!deps.hayRegistro.leer()) return;
-      let secreto: string | null = null;
-      try { secreto = await deps.secreto(); } catch { return; }
-      if (!secreto) return;
+      // Se mira al PEDIR: al llegar el turno puede haber entrado otra cuenta.
       const habiaUsuario = deps.haySesionDeApp();
-      let code: string | undefined;
-      for (const espera of REINTENTOS_BAJA_MS) {
-        if (espera) await new Promise<void>(r => setTimeout(r, espera));
-        // Entró alguien mientras se insistía: su alta reemplaza este registro.
-        if (!habiaUsuario && deps.haySesionDeApp()) return;
-        const r = await deps.desregistrar(secreto).catch((): ResultadoRpc => ({ ok: false }));
-        if (r.ok) { deps.hayRegistro.escribir(false); return; }
-        code = r.code;
-        if (esDefinitivo(code)) break;
-      }
-      programarBaja(code);
+      const altasAntes = altasOk;
+      const ya = bajaExplicita(habiaUsuario).catch(() => undefined);
+      cadena = cadena
+        .then(() => ya)
+        .then(() => (altasOk === altasAntes ? undefined : bajaExplicita(habiaUsuario)))
+        .catch(() => undefined);
+      return cadena;
     },
 
     /** Corta todo lo agendado (tests, desmontaje). */

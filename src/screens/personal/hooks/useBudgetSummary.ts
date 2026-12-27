@@ -12,7 +12,7 @@ import { convertMinor } from '@/src/services/fx';
  * toggle y suma las dos deudas una vez cada una; `null` = no corresponde.
  */
 export function useBudgetSummary({
-  totalIncome, positiveCarryover, totalSpent, owedToMe, youOwe, esMesActual,
+  totalIncome, positiveCarryover, totalSpent, owedToMe, youOwe, esMesActual, pendiente,
 }: {
   totalIncome: number;
   positiveCarryover: number;
@@ -20,6 +20,8 @@ export function useBudgetSummary({
   owedToMe: number;
   youOwe: number;
   esMesActual: boolean;
+  /** Cuáles de esas cifras todavía esperan una cotización. */
+  pendiente: { gastado: boolean; aFavor: boolean; meDeben: boolean; deudas: boolean };
 }) {
   const budget = usePersonalStore(s => s.budget);
   const { fx, display, loading } = useFx();
@@ -38,7 +40,12 @@ export function useBudgetSummary({
     ? remaining - owedInBudget + owedToMe - youOwe
     : null;
 
+  const disponiblePendiente = pendiente.gastado || pendiente.aFavor || budgetPending
+    || (esMesActual && budget.includeOwedToMe && pendiente.meDeben);
+
   return {
+    disponiblePendiente,
+    trasSaldarPendiente: disponiblePendiente || pendiente.deudas,
     budget, effectiveBudget, remaining, pct, hasBudget, owedInBudget,
     budgetUnavailable, budgetPending, disponibleTrasSaldar,
   };

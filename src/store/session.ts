@@ -5,6 +5,7 @@ import { useArchiveStore } from './archiveStore';
 import { useExpenseStore } from './expenseStore';
 import { usePaymentStore } from './paymentStore';
 import { useUserStore } from './userStore';
+import { ponerNombreAMisPerfilesViejos } from './misPerfilesViejos';
 import { usePersonalStore } from './personalStore';
 import { useRecurringStore } from './recurringStore';
 import { useCommentStore } from './commentStore';
@@ -37,6 +38,7 @@ import { registrarGanchoPostSync, registrarGanchoTrasAplicar } from '@/src/sync/
 import { completarSalidasPendientes } from '@/src/services/salirDelGrupo';
 import { useBloqueoStore } from './bloqueoStore';
 import { archivarTraspasados, republicarMarcasDeTraspaso } from '@/src/services/archivarTraspasados';
+import { completarTraspasoCortado } from '@/src/services/recurrentesDelTraspaso';
 
 // T-252: completar las salidas de grupo cuya publicación salió tarde. Se
 // registra desde acá y no desde el motor: el motor no puede importar
@@ -123,6 +125,8 @@ function hidratarDatosDeCuentaActiva(): void {
     try {
       republicarMarcasDeTraspaso(yo);
       archivarTraspasados(yo);
+      // Un traspaso cortado a mitad de guardar (T-352).
+      completarTraspasoCortado();
     } catch (e) {
       recordError({ message: `reparar traspasos: ${(e as Error)?.message ?? 'error'}`, stack: (e as Error)?.stack, fatal: false, screen: 'session' });
     }
@@ -189,6 +193,7 @@ export function rehidratarTrasFusion(cuentaDestino: string): void {
   const user = useAuthStore.getState().currentUser;
   if (user) useUserStore.getState().addOrUpdateUser(user);
   void marcarConTopic(useGroupKeyStore.getState().keys.map(k => k.groupId));
+  ponerNombreAMisPerfilesViejos();
   void startRelay();
 }
 
