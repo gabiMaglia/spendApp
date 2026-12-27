@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { act, fireEvent } from '@testing-library/react-native';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { deudasDelGrupo } from '@/src/algorithms/deudasDelGrupo';
@@ -82,7 +83,14 @@ describe.each(['aero', 'default'] as const)('editar un gasto (skin %s)', skin =>
     it.each(casos)('%s', (modo, over, esperado) => {
       const p = abrir(gasto(over), modo === 'equal' ? ['ua', 'ub', 'uc'] : ['ua', 'ub'], skin);
       p.monto('1200');
-      const s = p.guardar();
+      let s = p.guardar();
+      // T-388: en «shares» uc ya no está en el grupo; se avisa y guarda al confirmar.
+      if (modo === 'shares') {
+        expect(s.amount).toBe(100000);
+        expect(jest.mocked(Alert.alert).mock.calls.at(-1)![0]).toBe('expense.uncollectable_title');
+        act(() => { jest.mocked(Alert.alert).mock.calls.at(-1)![2]!.at(-1)!.onPress!(); });
+        s = useExpenseStore.getState().expenses[0]!;
+      }
       expect(s.amount).toBe(120000);
       expect(montos(s)).toEqual(esperado);
       expect(s.splitMode).toBe(modo);

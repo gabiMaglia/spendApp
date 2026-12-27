@@ -73,3 +73,17 @@ it('restaurar desde Actividad avisa antes', async () => {
   await confirmar();
   expect(guardado().isDeleted).toBe(false);
 });
+
+// El grupo se puede cerrar con el aviso abierto: la foto no lo nota.
+it.each([
+  ['editar', async () => { editar(); }],
+  ['borrar', async () => { acciones().handleRequestDelete(); await confirmar(); }],
+])('%s: si el grupo se archiva con el aviso abierto, «Seguir» no escribe', async (_t, abrirAviso) => {
+  await abrirAviso();
+  expect(titulos().at(-1)).toBe(AVISO);
+  const antes = guardado();
+  act(() => { useArchiveStore.getState().setArchived('g-viejo', true); });
+  await confirmar();
+  expect(guardado()).toEqual(antes);
+  expect(titulos().at(-1)).toBe('groups.archived_readonly_title');
+});

@@ -132,6 +132,8 @@ it('volver otro día genera las cuotas sin pasar por Personal; el mismo día no 
 
   jest.setSystemTime(alas12(2027, 5, 26));
   await volver();
+  // Antes de leer no: ahí puede venir un traspaso o la cuota que ya generó otro.
+  expect(cuotas()).toBe(0);
   await leer();
   expect(cuotas()).toBe(1);
 
@@ -142,4 +144,20 @@ it('volver otro día genera las cuotas sin pasar por Personal; el mismo día no 
   await leer();
   expect(cuotas()).toBe(1);
   soltar();
+});
+
+it('al cambiar de cuenta con la pantalla montada, espera la lectura de la nueva', async () => {
+  preparar(alas12(2027, 6, 2), '2027-06');
+  avisarLectura(true);
+  const { unmount } = montar();
+  __resetLecturaTerminada();
+
+  await act(async () => {
+    useAuthStore.setState({ currentUser: { id: 'otra' } as never });
+    usePersonalStore.setState({ lastSeenMonth: '2027-05' });
+  });
+  expect(arrastres()).toHaveLength(0);
+  await leer();
+  expect(arrastres()).toHaveLength(1);
+  unmount();
 });

@@ -1,4 +1,3 @@
-import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
 import { cuotaHeredada } from '@/src/algorithms/cuotasHeredadas';
 import { deudasDelGrupo, deudaEntre, netosDeDeudas, type DeudaPar } from '@/src/algorithms/deudasDelGrupo';
 import { gastoDeSaldos } from '@/src/algorithms/groupCarryOver';
@@ -95,13 +94,11 @@ type Saldos = Map<CurrencyCode, Map<string, number>>;
  */
 const sinAlias = (id: string) => id;
 
-function restarSaldos(saldos: Saldos, libro: Libro, ids: string[]): void {
-  for (const u of calculateBalancesByCurrency(libro.expenses, libro.payments, ids, sinAlias)) {
-    for (const { currency, amount } of u.balances) {
-      const porUsuario = saldos.get(currency) ?? new Map<string, number>();
-      porUsuario.set(u.userId, (porUsuario.get(u.userId) ?? 0) - amount);
-      saldos.set(currency, porUsuario);
-    }
+function acumular(saldos: Saldos, deudas: DeudaPar[], signo: 1 | -1): void {
+  for (const [currency, netos] of netosDeDeudas(deudas)) {
+    const porUsuario = saldos.get(currency) ?? new Map<string, number>();
+    for (const [userId, amount] of netos) porUsuario.set(userId, (porUsuario.get(userId) ?? 0) + signo * amount);
+    saldos.set(currency, porUsuario);
   }
 }
 
@@ -114,11 +111,7 @@ function sumarVisible(saldos: Saldos, anterior: Group, libro: Libro, nuevo: Grou
     const marca = anterior.miembros?.[id];
     return trasladados.includes(id) || !(marca?.estado === 'out' && marca.at < nuevo.createdAt);
   });
-  for (const [currency, netos] of netosDeDeudas(deudasDelGrupo(libro.expenses, libro.payments, roster, sinAlias))) {
-    const porUsuario = saldos.get(currency) ?? new Map<string, number>();
-    for (const [userId, amount] of netos) porUsuario.set(userId, (porUsuario.get(userId) ?? 0) + amount);
-    saldos.set(currency, porUsuario);
-  }
+  acumular(saldos, deudasDelGrupo(libro.expenses, libro.payments, roster, sinAlias), 1);
 }
 
 type Armado = Libro & { pendientes: { grupoAnterior: Group; virtual: Expense[]; pagos: Payment[] } | null };
@@ -156,7 +149,9 @@ function armar(group: Group, datos: DatosDeDeuda, vistos: Set<string>): Armado {
   const residuo: Saldos = new Map();
   const trasladados = participantes(traslado);
   for (const a of anteriores) sumarVisible(residuo, a.grupo, a.libro, group, trasladados);
-  restarSaldos(residuo, traslado, ids);
+  // Lo que el traslado dejó A LA VISTA, que siempre suma 0: un `tra_` de la
+  // 1.0.9 con partes que no cierran igual deja ver todo lo que llega tarde.
+  acumular(residuo, deudasDelGrupo(traslado.expenses, [], ids, sinAlias), -1);
 
   const [primero] = anteriores;
   const virtual: Expense[] = [];

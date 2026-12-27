@@ -2,9 +2,10 @@ import { useCallback } from 'react';
 import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { ausentesAfectados } from '@/src/algorithms/saldoSinCobrar';
+import { dejaSinExplicar } from '@/src/algorithms/saldoSinCobrar';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { useGroupStore } from '@/src/store/groupStore';
+import { usePaymentStore } from '@/src/store/paymentStore';
 import { useNombres } from '@/src/store/selectors';
 import type { Expense } from '@/src/types/models';
 
@@ -28,7 +29,11 @@ export function useAvisoDeSaldoSinCobrar(): (
   return useCallback((expenseId, cambios, escribir) => {
     const { gasto, grupo, foto } = leer(expenseId);
     if (!gasto || !grupo) return false;
-    const ausentes = ausentesAfectados(grupo.memberIds, gasto, { ...gasto, ...cambios });
+    const ausentes = dejaSinExplicar(grupo, {
+      groups: useGroupStore.getState().groups,
+      expenses: useExpenseStore.getState().expenses,
+      payments: usePaymentStore.getState().payments,
+    }, { ...gasto, ...cambios });
     if (ausentes.length === 0) return false;
     Alert.alert(
       t('expense.uncollectable_title'),
