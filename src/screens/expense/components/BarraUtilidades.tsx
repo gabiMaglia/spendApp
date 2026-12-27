@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { useColors } from '@/src/skins/useSkin';
-import { fechaCorta } from '@/src/utils/fechaCorta';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 const LADOS = { left: 4, right: 4 };
 
@@ -31,6 +31,7 @@ export function BarraUtilidades({
   date: Date;
   onOpenDate: () => void;
 }) {
+  const { fechaCorta } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
 

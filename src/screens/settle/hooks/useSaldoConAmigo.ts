@@ -2,11 +2,9 @@ import { useMemo } from 'react';
 import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { formatMoney } from '@/src/constants/currencies';
 import { pagosParaSaldarConAmigo, totalesPorMoneda } from '@/src/algorithms/saldoSinCompensar';
 import { motivoDeExceso } from '@/src/services/topeDeRegistro';
 import { useAuthStore } from '@/src/store/authStore';
-import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { registrarPago } from '@/src/services/registrarPago';
@@ -17,6 +15,8 @@ import { hapticExito, hapticAdvertencia } from '@/src/utils/haptics';
 import { useMomentoExito } from '@/src/hooks/useMomentoExito';
 import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
 import { armarPago } from '@/src/screens/settle/armarPago';
+import { useGruposParaDeudas } from '@/src/store/gruposParaDeudas';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Saldar desde Amigos (T-225, PO 2026-09-29): la totalidad de lo que le debo a
@@ -24,10 +24,11 @@ import { armarPago } from '@/src/screens/settle/armarPago';
  * viene de ningún parámetro: sale siempre de las deudas.
  */
 export function useSaldoConAmigo(amigoId: string) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const { momento, mostrar } = useMomentoExito();
   const currentUser = useAuthStore(s => s.currentUser);
-  const groups      = useGroupStore(s => s.groups);
+  const groups      = useGruposParaDeudas();
   const expenses    = useExpenseStore(s => s.expenses);
   const payments    = usePaymentStore(s => s.payments);
   const archivedIds = useArchiveStore(s => s.archivedIds);

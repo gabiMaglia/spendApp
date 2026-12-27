@@ -8,7 +8,6 @@ import { useRellenoBarraPestanas } from '@/src/hooks/useRellenoBarraPestanas';
 import { router } from 'expo-router';
 
 import { Spacing } from '@/src/constants/spacing';
-import { formatMoney } from '@/src/constants/currencies';
 import { useSkinTokens } from '@/src/skins/useSkin';
 import { Panel } from '@/src/components/skin/Panel';
 import { useFabSkinStyle } from '@/src/components/skin/useFabSkinStyle';
@@ -22,7 +21,6 @@ import { useTranslation } from 'react-i18next';
 import { UnconvertedNotice } from '@/src/components/UnconvertedNotice';
 import { capitalizar } from '@/src/utils/capitalizar';
 
-import { monthLabel } from '@/src/utils/monthLabel';
 import { usePersonalDebtsAndGroups } from '@/src/screens/personal/hooks/usePersonalDebtsAndGroups';
 import { usePersonalMonthTotals } from '@/src/screens/personal/hooks/usePersonalMonthTotals';
 import { useMonthRollover } from '@/src/screens/personal/hooks/useMonthRollover';
@@ -37,8 +35,10 @@ import { MAX_MOVIMIENTOS_PERSONAL } from '@/src/screens/personal/utils/limitarMo
 import { rutaVerTodos } from '@/src/screens/personal/utils/rutaVerTodos';
 import { FilaRecurrentes } from '@/src/screens/recurrentes/components/FilaRecurrentes';
 import { useContadorDeRenders } from '@/src/hooks/useContadorDeRenders';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 export default function PersonalScreen() {
+  const { formatMoney, monthLabel } = useFormatos();
   const skin = useSkinTokens();
   // T-121: sin aire entre el header y el bloque de deuda migrado (mismo
   // criterio que tenía Inicio, T-130).

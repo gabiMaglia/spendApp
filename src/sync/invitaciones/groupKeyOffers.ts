@@ -1,5 +1,6 @@
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped } from '@/src/store/userScope';
+import { crearAvisos } from '@/src/utils/avisos';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 
 /**
@@ -168,8 +169,13 @@ function leer(): KeyOffer[] {
   }
 }
 
+const cambios = crearAvisos();
+/** Para la pantalla: con la hoja de conflicto abierta pueden llegar más ofertas (T-375). */
+export const suscribirOfertas = cambios.suscribir;
+
 function guardar(lista: KeyOffer[]): void {
   writeScoped(storage, K_OFERTAS, JSON.stringify(lista));
+  cambios.avisar();
 }
 
 function leerConflictos(): string[] {
@@ -185,6 +191,7 @@ function leerConflictos(): string[] {
 
 function guardarConflictos(lista: string[]): void {
   writeScoped(storage, K_CONFLICTOS, JSON.stringify(lista));
+  cambios.avisar();
 }
 
 /**

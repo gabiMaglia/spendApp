@@ -3,10 +3,10 @@ import { metricasDelMes, monedasConDatos, monedaInicial, type MetricasDelMes } f
 import { quienPone, gruposConGasto, type FilaQuienPone } from '@/src/algorithms/quienPone';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePersonalStore, currentMonthKey } from '@/src/store/personalStore';
-import { useGroupStore } from '@/src/store/groupStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { useAuthStore } from '@/src/store/authStore';
 import type { CurrencyCode } from '@/src/constants/currencies';
+import { useGruposParaDeudas } from '@/src/store/gruposParaDeudas';
 
 export type EstadoMetricas = {
   mes: string; setMes: (m: string) => void; esMesActual: boolean;
@@ -22,7 +22,7 @@ export function useMetricas(): EstadoMetricas {
   const expenses = useExpenseStore(s => s.expenses);
   const personalEntries = usePersonalStore(s => s.entries);
   const budget = usePersonalStore(s => s.budget);
-  const groups = useGroupStore(s => s.groups);
+  const groups = useGruposParaDeudas();
   const archivedIds = useArchiveStore(s => s.archivedIds);
   const me = useAuthStore(s => s.currentUser?.id ?? '');
 

@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Ionicons } from '@expo/vector-icons';
-import i18n from '@/src/i18n';
 
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
@@ -15,6 +14,7 @@ import { useColors } from '@/src/skins/useSkin';
 import { useBloqueoStore } from '@/src/store/bloqueoStore';
 import { MAIL_SOPORTE } from '@/src/constants/legal';
 import { mailDeDenuncia } from '@/src/utils/denuncia';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 const MAX_LENGTH = 500;
 
@@ -43,6 +43,7 @@ export function CommentThread({
   comments, currentUserId, authorName, onAdd, onDelete, onInputFocus,
 }: CommentThreadProps) {
   const { t } = useTranslation();
+  const { formatDate } = useFormatos();
   const c = useColors();
   const [draft, setDraft] = useState('');
   const bloqueados = useBloqueoStore(s => s.bloqueados);
@@ -138,7 +139,7 @@ export function CommentThread({
                       {name}
                     </Text>
                     <Text style={[Typography.caption, { color: c.textTertiary }]}>
-                      {new Date(comment.createdAt).toLocaleDateString(i18n.language, {
+                      {formatDate(comment.createdAt, {
                         day: 'numeric', month: 'short',
                       })}
                     </Text>

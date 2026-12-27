@@ -9,7 +9,7 @@ import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import type { RecurrenceValue } from '@/src/components/RecurrencePicker';
 import { useSkin } from '@/src/skins/useSkin';
-import { fechaCorta } from '@/src/utils/fechaCorta';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Barra de abajo del alta estilo Splitwise (feat/reskin, B4): fecha a la
@@ -33,6 +33,7 @@ export function BarraDeHerramientas({
   anclaFecha: React.RefObject<View | null>;
   anclaRepetir: React.RefObject<View | null>;
 }) {
+  const { fechaCorta } = useFormatos();
   const { t } = useTranslation();
   const { skin } = useSkin();
   const c = skin.colors;

@@ -1,7 +1,8 @@
 import { Text, type TextProps, type StyleProp, type TextStyle } from 'react-native';
-import { formatMoney, type CurrencyCode } from '@/src/constants/currencies';
+import { type CurrencyCode } from '@/src/constants/currencies';
 import { MontoRodante } from '@/src/components/MontoRodante';
 import type { MontoRegistry } from '@/src/utils/montoRodanteRegistry';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 interface MoneyTextProps extends TextProps {
   /** Entero en menor unidad (nunca float de la unidad real). */
@@ -42,6 +43,7 @@ export function MoneyText({
   minor, code, prefix = '', suffix = '',
   style, minimumFontScale = 0.6, rollId, registry, pending, pendingAccessibilityLabel, ...rest
 }: MoneyTextProps) {
+  const { formatMoney } = useFormatos();
   if (rollId) {
     // `suffix` no tiene equivalente en `MontoRodante` (nadie lo combina con
     // `rollId` hoy — ningún call site pasa las dos cosas juntas).

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney, formatPercent, type CurrencyCode } from '@/src/constants/currencies';
+import { type CurrencyCode } from '@/src/constants/currencies';
 import { UserAvatar } from '@/src/components/UserAvatar';
 import { useColors } from '@/src/skins/useSkin';
 import {
@@ -13,6 +13,7 @@ import {
 } from '@/src/screens/expense/repartoDeGasto';
 import type { SplitMode } from '@/src/types/models';
 import { useNombres } from '@/src/store/selectors';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Filas de miembros del reparto — compartidas entre el `Band noTop` de Aero y
@@ -33,6 +34,7 @@ export function FilasDeReparto({
   percentError: boolean;
   currency: CurrencyCode;
 }) {
+  const { formatMoney, formatPercent } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
   const getUserName = useNombres();

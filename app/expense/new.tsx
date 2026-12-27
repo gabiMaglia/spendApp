@@ -14,7 +14,6 @@ import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { DetailHeader, useRellenoDetailHeader } from '@/src/components/CollapsibleHeader';
 import { useColors, useSkinTokens } from '@/src/skins/useSkin';
-import { formatMoney } from '@/src/constants/currencies';
 import type { PersonalCategory } from '@/src/types/models';
 import { DejarDeRepetir } from '@/src/screens/recurrentes/components/DejarDeRepetir';
 import { miembrosDelReparto } from '@/src/screens/expense/repartoDeGasto';
@@ -41,6 +40,7 @@ import { TarjetaDescripcionMonto } from '@/src/screens/expense/components/Tarjet
 import { FraseDeReparto } from '@/src/screens/expense/components/FraseDeReparto';
 import { BarraDeHerramientas } from '@/src/screens/expense/components/BarraDeHerramientas';
 import { useNombres } from '@/src/store/selectors';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 const FRASE_DE_REPARTO = {
   equal: 'expense.phrase_equally', percentage: 'expense.phrase_percentage',
@@ -56,6 +56,7 @@ const FRASE_DE_REPARTO = {
  * `src/screens/expense/`.
  */
 export default function NewExpenseScreen() {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
   const base = useBaseInferior();

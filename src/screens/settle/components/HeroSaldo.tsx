@@ -8,10 +8,10 @@ import { FondoMarmol } from '@/src/components/FondoMarmol';
 import { MontoEditable } from '@/src/components/MontoEditable';
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney } from '@/src/constants/currencies';
 import type { CurrencyCode } from '@/src/constants/currencies';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useColors } from '@/src/skins/useSkin';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Tarjeta héroe del monto a saldar, con lo pendiente, el atajo MAX y los
@@ -30,6 +30,7 @@ export function HeroSaldo({
   maxAmount: number | undefined;
   onMax: () => void;
 }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
   const scheme = useColorScheme() ?? 'light';

@@ -8,10 +8,11 @@ import { BottomSheet } from '@/src/components/Sheet';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { hapticConfirmar, hapticSeleccionar } from '@/src/utils/haptics';
 import { useTranslation } from 'react-i18next';
-import { formatMoney, getCurrency } from '@/src/constants/currencies';
+import { getCurrency } from '@/src/constants/currencies';
 import { convertMinor } from '@/src/services/fx';
 import { useFx } from '@/src/store/useFx';
 import { useColors } from '@/src/skins/useSkin';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * **Configurar/editar el presupuesto mensual** (T-137).
@@ -30,6 +31,7 @@ import { useColors } from '@/src/skins/useSkin';
  * cual: cambiar sólo el toggle no reescribe el presupuesto.
  */
 export function BudgetSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { formatMoney } = useFormatos();
   const c = useColors();
   const { t } = useTranslation();
   const budget = usePersonalStore(s => s.budget);

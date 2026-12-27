@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { fireEvent, render, renderHook } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { TabHeader } from '../TabHeader';
 import { useAuthStore } from '@/src/store/authStore';
@@ -214,6 +214,18 @@ describe('T-136 · el aviso de claves en disputa abre la elección', () => {
     expect(r.getByTestId('key-conflict-sender-u-beto')).toBeTruthy();
     expect(r.getByTestId('key-conflict-sender-u-mallory')).toBeTruthy();
     expect(leido()).toBeNull();
+  });
+
+  it('con la tarjeta abierta, una oferta que llega se suma (T-375)', () => {
+    dosOfertas();
+    const r = montar();
+    fireEvent.press(r.getByTestId('notice-bell'));
+    fireEvent.press(r.getByTestId('notice-n1'));
+
+    act(() => {
+      registrarOferta({ groupId: 'g1', fromUserId: 'u-caro', key: 'ef'.repeat(32), epoch: 1, origen: 'contact', receivedAt: 0, adoptada: false });
+    });
+    expect(r.queryByTestId('key-conflict-sender-u-caro') !== null).toBe(true);
   });
 
   it('«Decidir después» cierra la tarjeta y el aviso sigue pendiente', () => {

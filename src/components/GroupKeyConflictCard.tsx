@@ -5,14 +5,16 @@ import { useTranslation } from 'react-i18next';
 import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { textFor } from '@/src/services/textoAvisos';
+import { useFormatos } from '@/src/hooks/useFormatos';
 import { nombreDeGrupoEnConflicto, type KeyConflictNotice } from '@/src/services/syncNotices';
 import { elegirClaveDeGrupo } from '@/src/services/elegirClaveDeGrupo';
 import { purgarGrupoLocalmente } from '@/src/services/salirDelGrupo';
-import { conflictoForzado, esOfertaDeInvitacion } from '@/src/sync/invitaciones/groupKeyOffers';
+import { esOfertaDeInvitacion } from '@/src/sync/invitaciones/groupKeyOffers';
 import { useUserStore } from '@/src/store/userStore';
 import { ActionButton } from './ActionButton';
 import { ButtonRack } from './ButtonRack';
 import { UserAvatar } from './UserAvatar';
+import { useConflictoForzado } from '@/src/hooks/useOfertasDeClave';
 import { useColors } from '@/src/skins/useSkin';
 
 export interface GroupKeyConflictCardProps {
@@ -53,12 +55,13 @@ export interface GroupKeyConflictCardProps {
 export function GroupKeyConflictCard({ notice, senderIds, onResuelto, onDespues }: GroupKeyConflictCardProps) {
   const c = useColors();
   const { t } = useTranslation();
+  const { formatMoney } = useFormatos();
   const usuarios = useUserStore(s => s.users);
   const [eligiendo, setEligiendo] = useState<string | null>(null);
 
-  const { title, body } = textFor(notice);
+  const { title, body } = textFor(notice, formatMoney);
   const grupo = nombreDeGrupoEnConflicto(notice, t);
-  const forzado = conflictoForzado(notice.groupId);
+  const forzado = useConflictoForzado(notice.groupId);
 
   const nombreDe = (id: string): string => {
     if (esOfertaDeInvitacion(id)) return t('sync.key_conflict.invite_sender');

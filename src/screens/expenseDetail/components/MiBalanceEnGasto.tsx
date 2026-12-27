@@ -3,9 +3,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Typography } from '@/src/constants/typography';
-import { formatMoney, type CurrencyCode } from '@/src/constants/currencies';
+import { type CurrencyCode } from '@/src/constants/currencies';
 import { useColors } from '@/src/skins/useSkin';
 import { SeccionDeGasto } from '@/src/screens/expenseDetail/components/SeccionDeGasto';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Mi balance en este gasto: quién pagó, mi parte y el neto.
@@ -17,6 +18,7 @@ export function MiBalanceEnGasto({ pagador, myShare, netForMe, currency }: {
   netForMe: number;
   currency: CurrencyCode;
 }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
   return (

@@ -21,6 +21,7 @@ import {
 import { esAccionable, type KeyConflictNotice } from '@/src/services/syncNotices';
 import { ofertasDe } from '@/src/sync/invitaciones/groupKeyOffers';
 import { hapticAbrir } from '@/src/utils/haptics';
+import { useRemitentesConOferta } from '@/src/hooks/useOfertasDeClave';
 import { useColors } from '@/src/skins/useSkin';
 import { useContadorDeRenders } from '@/src/hooks/useContadorDeRenders';
 
@@ -77,6 +78,8 @@ export function TabHeader({
   const [monedas, setMonedas] = useState(false);
   /** Aviso de claves en disputa abierto (T-136): el id para marcarlo leído al resolver. */
   const [conflicto, setConflicto] = useState<{ id: string; notice: KeyConflictNotice } | null>(null);
+
+  const remitentes = useRemitentesConOferta(conflicto?.notice.groupId ?? null);
 
   useContadorDeRenders('TabHeader', { title, currentUser, cur, sinLeer });
 
@@ -201,7 +204,7 @@ export function TabHeader({
         <BottomSheet visible onClose={() => setConflicto(null)}>
           <GroupKeyConflictCard
             notice={conflicto.notice}
-            senderIds={ofertasDe(conflicto.notice.groupId).map(o => o.fromUserId)}
+            senderIds={remitentes}
             onResuelto={() => { markRead(conflicto.id); setConflicto(null); }}
             onDespues={() => setConflicto(null)}
           />

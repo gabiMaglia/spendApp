@@ -7,8 +7,9 @@ import { Band, useC } from '@/src/components/band/BandBase';
 import { MontoRodante } from '@/src/components/MontoRodante';
 import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney, type CurrencyCode } from '@/src/constants/currencies';
+import { type CurrencyCode } from '@/src/constants/currencies';
 import type { MontoRegistry } from '@/src/utils/montoRodanteRegistry';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * **Saldo neto con desglose** (PO 2026-11-06, opción A). El número grande es
@@ -43,6 +44,7 @@ export function SaldoNeto({
   /** Texto ya traducido para el placeholder de `pending`. */
   pendingLabel?: string;
 }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useC();
   const { tono, neto, desglose } = lecturaDeSaldo(owedToYou, youOwe);

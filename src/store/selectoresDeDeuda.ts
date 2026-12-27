@@ -6,10 +6,10 @@ import { deudasDelGrupo, totalesDeUsuario, type DeudaPar } from '@/src/algorithm
 import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { idCanonico } from '@/src/store/identityAlias';
 import { gruposQueCuentan } from '@/src/algorithms/gruposQueCuentan';
-import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
+import { useGruposParaDeudas } from '@/src/store/gruposParaDeudas';
 
 /**
  * **Selectores de deuda, sin compensar** (T-225, PO 2026-09-29 — enmienda
@@ -43,7 +43,7 @@ function deudasDeMisGrupos(
 }
 
 function useDeudasDeMisGrupos(userId: string): DeudaPar[][] {
-  const groups   = useGroupStore(s => s.groups);
+  const groups   = useGruposParaDeudas();
   const expenses = useExpenseStore(s => s.expenses);
   const payments = usePaymentStore(s => s.payments);
   const archivedIds = useArchiveStore(s => s.archivedIds);
@@ -72,7 +72,7 @@ export function useGroupsTotalBalance(userId: string): GroupsTotalBalance[] {
 
 /** Te deben / Debés de UN grupo (widget de arriba del detalle de grupo). */
 export function useTotalesDelGrupo(groupId: string, userId: string): GroupsTotalBalance[] {
-  const groups   = useGroupStore(s => s.groups);
+  const groups   = useGruposParaDeudas();
   const group    = groups.find(g => g.id === groupId);
   const expenses = useExpenseStore(s => s.expenses);
   const payments = usePaymentStore(s => s.payments);

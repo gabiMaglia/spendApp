@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { router } from 'expo-router';
 
 import { Typography } from '@/src/constants/typography';
-import { formatMoney } from '@/src/constants/currencies';
 import { Band, BandRow, SectionLabel, Segmented } from '@/src/components/Band';
 import { CurrencyPicker } from '@/src/components/CurrencyPicker';
 import { SkinPicker } from '@/src/components/SkinPicker';
@@ -17,12 +16,14 @@ import { useLangStore, type LanguageChoice } from '@/src/store/langStore';
 import { needsRates, readCache } from '@/src/services/fx';
 import { useColors } from '@/src/skins/useSkin';
 import { LinkRow, ToggleRow } from '@/src/screens/cuenta/components/FilasDeCuenta';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Presupuesto, notificaciones, rendimiento, apariencia, moneda e idioma.
  * Fragmento: cada etiqueta y banda es hija directa del scroll de la pantalla.
  */
 export function SeccionesDePreferencias({ onEditarPresupuesto }: { onEditarPresupuesto: () => void }) {
+  const { formatMoney } = useFormatos();
   const c = useColors();
   const { t, i18n } = useTranslation();
 

@@ -4,11 +4,12 @@ import { useTranslation } from 'react-i18next';
 
 import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney, type CurrencyCode } from '@/src/constants/currencies';
+import { type CurrencyCode } from '@/src/constants/currencies';
 import { useColors } from '@/src/skins/useSkin';
 import { Segmented } from '@/src/components/Band';
 import type { FilaQuienPone } from '@/src/algorithms/quienPone';
 import { BloqueMetricas } from '@/src/screens/activity/metricas/BloqueMetricas';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /** «Quién pone más»: dentro de UN grupo, barra = lo que pagó, marca = lo que le toca. */
 export function BloqueQuienPone({
@@ -21,6 +22,7 @@ export function BloqueQuienPone({
   nombreDe: (userId: string) => string;
   moneda: CurrencyCode;
 }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
   const tope = Math.max(0, ...filas.flatMap(f => [f.pago, f.leToca]));
