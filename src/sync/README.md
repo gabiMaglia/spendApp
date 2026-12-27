@@ -21,16 +21,19 @@ Mapa de carpetas (spec `docs/superpowers/specs/2026-09-28-sync-extraible-design.
    resuelve, modelo de amenaza, cómo funciona) y también el README del
    futuro paquete `@hushsplit/relay-sync`.
 2. `nucleo/README.md` y `puertos/README.md` — el protocolo y su contrato.
-3. `adaptadores/supabase/` y `adaptadores/hushsplit/` — las dos
-   implementaciones concretas de los puertos Transporte y Documento.
+3. `adaptadores/supabase/` (transporte) y `adaptadores/hushsplit/`
+   (documento) — lo que corresponde a los puertos Transporte y Documento.
 4. El resto (`sesion/`, `confianza/`, `contactos/`, `invitaciones/`,
    `avisos/`) es capa de producto de HushSplit sobre el motor.
 
 ## Núcleo, adaptador, producto
 
-- **Núcleo** (`nucleo/`, `puertos/`, `motor/`): la parte extraíble a un
-  paquete reusable en otra app. No conoce el modelo de datos de HushSplit.
-- **Adaptador** (`adaptadores/*`): implementa un puerto para ESTA app
+- **Núcleo** (`nucleo/`, `puertos/`, `motor/`): lo que se quiere extraer a un
+  paquete. **Todavía no está separado** (T-206, etapa B): `motor/` importa
+  stores, servicios y adaptadores de la app, y `nucleo/` tiene dos excepciones
+  anotadas en `__tests__/relayFrontera.guard.test.ts`. `puertos/` declara la
+  forma, pero la mayoría de los puertos aún no se inyectan.
+- **Adaptador** (`adaptadores/*`): lo específico de ESTA app
   (Supabase como transporte, gastos/pagos como documento). Otra app cambia
   el adaptador, no el núcleo.
 - **Producto** (`sesion/`, `confianza/`, `contactos/`, `invitaciones/`,

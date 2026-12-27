@@ -13,16 +13,15 @@ Reglas transversales:
 
 ## 1 · Dividir un gasto — `src/algorithms/buildSplits.ts`
 
-`buildSplits(total, memberIds, mode, values?)` devuelve `Split[]` cuya suma es EXACTAMENTE `total`.
+`buildSplits(total, memberIds, mode, values?)` (`mode`: `equal`, `shares` o `custom`) devuelve `Split[]` cuya suma es EXACTAMENTE `total`.
 
 | Modo | `values` | Cómo reparte el resto |
 |---|---|---|
 | `equal` | — | `floor(total/n)` a todos; las `total − base·n` unidades sobrantes van de a 1 a los primeros por userId ascendente |
-| `percentage` | un % por miembro (suman 100) | `round(total·pct/100)`; la diferencia contra el total se corrige de a 1 unidad por userId ascendente |
 | `shares` | partes enteras ≥ 0 por miembro | `floor(total·sh/Σsh)`; resto de a 1 por userId ascendente, saltando a quien tiene 0 partes |
 | `custom` | un monto por miembro **menos el último** | el último recibe `total − Σ otros` |
 
-La pantalla Nuevo gasto (`src/screens/expense/repartoDeGasto.ts`) expone sólo `equal` y `percentage` (con «mismo %» y «% a medida»; el último miembro recibe `100 − Σ`). `shares` y `custom` existen en el algoritmo y los usan las plantillas recurrentes y el traspaso.
+La pantalla Nuevo gasto (`src/screens/expense/repartoDeGasto.ts`) expone sólo `equal` y `percentage` (con «mismo %» y «% a medida»; el último miembro recibe `100 − Σ`). Los porcentajes no pasan por `buildSplits`: los resuelve `splitsPorPorcentajes` (`recurringSplits.ts`), que comparten la pantalla y las plantillas recurrentes. `shares` y `custom` se usan al editar un gasto guardado y al materializar plantillas.
 
 ### Editar un gasto — `repartoEnEdicion.ts` (T-310)
 
@@ -78,7 +77,7 @@ El neto **ya no define cuánto debe nadie**. Sirve para:
 - la tarjeta de cada amigo en Amigos (neto de esa persona sumando grupos);
 - el traspaso (§8).
 
-`calculateBalances(expenses, memberIds)` es la versión mono-moneda, sin pagos, que usa `globalBalances.ts` (legado: sigue exportado pero las pantallas usan `selectoresDeDeuda.ts`).
+`calculateBalances(expenses, memberIds)` es la versión mono-moneda y sin pagos; ninguna pantalla la llama.
 
 ## 5 · Qué pagos y qué grupos cuentan
 
@@ -95,7 +94,7 @@ El neto **ya no define cuánto debe nadie**. Sirve para:
 | Detalle de grupo, «Todo» | `Σ lo que debo en el grupo`; si el monto no cubre, `repartoParejo` reparte de a 1 unidad de mayor a menor acreedor, nunca más de lo debido a cada uno | 1 `Payment` por acreedor | `repartoSaldo.ts` |
 | Amigos | la **totalidad** de lo que le debo a esa persona, sin parcial | 1 `Payment` por grupo compartido (y por moneda) | `saldoSinCompensar.ts`, `useSaldoConAmigo.ts` |
 
-Cualquier miembro puede registrar un pago, incluso en nombre de otro («De:»), y cuenta al instante: no hay acuse (T-186). `simplifyDebts` (greedy: mayor deudor contra mayor acreedor) sigue existiendo **sólo como sugerencia** de cómo cerrar un grupo con menos transferencias; no decide cuánto debe nadie.
+Cualquier miembro puede registrar un pago, incluso en nombre de otro («De:»), y cuenta al instante: no hay acuse (T-186). No hay simplificación de deudas: nada propone ni aplica transferencias entre terceros.
 
 `Payment.targetCurrency`/`exchangeRate` se leen en los cálculos pero **no tienen UI**: hoy un pago va siempre en la moneda del grupo.
 
@@ -112,7 +111,7 @@ Roster: `miembros: {userId: {estado, at}}` se une por clave (gana el `at` mayor)
 
 ## 8 · Traspaso a grupo nuevo — `groupCarryOver.ts`, `groupTraspaso.ts`
 
-Un grupo avisa a los 350 gastos y bloquea a los 450 (`groupLimits.ts`, techo del sobre). Traspasar crea un grupo nuevo con el mismo roster y **un `Expense` de traspaso por moneda con saldo**: los acreedores netos como `payers`, los deudores netos como `splits`. El viejo queda archivado de forma irrevocable y sus recurrentes pasan al nuevo como plantillas nuevas (§9). Traslada el **neto**; como nadie sale con deuda viva, el neto y el par coinciden y no hace falta más.
+Un grupo avisa a los 350 gastos y a los 450 no acepta uno más cargado a mano (`groupLimits.ts`, techo del sobre); las cuotas recurrentes se siguen creando y nada lo archiva solo (T-369). Traspasar crea un grupo nuevo con el mismo roster y **un `Expense` de traspaso por moneda con saldo**: los acreedores netos como `payers`, los deudores netos como `splits`. El viejo queda archivado de forma irrevocable y sus recurrentes pasan al nuevo como plantillas nuevas (§9). Traslada el **neto**; como nadie sale con deuda viva, el neto y el par coinciden y no hace falta más.
 
 **Cada teléfono archiva el suyo (T-311, `archivarTraspasados.ts`).** El archivado no viaja; viaja `supersededByGroupId` (una vez puesta, el merge no la borra) y traspasar publica también el grupo viejo. Se archiva por `limit` en cuanto el sucesor está en el teléfono (vivo y soy miembro). Se evalúa tras cada merge del sync, al hidratar la sesión (repara los traspasos de la 1.0.9 y anteriores) y tras restaurar un respaldo. La marca de un traspaso viejo la vuelve a publicar, una vez y sin timbre, sólo quien ya tenía el grupo archivado por `limit`.
 
@@ -140,7 +139,7 @@ Plantillas con `frequency` semanal/quincenal/mensual/anual ancladas a `startDate
 
 **Hora de las plantillas nuevas (T-350, `anclaDeRecurrencia`):** se anclan a las 13:00 local del día del gasto, y `lastMaterializedAt` arranca en ese mismo instante. Así el día local y el UTC coinciden (UTC-10 a UTC+13). Las plantillas anteriores conservan su hora.
 
-**Miembros que ya no están (T-262):** `applyDueRecurring` pasa el roster vigente de cada grupo. La plantilla congela `memberIds`, así que al materializar: si todos siguen, igual que siempre; si alguien salió o fue expulsado, se reparte sólo entre los vigentes (en partes iguales si el reparto era % / porciones / a medida, porque dejan de sumar) y se anota `miembros`; si el pagador (o alguno del desglose) ya no está, o no queda nadie, NO se materializa, la plantilla no avanza y se anota `omitido` (visible en el registro de errores). Un grupo ausente del store no se filtra. Al volver el pagador se crean de golpe todas las cuotas atrasadas (catch-up), lo que puede cruzar el tope de 450 gastos y archivar el grupo por `limit`.
+**Miembros que ya no están (T-262):** `applyDueRecurring` pasa el roster vigente de cada grupo. La plantilla congela `memberIds`, así que al materializar: si todos siguen, igual que siempre; si alguien salió o fue expulsado, se reparte sólo entre los vigentes (en partes iguales si el reparto era % / porciones / a medida, porque dejan de sumar) y se anota `miembros`; si el pagador (o alguno del desglose) ya no está, o no queda nadie, NO se materializa, la plantilla no avanza y se anota `omitido` (visible en el registro de errores). Un grupo ausente del store no se filtra. Al volver el pagador se crean de golpe todas las cuotas atrasadas (catch-up), lo que puede cruzar el tope de 450 gastos; el grupo no se archiva (T-369).
 
 **Administrar (T-312, pantalla «Recurrentes»):**
 

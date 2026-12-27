@@ -32,7 +32,7 @@ export type ArchiveReason = 'manual' | 'limit';
 /**
  * T-311: grupos traspasados cuyo sucesor llegó a estar en este teléfono. Separa
  * «salí del nuevo» (la copia se purga) de «todavía no llegó»: `'limit'` solo no
- * alcanza, el tope de gastos archiva igual sin traspaso.
+ * alcanza, en la 1.0.9 el tope de gastos archivaba igual sin traspaso.
  */
 const VISTOS_KEY = 'traspasos_vistos_v1';
 
