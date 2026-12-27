@@ -1,4 +1,5 @@
 import { useAuthStore, invitadoDelAparato } from '@/src/store/authStore';
+import { almacenDegradado } from '@/src/utils/secureStorage';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
@@ -228,7 +229,8 @@ async function reanudar(opts: { timeoutMs?: number }): Promise<DeleteOutcome | n
 
 async function reanudarUno(cuenta: string, opts: { timeoutMs?: number }): Promise<DeleteOutcome | null> {
   const diario = readJournal(cuenta);
-  if (borrando || !diario) return null;
+  // Con el almacén a medias, barrer y preparar verían vacío lo que no lo está.
+  if (borrando || !diario || almacenDegradado()) return null;
 
   // Seguir sería borrarle la cuenta que está usando.
   if (entroDeNuevo(diario)) {

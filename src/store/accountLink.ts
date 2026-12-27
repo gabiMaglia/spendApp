@@ -1,4 +1,4 @@
-import { createSecureStorage, type SecureId } from '@/src/utils/secureStorage';
+import { createSecureStorage, almacenDegradado, type SecureId } from '@/src/utils/secureStorage';
 import { bucketsAbiertos, createStorage, type SimpleStorage } from '@/src/utils/createStorage';
 import { mergeAccountData, type MergeReport, type ReglaDeFusion, type StoreAFusionar } from './mergeAccountData';
 import { syncedNow } from '@/src/utils/syncedClock';
@@ -423,6 +423,8 @@ export function barrerScope(scope: string): void {
  */
 export function purgeMergedScopes(now: number = Date.now()): string[] {
   const graceMs = MERGE_GRACE_DAYS * 24 * 60 * 60 * 1000;
+  // Con un bucket en memoria se olvidaría el scope sin haberlo barrido (T-367).
+  if (almacenDegradado()) return [];
   const log = readMergeLog();
   const expired = log.filter(e => now - e.at >= graceMs);
   if (expired.length === 0) return [];
