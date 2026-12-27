@@ -518,6 +518,7 @@
     "import_confirm_body": "This replaces your current data: personal data will be as in the file, and groups that aren’t in it will be removed from this phone. The ones that are will catch up with the latest synced changes. Continue?",
     "import_success": "Data imported successfully.",
     "import_error_title": "Import failed",
+    "sin_almacen": "We couldn't read this phone's storage, so we didn't import anything. Close the app, open it again and try again.",
     "error_invalid_json": "The file is not a valid backup.",
     "error_invalid_format": "Unrecognized file format.",
     "error_unsupported_version": "Unsupported backup version.",
@@ -820,7 +821,8 @@
     "web": "See this information on the web",
     "cancelado": "The deletion was cancelled because you signed in again: your account is still there. The data on this phone had already been deleted; in your groups you may already show up as “Deleted account”.",
     "abandonado": "We couldn't remove from the mailbox the account that was deleted from this phone because the session was lost. Its groups may not have received the notice and may keep seeing its name and photo; packets in the mailbox expire after 30 days. If it was yours and you used Google or Apple, sign in again and delete it once more; for a group to stop seeing your name, join it again before deleting.",
-    "sin_almacen": "We couldn't read this phone's storage, so we didn't go ahead with deleting the account. Close the app, open it again and try again."
+    "sin_almacen": "We couldn't read this phone's storage, so we didn't go ahead with deleting the account. Close the app, open it again and try again.",
+    "sin_almacen_web": "If it keeps happening, “See this information on the web” explains how to ask us to delete your server account. We can't delete what's stored on this phone."
   },
   "captcha": {
     "stuck": "Couldn't verify. Try again.",
