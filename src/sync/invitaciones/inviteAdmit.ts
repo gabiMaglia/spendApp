@@ -8,7 +8,7 @@ import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { getPeer } from '@/src/sync/contactos/contactChannel';
 import { inviteCreadaEn, type GroupInvite, type InviteClaim } from './groupInvite';
-import { clockOffsetMs, syncedNow } from '@/src/utils/syncedClock';
+import { syncedNow } from '@/src/utils/syncedClock';
 import { recordError } from '@/src/services/errorLog';
 import { announceInviteFull } from '@/src/services/notifications';
 import { admiteUnMiembroMas } from '@/src/sync/nucleo/topes';
@@ -84,10 +84,10 @@ export async function admit(
 
   // T-354 / T-361: quien quedó afuera (expulsado o salió) no vuelve con un link
   // de antes, usado o no; a los demás les sigue sirviendo. Necesita uno nuevo.
-  // La baja está sellada con la hora corregida: la del link se corrige igual.
+  // La baja y el link van sellados con la hora corregida.
   const baja = group.miembros?.[claim.userId];
   if (baja?.estado === 'out'
-    && (actual.claimedBy === claim.userId || baja.at > inviteCreadaEn(invite) + clockOffsetMs())) return false;
+    && (actual.claimedBy === claim.userId || baja.at > inviteCreadaEn(invite))) return false;
 
   /**
    * SEC-06 (T-151): un reclamo a nombre de alguien que YA es miembro no puede

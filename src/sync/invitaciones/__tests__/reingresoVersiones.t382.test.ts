@@ -7,7 +7,6 @@ import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { publishToGroup } from '@/src/sync/motor/relaySync';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
-import { syncableGroupIds } from '@/src/sync/motor/agendaDePublicacion';
 import { marcarConTopic, estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import * as compuerta from '@/src/sync/motor/pendingDrain';
 import { salidasPendientes } from '@/src/sync/motor/publicacionPendiente';
@@ -18,8 +17,9 @@ import { listPendingJoins, joinYaUsado } from '@/src/store/identityStore';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { ANA, INVITADO, buzon, tomar, entrar, grupo } from '@/src/test-utils/dosTelefonosDeContacto';
 import {
+  correrReloj,
   G, HORA, reloj, cortes, empezarReingreso, topicDelGrupo, tiene, abrirApp, anaCreaLink, pideYLoAdmiten, canjea,
-  entraPorPrimeraVez, anaLoSacaYCarga, veElGrupoCompleto,
+  entraPorPrimeraVez, anaLoSacaYCarga, veElGrupoCompleto, lecturasDelGrupo, sigueAfuera,
 } from '@/src/test-utils/reingreso';
 
 jest.mock('expo-notifications', () => ({
@@ -63,16 +63,6 @@ async function trabado() {
   return reingreso;
 }
 
-const lecturasDelGrupo = async () => {
-  const topic = await topicDelGrupo();
-  return buzon.pedidos.filter(t => t === topic).length;
-};
-
-function sigueAfuera(): void {
-  expect(grupo().memberIds).not.toContain(INVITADO.id);
-  expect(syncableGroupIds()).not.toContain(G);
-}
-
 describe('link posterior a la baja', () => {
   it('fila 2 · con clave, sin usar, A no manda nada: B relee y entra', async () => {
     await trabado();
@@ -109,6 +99,33 @@ describe('link posterior a la baja', () => {
     expect(listPendingJoins()).toHaveLength(0);
   });
 
+  it.each([['se cuelga sólo la lectura', false, true], ['se cuelgan lectura y envío', true, false]])(
+    'fila 2 · más de 8 s: %s, el pedido queda guardado', async (_caso, sinEnvio, sale) => {
+      await trabado();
+      const otro = anaCreaLink();
+      tomar('inv');
+      const topic = await topicDelGrupo();
+      const relay = jest.requireMock('@/src/sync/adaptadores/supabase/relay') as Record<
+        'fetchSince' | 'sendEnvelope', (...a: unknown[]) => Promise<unknown>>;
+      const nunca = () => new Promise<never>(() => {});
+      const leer = relay.fetchSince;
+      jest.spyOn(relay, 'fetchSince').mockImplementation((...a) => (a[0] === topic ? nunca() : leer(...a)));
+      if (sinEnvio) jest.spyOn(relay, 'sendEnvelope').mockImplementation(nunca);
+      // Relojes falsos para los plazos; la hora sigue siendo la del test.
+      jest.useFakeTimers({ doNotFake: ['Date'] });
+      try {
+        let salio: boolean | undefined;
+        void publishClaim(otro, 'd-inv').then(r => { salio = r; });
+        await jest.advanceTimersByTimeAsync(20_000);
+        expect(salio).toBe(sale);
+        // Con el pendiente guardado la pantalla nunca dice «link inválido».
+        expect(listPendingJoins().map(i => i.token)).toContain(otro.token);
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
   it('fila 3 · con clave, ya usado y sin verse todavía: tocarlo de nuevo relee', async () => {
     await entraPorPrimeraVez();
     await anaLoSacaYCarga();
@@ -127,8 +144,7 @@ describe('link posterior a la baja', () => {
   it('fila 2 · el desfase del reloj de B no cambia qué link es posterior', async () => {
     await trabado();
     const otro = anaCreaLink();
-    tomar('inv');
-    createSecureStorage('groupkeys').set('clock_offset_v1', String(48 * HORA));
+    correrReloj('inv', -48 * HORA);
     await publishClaim(otro, 'd-inv');
     veElGrupoCompleto();
   });
@@ -149,7 +165,21 @@ describe('link posterior a la baja', () => {
   });
 });
 
+const MINUTO = 60_000;
+
 describe('link anterior a la baja', () => {
+  it('fila 5 · usado y creado dentro del margen de 5 min: tampoco relee', async () => {
+    // La fecha no lo descarta: sólo que B ya entró con él.
+    const usado = await entraPorPrimeraVez();
+    reloj.salto += 1000;
+    await anaLoSacaYCarga();
+    await abrirApp('inv');
+    const antes = await lecturasDelGrupo();
+    await publishClaim(usado, 'd-inv');
+    expect(await lecturasDelGrupo()).toBe(antes);
+    sigueAfuera();
+  });
+
   it.each([0, -48 * HORA, 48 * HORA])(
     'fila 4 · con clave, sin usar (desfase de B %i): no lee ni recibe', async desfase => {
       await entraPorPrimeraVez();
@@ -171,11 +201,11 @@ describe('link anterior a la baja', () => {
       await canjea(uno);
       olvidarPendientes(); // el otro link no se vuelve a mirar: queda sin usar
       await abrirApp('inv');
-      reloj.salto += 1000;
+      reloj.salto += 10 * MINUTO;
       await anaLoSacaYCarga();
       await abrirApp('inv');
       sigueAfuera();
-      createSecureStorage('groupkeys').set('clock_offset_v1', String(desfase));
+      correrReloj('inv', -desfase);
       expect(joinYaUsado(otro.token)).toBe(false);
       const antes = await lecturasDelGrupo();
       await publishClaim(otro, 'd-inv');
@@ -190,7 +220,7 @@ describe('link anterior a la baja', () => {
     const usado = anaCreaLink();
     await pideYLoAdmiten(usado);
     await canjea(usado);
-    reloj.salto += 1000;
+    reloj.salto += 10 * MINUTO;
     await anaLoSacaYCarga();
     await abrirApp('inv');
     const antes = await lecturasDelGrupo();
@@ -204,7 +234,7 @@ describe('link anterior a la baja', () => {
     await entraPorPrimeraVez();
     const viejo = anaCreaLink();
     tomar('inv');
-    reloj.salto += 1000;
+    reloj.salto += 10 * MINUTO;
     await salirDelGrupo(G, INVITADO.id);
     reloj.salto += 1000;
     entrar(INVITADO);

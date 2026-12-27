@@ -4,7 +4,7 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { esYo, mismaPersona } from '@/src/store/identityAlias';
 import { conAlta } from '@/src/algorithms/roster';
-import { syncedNow } from '@/src/utils/syncedClock';
+import { syncedNow, SKEW_WARN_MS } from '@/src/utils/syncedClock';
 import { miBajaEn } from './miBaja';
 import {
   ensureIdentity, ensureWrapKeypair,
@@ -93,14 +93,15 @@ const MAX_ENVELOPES = 50;
  * `true` si está en el buzón. Con `false`, o quedó pendiente (lo reintenta
  * `reclamosPendientes`) o no puede salir nunca y no queda guardado.
  */
-export function publishClaim(invite: GroupInvite, deviceId: string): Promise<boolean> {
+export async function publishClaim(invite: GroupInvite, deviceId: string): Promise<boolean> {
   const me = useAuthStore.getState().currentUser;
-  if (!me || isInviteExpired(invite)) return Promise.resolve(false);
+  if (!me || isInviteExpired(invite)) return false;
+  // T-382: fuera del límite del envío; una lectura lenta no es un pedido fallido.
+  if (await withTimeout(releerSiVuelvo(invite), INVITE_TIMEOUT_MS, false)) return true;
   return enviarUnaVez(`g:${me.id}:${invite.token}`, () => enviarReclamo(invite, me, deviceId));
 }
 
 async function enviarReclamo(invite: GroupInvite, me: User, deviceId: string): Promise<boolean> {
-  if (await releerSiVuelvo(invite)) return true;
   if (listPendingJoins().some(i => i.token === invite.token && i.claimSentBy === me.id)) return true;
 
   const identity = ensureIdentity();
@@ -144,11 +145,12 @@ async function enviarReclamo(invite: GroupInvite, me: User, deviceId: string): P
 
 /**
  * T-382: el link es de antes de que yo quedara afuera, así que no me devuelve.
- * `creadaEn` es la hora de quien invita: mi desfase de reloj no la corrige.
+ * El margen cubre links de la 1.0.9, sellados con el reloj crudo de quien
+ * invita; admitir o no sigue siendo cosa de quien invita.
  */
 function linkAnteriorAMiBaja(invite: GroupInvite): boolean {
   const baja = miBajaEn(useGroupStore.getState().getById(invite.groupId));
-  return baja > inviteCreadaEn(invite) || (joinYaUsado(invite.token) && baja > bajaAlCanjear(invite.token));
+  return baja > inviteCreadaEn(invite) + SKEW_WARN_MS || (joinYaUsado(invite.token) && baja > bajaAlCanjear(invite.token));
 }
 
 /** Si el grupo ya me cuenta adentro, el link no tiene nada más que pedir. */
