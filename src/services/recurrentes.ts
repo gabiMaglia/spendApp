@@ -30,12 +30,13 @@ function propia(id: string): RecurringExpense | undefined {
 
 /**
  * Lo ya vencido se crea antes de frenar: sin esto esa cuota se perdía, porque
- * las plantillas sólo se materializan al abrir la app.
+ * las plantillas sólo se materializan al abrir la app. A ese grupo no le corre
+ * el tope: frenada la plantilla, lo que esperaba no se crea más (T-369).
  */
-function crearLoVencido() {
+function crearLoVencido(id: string) {
   // Si falla, frenar igual: es lo que pidió el usuario (T-336).
   try {
-    applyDueRecurring();
+    applyDueRecurring(undefined, useRecurringStore.getState().getById(id)?.groupId);
   } catch (e) {
     recordError({ message: `applyDueRecurring al frenar: ${(e as Error)?.message ?? 'error'}`, fatal: false });
   }
@@ -44,7 +45,7 @@ function crearLoVencido() {
 /** `false` = no se guardó (no es el creador, o no se pudo firmar). */
 export function pausarRecurrente(id: string): boolean {
   if (!propia(id)) return false;
-  crearLoVencido();
+  crearLoVencido(id);
   const t = propia(id);
   if (!t || !useRecurringStore.getState().updateRecurring(id, { isActive: false })) return false;
   publicar(t);
@@ -65,7 +66,7 @@ export function reanudarRecurrente(id: string): boolean {
 
 /** Deja de repetir. Las cuotas ya creadas no se tocan. */
 export function cancelarRecurrente(id: string): void {
-  crearLoVencido();
+  crearLoVencido(id);
   const t = useRecurringStore.getState().getById(id);
   if (!t || t.isDeleted) return;
   useRecurringStore.getState().removeRecurring(id);

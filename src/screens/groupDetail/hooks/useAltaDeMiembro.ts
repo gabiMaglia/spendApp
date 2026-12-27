@@ -4,7 +4,9 @@ import { useTranslation } from 'react-i18next';
 
 import { hapticExito } from '@/src/utils/haptics';
 import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
+import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
+import { rechazaAltas } from '@/src/services/grupoCerrado';
 import { useUserStore } from '@/src/store/userStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { admiteUnMiembroMas, MAX_MIEMBROS } from '@/src/sync/nucleo/topes';
@@ -27,8 +29,16 @@ export function useAltaDeMiembro(
   const updateGroup     = useGroupStore(s => s.updateGroup);
   const addOrUpdateUser = useUserStore(s => s.addOrUpdateUser);
 
+  const yo = useAuthStore(s => s.currentUser?.id);
+  // Se mira al escribir: el traspaso puede llegar con la hoja abierta (T-371).
+  const cerrado = (groupId: string) => {
+    const si = rechazaAltas(groupId, yo, t);
+    if (si) cerrarHoja();
+    return si;
+  };
+
   function handleAddContact(userId: string) {
-    if (!group) return;
+    if (!group || cerrado(group.id)) return;
     // T-150 ronda 2 (D4): un grupo nunca supera MAX_MIEMBROS por un camino
     // honesto de la UI.
     if (!admiteUnMiembroMas(group.memberIds)) {
@@ -58,7 +68,7 @@ export function useAltaDeMiembro(
   /** Devuelve true si creó a la persona. */
   function sumarSinApp(rawName: string): boolean {
     const name = rawName.trim();
-    if (!name || !group) return false;
+    if (!name || !group || cerrado(group.id)) return false;
     // T-150 ronda 2 (D4): mismo tope que handleAddContact, por este otro camino.
     if (!admiteUnMiembroMas(group.memberIds)) {
       Alert.alert(t('group_detail.member_limit_title'), t('group_detail.member_limit_body', { max: MAX_MIEMBROS }));

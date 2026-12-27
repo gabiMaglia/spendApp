@@ -282,8 +282,11 @@ function rostersVigentes(): Record<string, string[]> {
  * No hay servidor ni tarea de fondo: esto corre al abrir la app y al cambiar de
  * cuenta. Es idempotente (cada plantilla recuerda su último vencimiento), así
  * que llamarlo de más no duplica nada.
+ *
+ * `sinTope`: el grupo al que no le corre el tope de gastos, porque se está por
+ * traspasar o por frenar una de sus plantillas.
  */
-export function applyDueRecurring(now: number = Date.now()): void {
+export function applyDueRecurring(now: number = Date.now(), sinTope?: string): void {
   const templates = useRecurringStore.getState().recurring;
   if (templates.length === 0) return;
 
@@ -297,8 +300,13 @@ export function applyDueRecurring(now: number = Date.now()): void {
   // Un grupo borrado tampoco (PLA-8). No avanza la plantilla: si el grupo
   // vuelve a estar vivo, se ponen al día las cuotas pendientes.
   const borrados = new Set(useGroupStore.getState().groups.filter(g => g.isDeleted).map(g => g.id));
+  // Uno lleno tampoco (T-369): queda igual que llenado a mano, sin archivar, y
+  // al bajar del tope se pone al día.
+  const gastos = useExpenseStore.getState().expenses;
+  const lleno = (groupId: string) => groupId !== sinTope
+    && estaBloqueado(gastos.filter(e => e.groupId === groupId && !e.isDeleted).length);
   const templatesActivas = templates.filter(t =>
-    t.groupId === '' || (!isArchived(t.groupId) && !borrados.has(t.groupId)));
+    t.groupId === '' || (!isArchived(t.groupId) && !borrados.has(t.groupId) && !lleno(t.groupId)));
 
   const { expenses, personalEntries, updatedTemplates, problems } = materializeRecurring(templatesActivas, now, rostersVigentes());
   for (const p of problems) anotarProblemaUnaVez(p);
@@ -314,24 +322,5 @@ export function applyDueRecurring(now: number = Date.now()): void {
 
   for (const t of updatedTemplates) {
     useRecurringStore.getState().updateRecurring(t.id, { lastMaterializedAt: t.lastMaterializedAt });
-  }
-
-  // Los recurrentes no pasan por la pantalla de crear gasto, así que el
-  // guard de `estaBloqueado` de esa pantalla no los frena: sin esto, un
-  // grupo podía pasarse de 450 en silencio vía recurrentes y quedarse ahí,
-  // sin aviso ni traspaso. No importa por cuánto se pase (450, 452, 461 —
-  // una carrera de varios recurrentes venciendo juntos) ni el número exacto:
-  // en cuanto lo cruza, se archiva con 'limit' en el momento, igual que si
-  // lo hubiera cruzado un traspaso manual. Los recurrentes de ese grupo
-  // dejan de materializar solos a partir de acá (filtro de arriba).
-  if (expenses.length > 0) {
-    const gruposTocados = new Set(expenses.map(e => e.groupId));
-    const { isArchived, setArchived } = useArchiveStore.getState();
-    const todosLosGastos = useExpenseStore.getState().expenses;
-    for (const groupId of gruposTocados) {
-      if (isArchived(groupId)) continue;
-      const cantidad = todosLosGastos.filter(e => e.groupId === groupId && !e.isDeleted).length;
-      if (estaBloqueado(cantidad)) setArchived(groupId, true, 'limit');
-    }
   }
 }

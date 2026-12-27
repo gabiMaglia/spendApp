@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Typography } from '@/src/constants/typography';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
+import { rechazaAltas } from '@/src/services/grupoCerrado';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useGroupExpenseCount, useGrupoArchivado, useNombres } from '@/src/store/selectors';
@@ -179,7 +180,7 @@ export default function GroupDetailScreen() {
         onClose={() => setMenuVisible(false)}
         group={group}
         currentUser={currentUser}
-        onAddPerson={() => setInviteVisible(true)}
+        onAddPerson={() => { if (!rechazaAltas(group.id, currentUser?.id, t)) setInviteVisible(true); }}
         onShareInvite={() => { void handleShareInvite(); }}
         onLeave={handleLeave}
         lineasDeDeudas={avisoDeDeudas}
