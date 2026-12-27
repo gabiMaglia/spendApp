@@ -10,6 +10,9 @@ jest.mock('@/src/sync/motor/relayEngine', () => ({
 
 import { act, renderHook } from '@testing-library/react-native';
 import { applyDueRecurring } from '@/src/store/session';
+import { unirMovimientos } from '@/src/algorithms/unirMovimientos';
+import { purgarGrupoLocalmente } from '@/src/services/salirDelGrupo';
+import { usePersonalStore } from '@/src/store/personalStore';
 import { movimientosDerivados, derivadosDelGrupo } from '@/src/algorithms/movimientosDerivados';
 import { cuotaHeredada } from '@/src/algorithms/cuotasHeredadas';
 import { completarTraspasoCortado } from '@/src/services/recurrentesDelTraspaso';
@@ -296,3 +299,50 @@ describe('T-352: un corte en medio del guardado del traspaso', () => {
   });
 });
 
+
+it('O1b: salir del grupo nuevo no vuelve a contar la cuota vieja, ni salir después del viejo', () => {
+  const { a, b, nuevo } = escenario();
+  usar(enviar(b, a, ['g-viejo']));
+  const deFebrero = () => unirMovimientos(
+    usePersonalStore.getState().entries,
+    movimientosDerivados({
+      expenses: useExpenseStore.getState().expenses, payments: [],
+      groups: useGroupStore.getState().groups, me: 'a',
+    }),
+  ).filter(e => new Date(e.date).getUTCMonth() === 1).reduce((t, e) => t + e.amount, 0);
+  expect(deFebrero()).toBe(30000);
+  purgarGrupoLocalmente(nuevo);
+  expect(deFebrero()).toBe(30000);
+  purgarGrupoLocalmente('g-viejo');
+  expect(deFebrero()).toBe(30000);
+});
+
+describe('O9: un corte al guardar repite la cuota en vez de perderla', () => {
+  const guardadas = () => ['expenses', 'recurring'].map(nombre => {
+    const s = createSecureStorage(nombre as 'expenses');
+    return s.getAllKeys().map(k => s.getString(k)).join('');
+  });
+
+  it.each([
+    ['al abrir', (t: Telefono) => abrir(t)],
+    ['al traspasar', (t: Telefono) => traspasar(t).t],
+  ])('%s: la cuota está en disco antes que la marca de generada', (_n, accion) => {
+    createSecureStorage('expenses').clearAll();
+    const antes = con('a');
+    reloj(d(2, 15));
+    const original = userScope.flushScopedWrites;
+    const vistas: string[][] = [];
+    jest.spyOn(userScope, 'flushScopedWrites').mockImplementation(() => { original(); vistas.push(guardadas()); });
+    accion(antes);
+    // En el primer volcado está la cuota, y la plantilla todavía no la da por generada.
+    expect(vistas[0]![0]).toContain(`rec_de_n1_abc_${d(2, 10)}`);
+    expect(vistas[0]![1]).not.toContain(`"lastMaterializedAt":${d(2, 10)}`);
+  });
+});
+
+it('O7: una falsa con el mismo prefijo, antes en la lista, no deja sin heredera a la de verdad', () => {
+  const inicial = con('a');
+  const falsa = tpl({ id: 'de_n1_abc~falsa', amount: 999999, isActive: false });
+  const { t: a, nuevo } = traspasar({ ...inicial, recurring: [falsa, ...inicial.recurring] });
+  expect(enNuevo(a, nuevo).filter(r => r.isActive).map(r => r.amount)).toEqual([30000]);
+});

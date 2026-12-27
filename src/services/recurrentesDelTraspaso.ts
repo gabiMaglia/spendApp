@@ -59,9 +59,12 @@ export function recrearRecurrentes(
 ): void {
   const { addRecurring, removeRecurring } = useRecurringStore.getState();
   const ahora = syncedNow();
+  // Se mira lo que había en el nuevo ANTES: dos del viejo con el mismo origen
+  // pasan las dos, así una falsa no le quita el lugar a la de verdad (T-366).
+  const previas = useRecurringStore.getState().recurring;
   for (const vieja of vivasDe(viejoId)) {
     if (solo && !solo.includes(vieja.id)) continue;
-    if (!tieneHeredera(vieja.id, nuevoId, useRecurringStore.getState().recurring)) {
+    if (!tieneHeredera(vieja.id, nuevoId, previas)) {
       const { k: _k, s: _s, rev: _rev, ...datos } = vieja;
       // Una cuota que otro creó con el reloj adelantado ya se trasladó: no se repite.
       const yaGeneradas = generadas.filter(c => c.templateId === vieja.id).map(c => c.vencimiento);
