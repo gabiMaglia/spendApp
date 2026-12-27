@@ -8,7 +8,6 @@ import { misIdentidades } from '@/src/store/identityAlias';
 
 const storage = createSecureStorage('users');
 const K_VIEJOS = 'contact_secrets_viejos_v1';
-const K_DEJADOS = 'grupos_dejados_v1';
 /** La misma base con la que `contactChannel` guarda el secreto de cada cuenta. */
 const K_SECRET = 'contact_secret_v1';
 
@@ -37,18 +36,4 @@ export function secretosViejos(): string[] {
   todos.delete(readScoped(storage, K_SECRET) ?? '');
   if (todos.size > guardados.length) writeScoped(storage, K_VIEJOS, JSON.stringify([...todos]));
   return [...todos];
-}
-
-/** Salí de este grupo por mi cuenta. */
-export function anotarGrupoDejado(groupId: string): void {
-  const dejados = lista(readScoped(storage, K_DEJADOS));
-  if (!dejados.includes(groupId)) writeScoped(storage, K_DEJADOS, JSON.stringify([...dejados, groupId]));
-}
-
-/**
- * ¿Mi identidad vieja `uid` dejó este grupo? Una clave reenviada a ella antes
- * de que el otro se enterara no me tiene que devolver.
- */
-export function loDejo(uid: string, groupId: string): boolean {
-  return lista(storage.getString(`${K_DEJADOS}::u:${uid}`)).includes(groupId);
 }

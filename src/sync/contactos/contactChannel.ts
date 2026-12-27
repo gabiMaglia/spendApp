@@ -209,13 +209,15 @@ export type DrainContactsResult = {
    * ni se sustituyó nada: el llamador avisa y decide el usuario.
    */
   conflictedGroups: string[];
+  /** Grupos cuya clave ya teníamos y volvieron a mandar (T-365). */
+  reenviados: string[];
   /** Nombre que traía el drop de cada grupo en conflicto. SIN VERIFICAR: lo escribe el remitente. */
   nombresDeDrop: Record<string, string>;
   cursor: number;
 };
 
 function sinNovedades(cursor: number): DrainContactsResult {
-  return { added: 0, joinedGroups: [], conflictedGroups: [], nombresDeDrop: {}, cursor };
+  return { added: 0, joinedGroups: [], conflictedGroups: [], reenviados: [], nombresDeDrop: {}, cursor };
 }
 
 /**
@@ -286,6 +288,7 @@ export async function drainContacts(
   const responder: string[] = [];
   /** Grupos con una oferta nueva en ESTE lote, con el nombre con que llegó. */
   const conOfertaNueva = new Map<string, string>();
+  const reenviados = new Set<string>();
 
   for (const envelope of r.envelopes) {
     // Un sobre que no abre es basura de alguien que conoce el topic: se saltea
@@ -331,7 +334,8 @@ export async function drainContacts(
       continue;
     }
 
-    if (registrarDropComoOferta(msg, me.id)) conOfertaNueva.set(msg.groupId, msg.groupName);
+    const repetida = () => { reenviados.add(msg.groupId); };
+    if (registrarDropComoOferta(msg, me.id, repetida)) conOfertaNueva.set(msg.groupId, msg.groupName);
   }
 
   const { joinedGroups, conflictedGroups } = resolverOfertas([...conOfertaNueva.keys()]);
@@ -345,7 +349,7 @@ export async function drainContacts(
     await announceContact(secreto, deviceId);
   }
 
-  return { added, joinedGroups, conflictedGroups, nombresDeDrop, cursor: r.cursor };
+  return { added, joinedGroups, conflictedGroups, reenviados: [...reenviados], nombresDeDrop, cursor: r.cursor };
 }
 
 /**

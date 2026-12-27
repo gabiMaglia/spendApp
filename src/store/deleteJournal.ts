@@ -37,12 +37,16 @@ export type DeleteJournal = {
    * y el reintento puede publicarlo sin las claves que el borrado destruyó.
    */
   finales?: Record<string, string[]>;
+  /** Identidades que se borran con la cuenta (T-359). Sus alias se van con ella. */
+  enlazadas?: string[];
   /** `sender` con el que salen los `finales`. */
   emisor?: string;
   /** Uid del servidor de quien pidió el borrado. Ausente en diarios de 1.0.9. */
   uidServidor?: string;
   /** Con `uidServidor` vacío dice que no hubo cuenta en el servidor. */
   invitado?: boolean;
+  /** El invitado tuvo cuenta en el servidor, aunque su sesión ya no esté (T-352). */
+  huboAlta?: boolean;
   /** `false` hasta que las salidas, el perfil anónimo y los `finales` están. */
   preparado?: boolean;
   /** Para rehacer la preparación si la app muere antes de terminarla. */
@@ -59,23 +63,44 @@ export type DeleteJournal = {
   intentosSinSesion?: number;
 };
 
-export function readJournal(): DeleteJournal | null {
+/**
+ * Uno por cuenta (T-352): borrar otra con uno pendiente no lo puede pisar. Van
+ * en una lista bajo la misma clave, para que ninguna clave nombre a la cuenta.
+ * Las versiones anteriores guardaban ahí uno solo, suelto.
+ */
+export function readJournals(): DeleteJournal[] {
   const raw = storage.getString(KEY);
-  if (!raw) return null;
+  if (!raw) return [];
   try {
-    const j = JSON.parse(raw) as DeleteJournal;
+    const v = JSON.parse(raw) as DeleteJournal | DeleteJournal[];
     // Un diario corrupto se descarta en vez de trabar el arranque para siempre:
     // lo peor que pasa es que queden sobres hasta el TTL de 30 días.
-    return j && typeof j.accountId === 'string' && Array.isArray(j.pendientes) ? j : null;
+    return (Array.isArray(v) ? v : [v])
+      .filter(j => !!j && typeof j.accountId === 'string' && Array.isArray(j.pendientes));
   } catch {
-    return null;
+    return [];
   }
 }
 
-export function writeJournal(j: DeleteJournal): void {
-  storage.set(KEY, JSON.stringify(j));
+/** El de una cuenta; sin ella, cualquiera (¿queda algo por hacer?). */
+export function readJournal(accountId?: string): DeleteJournal | null {
+  return readJournals().find(j => !accountId || j.accountId === accountId) ?? null;
 }
 
-export function clearJournal(): void {
-  storage.delete(KEY);
+export const hayCuentaPendienteEnServidor = (): boolean =>
+  readJournals().some(j => j.cuentaEnServidor === 'pendiente');
+
+function guardarLista(lista: DeleteJournal[]): void {
+  if (lista.length === 0) storage.delete(KEY);
+  else storage.set(KEY, JSON.stringify(lista));
+}
+
+export function writeJournal(j: DeleteJournal): void {
+  const otros = readJournals().filter(o => o.accountId !== j.accountId);
+  guardarLista([...otros, j]);
+}
+
+/** Sin cuenta, se van todos. */
+export function clearJournal(accountId?: string): void {
+  guardarLista(accountId ? readJournals().filter(j => j.accountId !== accountId) : []);
 }

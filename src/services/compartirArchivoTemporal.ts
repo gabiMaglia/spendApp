@@ -1,6 +1,7 @@
 import { Alert } from 'react-native';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
+import { enUso } from './cacheDeArchivos';
 
 /**
  * Escribe un archivo en `Paths.cache`, lo comparte, y lo BORRA al volver
@@ -34,9 +35,11 @@ export async function compartirArchivoTemporal(
     return;
   }
 
+  enUso.add(nombre);
   try {
     await Sharing.shareAsync(file.uri, { ...tipo, dialogTitle: titulo });
   } finally {
+    enUso.delete(nombre);
     // `shareAsync` puede fallar sin haber tocado el archivo: chequear que
     // siga existiendo antes de borrar evita un error sobre un archivo ausente.
     if (file.exists) file.delete();
