@@ -11,7 +11,7 @@ import {
   savePendingJoin, removePendingJoin, listInvites, listPendingJoins, marcarJoinEnviado,
   msDesdePrimerReclamo, marcarJoinUsado, removePendingJoinsDeGrupo, joinYaUsado, bajaAlCanjear,
 } from '@/src/store/identityStore';
-import { anotarEntradaPorLink, meFui } from '@/src/sync/contactos/llegadas';
+import { anotarEntradaPorLink, releerPorMiCuenta, meFui } from '@/src/sync/contactos/llegadas';
 import { salidasPendientes } from '@/src/sync/motor/publicacionPendiente';
 import { publishNow } from '@/src/sync/motor/agendaDePublicacion';
 import { completarSalidasPendientes } from '@/src/services/salirDelGrupo';
@@ -172,8 +172,7 @@ async function releerSiVuelvo(invite: GroupInvite): Promise<boolean> {
   const { groupId } = invite;
   if (!useGroupKeyStore.getState().getKey(groupId) || !meFui(groupId)
     || salidasPendientes().includes(groupId) || linkAnteriorAMiBaja(invite)) return false;
-  await anotarEntradaPorLink(groupId);
-  await drainNow(groupId);
+  await releerPorMiCuenta(groupId);
   return cerrarSiYaEstoy(invite);
 }
 

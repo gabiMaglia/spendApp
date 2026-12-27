@@ -38,6 +38,11 @@ type Llegada = {
   abandonada?: boolean;
   /** Reingreso: releer el buzón desde cero antes de publicar nada. */
   releer?: boolean;
+  /**
+   * T-382: la anotó quien vuelve, sin entrega ni reenvío que digan que me
+   * sumaron. Leído hasta el final y sigo afuera, no se baja más.
+   */
+  porMiCuenta?: boolean;
 };
 
 export type GrupoLlegado = { groupId: string; avisar: boolean };
@@ -77,6 +82,7 @@ export function anotarReenvios(groupIds: string[]): void {
     if (previa) {
       guardar(id, {
         ...previa, proximo: 0, espera: 0, vacio: undefined, ultima: undefined, abandonada: false,
+        porMiCuenta: false,
       });
     } else if (meFui(id) && !saliendo.includes(id)) {
       guardar(id, { ...nueva(true, true), releer: true });
@@ -93,6 +99,20 @@ export async function anotarEntradaPorLink(groupId: string): Promise<void> {
   guardar(groupId, { ...nueva(copia, false), releer: copia });
   // Ya, y no sólo al reintentar: quien llama baja el grupo enseguida.
   if (copia) await marcarConTopic([groupId]);
+}
+
+/**
+ * Con un link en la mano y sin noticias de quien invita (T-382): se lee ya y,
+ * si la lectura no llega al final, se reintenta con las demás llegadas.
+ */
+export async function releerPorMiCuenta(groupId: string): Promise<void> {
+  const previa = leer()[groupId];
+  await anotarEntradaPorLink(groupId);
+  const anotada = leer()[groupId];
+  // Una que espera por una entrega de A no se rebaja.
+  const llegada = { ...anotada, porMiCuenta: !previa || Boolean(previa.porMiCuenta) };
+  guardar(groupId, llegada);
+  await recibir(activeUserId(), groupId, llegada);
 }
 
 /**
@@ -175,6 +195,10 @@ async function recibir(cuenta: string | null, groupId: string, llegada: Llegada)
     return !grupo.isDeleted;
   }
   if (!leido) return false;
+  if (llegada.porMiCuenta) {
+    guardar(groupId, undefined);
+    return false;
+  }
   if (!grupo || llegada.copia) {
     postergar(groupId, llegada);
     return false;
