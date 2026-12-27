@@ -32,6 +32,35 @@ export function tintaSobre(fondo: string, minimo: 3 | 4.5): string {
   return TINTAS.find(t => contraste(t, fondo) >= minimo) ?? '#000000';
 }
 
+/** Opacidad del fondo del cubo de categoría sin elegir, y del relleno del dibujo. */
+export const ALFA_CUBO = 0.14;
+export const ALFA_RELLENO = 0.3;
+
+/** `frente` con opacidad `alfa` sobre `fondo` opaco. */
+function mezcla(frente: string, fondo: string, alfa: number): string {
+  const [f, b] = [canales(frente), canales(fondo)];
+  if (!f || !b) return fondo;
+  return `#${f.map((v, i) => Math.round(v * alfa + b[i] * (1 - alfa)).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * Trazo de una categoría sin elegir (T-339): su color, oscurecido lo justo para
+ * llegar a 3:1 sobre el relleno suave del dibujo, que es lo más oscuro que
+ * cruza. Se bajan los tres canales por igual, así el tono se sigue reconociendo.
+ * Sólo con fondo claro. `superficie`: la más oscura sobre la que puede ir.
+ */
+export function trazoSobreSuave(tinte: string, superficie: string): string {
+  const rgb = canales(tinte);
+  if (!rgb) return tinte;
+  const fondo = mezcla(tinte, mezcla(tinte, superficie, ALFA_CUBO), ALFA_RELLENO);
+  if (luminancia(fondo) < 0.18) return tinte;
+  for (let factor = 1; factor > 0; factor -= 0.02) {
+    const trazo = `#${rgb.map(v => Math.round(v * factor).toString(16).padStart(2, '0')).join('')}`;
+    if (contraste(trazo, fondo) >= 3) return factor === 1 ? tinte : trazo;
+  }
+  return '#000000';
+}
+
 /** `#RGB`/`#RRGGBB` → `rgba(r,g,b,alfa)`. Cualquier otra cosa vuelve tal cual. */
 export function conAlfa(color: string, alfa: number): string {
   const rgb = canales(color);

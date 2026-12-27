@@ -8,6 +8,11 @@ import { usePaymentStore } from '@/src/store/paymentStore';
 import { useUserStore } from '@/src/store/userStore';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { useAuthStore, pendingGuestAccountId, clearGuestAccount } from '@/src/store/authStore';
+import { useBloqueoStore } from '@/src/store/bloqueoStore';
+import {
+  savePendingJoin, savePendingContactClaim, saveContactInvite,
+  listPendingJoins, listPendingContactClaims, listContactInvites,
+} from '@/src/store/identityStore';
 import { useSettingsStore } from '@/src/store/settingsStore';
 import { useEntryGateStore, __resetEntryGate } from '@/src/store/entryGateStore';
 import { writeScoped } from '@/src/store/userScope';
@@ -174,5 +179,44 @@ describe('adoptarRespaldoDeInvitado (T-249)', () => {
   it('buildBackup tras adoptar firma con el id adoptado', () => {
     adoptarRespaldoDeInvitado(respaldoDeInvitado(), DUENO);
     expect(buildBackup().ownerId).toBe(DUENO.id);
+  });
+});
+
+describe('lo que el diálogo dice que se pierde (T-411)', () => {
+  const adoptar = () => {
+    const respaldo = respaldoDeInvitado();
+    adoptarRespaldoDeInvitado(respaldo, respaldoDeInvitadoAdoptable(respaldo)!);
+  };
+
+  it('el nombre, la foto y los ajustes del invitado actual no quedan', () => {
+    useAuthStore.setState({ currentUser: user('invitado-nuevo', { name: 'Fulano', avatar: 'data:image/png;base64,AA' }) });
+    const s = useSettingsStore.getState();
+    s.setDisplayCurrency('EUR');
+    s.setSkin('default');
+    s.setNotifExpenses(false);
+    s.setReduceAnimations(true);
+    useBloqueoStore.getState().restore(['alguien']);
+
+    adoptar();
+    useSettingsStore.getState().hydrate();
+    useBloqueoStore.getState().hydrate();
+
+    const yo = useAuthStore.getState().currentUser!;
+    expect([yo.name, yo.avatar]).toEqual(['Gabi', undefined]);
+    const ahora = useSettingsStore.getState();
+    expect([ahora.displayCurrency, ahora.skin, ahora.notifExpenses, ahora.reduceAnimations])
+      .toEqual(['USD', 'aero', true, false]);
+    expect(useBloqueoStore.getState().bloqueados).toEqual([]);
+  });
+
+  it('tampoco los pedidos en espera ni los links de contacto compartidos', () => {
+    const vence = Date.now() + 3_600_000;
+    savePendingJoin({ groupId: 'g9', token: 'j', expiresAt: vence } as never);
+    savePendingContactClaim({ token: 'c', expiresAt: vence } as never);
+    saveContactInvite({ token: 'l', expiresAt: vence } as never);
+
+    adoptar();
+
+    expect([listPendingJoins(), listPendingContactClaims(), listContactInvites()]).toEqual([[], [], []]);
   });
 });

@@ -1,7 +1,7 @@
 import React from 'react';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { conAlfa } from '@/src/skins/color';
+import { ALFA_CUBO, ALFA_RELLENO, conAlfa, trazoSobreSuave } from '@/src/skins/color';
 import { GLIFOS, type IdGlifo } from '@/src/components/glifos';
 import { DIBUJOS_CATEGORIA, idIconoCategoria } from '@/src/components/iconosCategoria';
 import { tinteDeCategoria } from '@/src/screens/expense/components/GrillaCategorias';
@@ -43,20 +43,22 @@ function EventoIconoBase({ categoria, tinte, sello, colorSello, apagado }: {
   const { b, d } = DIBUJOS_CATEGORIA[id];
   const pos = (LADO - GLIFO_CUBO) / 2;
   const g = sello ? GLIFOS[sello] : null;
+  // El borrado va gris a propósito: no es el color de una categoría.
+  const trazo = apagado ? color : trazoSobreSuave(color, c.surfaceSunken);
   return (
     <Svg
       testID={apagado ? 'evento-icono-apagado' : 'evento-icono'}
       accessible={false}
       width={LADO} height={LADO} viewBox={`0 0 ${LADO} ${LADO}`}
       // El fondo del cubo es el propio Svg (un nodo menos por fila); el sello asoma por fuera.
-      style={{ overflow: 'visible', opacity: apagado ? 0.6 : 1, backgroundColor: conAlfa(color, 0.14), borderRadius: LADO * 0.3, borderCurve: 'continuous' }}
+      style={{ overflow: 'visible', opacity: apagado ? 0.6 : 1, backgroundColor: conAlfa(color, ALFA_CUBO), borderRadius: LADO * 0.3, borderCurve: 'continuous' }}
       fill="none" strokeLinecap="round" strokeLinejoin="round"
     >
       <Path
         testID={`icono-categoria-${id}-a`}
         d={d === '' ? b : `${b}${d}`}
         transform={escala(GLIFO_CUBO, pos, pos)}
-        stroke={color} strokeWidth={1.8} fill={conAlfa(color, 0.3)}
+        stroke={trazo} strokeWidth={1.8} fill={conAlfa(color, ALFA_RELLENO)}
       />
       {g && (
         <>

@@ -2,7 +2,8 @@ import React from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { conAlfa, tintaSobre } from '@/src/skins/color';
+import { ALFA_CUBO, conAlfa, tintaSobre, trazoSobreSuave } from '@/src/skins/color';
+import { useColors } from '@/src/skins/useSkin';
 import { IconoCategoria } from '@/src/components/IconoCategoria';
 
 export const CUBO_TAMANO = 60;
@@ -27,6 +28,7 @@ export function CuboIcono({ icono, categoria, texto, fecha, tinte, resaltado, ta
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
+  const c = useColors();
   const propio = categoria !== undefined;
   const lleno = propio && resaltado;
   return (
@@ -35,7 +37,7 @@ export function CuboIcono({ icono, categoria, texto, fecha, tinte, resaltado, ta
       style={[
         styles.cubo,
         tamano !== CUBO_TAMANO && { width: tamano, height: tamano, borderRadius: tamano * 0.3 },
-        { backgroundColor: lleno ? tinte : conAlfa(tinte, propio ? 0.14 : 0.16) },
+        { backgroundColor: lleno ? tinte : conAlfa(tinte, propio ? ALFA_CUBO : 0.16) },
         resaltado && !propio && { borderWidth: 2, borderColor: tinte },
         style,
       ]}
@@ -43,6 +45,7 @@ export function CuboIcono({ icono, categoria, texto, fecha, tinte, resaltado, ta
       {propio ? (
         <IconoCategoria
           categoria={categoria} tinte={tinte} sobreColor={tintaSobre(tinte, 3)}
+          trazo={lleno ? tinte : trazoSobreSuave(tinte, c.surfaceSunken)}
           tamano={Math.round(tamano * 0.47)} variante={lleno ? 'b' : 'a'}
         />
       ) : fecha ? (

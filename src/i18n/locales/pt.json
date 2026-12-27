@@ -541,8 +541,9 @@
     "foreign_body": "É de outra conta. Você vai importar os dados dela, mas NÃO as chaves: não vai conseguir sincronizar com esses grupos.",
     "foreign_confirm": "Importar mesmo assim",
     "guest_title": "Este backup é de um convidado",
-    "guest_body": "Você pode continuar como {{name}}: recupera seus grupos, chaves e contatos como estavam. Se cancelar, nada é importado.",
-    "guest_confirm": "Continuar como {{name}}"
+    "guest_body": "Você pode continuar como {{name}}: recupera seus grupos, chaves e contatos como estavam. O que você tem agora como convidado é apagado: nome, foto, ajustes, pedidos em espera e os links de contato que compartilhou. Se cancelar, nada é importado.",
+    "guest_confirm": "Continuar como {{name}}",
+    "guest_changed": "Algo mudou neste telefone enquanto o aviso estava aberto, por isso nada foi importado. Tente importar o backup de novo."
   },
   "tabs": {
     "personal": "Pessoal",

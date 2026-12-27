@@ -2,7 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { conAlfa } from '@/src/skins/color';
+import { ALFA_RELLENO, conAlfa } from '@/src/skins/color';
 import { DIBUJOS_CATEGORIA, idIconoCategoria } from '@/src/components/iconosCategoria';
 
 export type VarianteIconoCategoria = 'a' | 'b';
@@ -13,9 +13,11 @@ export type VarianteIconoCategoria = 'a' | 'b';
  * forma principal en `sobreColor` y los detalles con el color de la categoría, para
  * la opción elegida sobre un cubo de color pleno.
  */
-function IconoCategoriaBase({ categoria, tinte, sobreColor, tamano = 28, variante = 'a' }: {
+function IconoCategoriaBase({ categoria, tinte, trazo = tinte, sobreColor, tamano = 28, variante = 'a' }: {
   categoria: string;
   tinte: string;
+  /** Color de línea de la variante `a` (`trazoSobreSuave`); el relleno sigue en `tinte`. */
+  trazo?: string;
   /** Tinta que se lee sobre el color pleno (`tintaSobre`); sólo la usa la variante `b`. */
   sobreColor: string;
   tamano?: number;
@@ -31,10 +33,10 @@ function IconoCategoriaBase({ categoria, tinte, sobreColor, tamano = 28, variant
         <Path
           d={b}
           strokeWidth={esB ? 1.6 : 1.8}
-          stroke={esB ? sobreColor : tinte}
-          fill={esB ? sobreColor : conAlfa(tinte, 0.3)}
+          stroke={esB ? sobreColor : trazo}
+          fill={esB ? sobreColor : conAlfa(tinte, ALFA_RELLENO)}
         />
-        {d !== '' && <Path d={d} strokeWidth={esB ? 1.6 : 1.8} stroke={tinte} fill="none" />}
+        {d !== '' && <Path d={d} strokeWidth={esB ? 1.6 : 1.8} stroke={esB ? tinte : trazo} fill="none" />}
       </Svg>
     </View>
   );
