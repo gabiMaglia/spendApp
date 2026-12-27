@@ -69,6 +69,8 @@ export const INCLUIDOS_BACKUP: Record<string, string> = {
 export const EXCLUIDOS_BACKUP: Record<string, string> = {
   'sync/contactos/llegadas':
     'group_arrivals_v1: reintentos en curso de este teléfono (T-360). Las claves sin grupo que traiga el respaldo se vuelven a anotar solas.',
+  'store/misPerfilesViejos':
+    'perfiles_viejos_v1: qué grupos ya revisé este teléfono (T-338). Tras restaurar se revisan una vez más, sin perder datos.',
   'sync/contactos/buzonesViejos':
     'Secretos de los buzones de identidades viejas (T-353). No van al archivo en claro: sirven para recibir entregas envueltas a las claves de ESTE aparato, que un teléfono nuevo no tiene.',
   'sync/adaptadores/hushsplit/almacen':
