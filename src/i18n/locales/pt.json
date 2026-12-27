@@ -830,7 +830,7 @@
     "web": "Ver esta informação na web",
     "cancelado": "A exclusão foi cancelada porque você entrou de novo: sua conta continua. Os dados deste telefone já tinham sido apagados; nos seus grupos pode ser que você já apareça como “Conta excluída”.",
     "abandonado": "Não conseguimos remover da caixa de correio a conta que foi apagada neste telefone porque a sessão foi perdida. Pode ser que os grupos dela não tenham recebido o aviso e continuem vendo o nome e a foto; os pacotes da caixa expiram em 30 dias. Se era a conta que você usava com Google ou Apple, entre de novo e apague outra vez; para um grupo deixar de ver seu nome, entre nele de novo antes de apagar.",
-    "sin_limpiar": "A conta excluída neste telefone já foi encerrada, mas não conseguimos concluir a limpeza: algum grupo pode continuar vendo o nome ou a foto. O que ficar na caixa de correio expira em 30 dias.",
+    "sin_limpiar": "A conta excluída neste telefone já foi encerrada, mas não conseguimos concluir a limpeza: algum grupo pode continuar vendo o nome ou a foto, ou não ter recebido os últimos lançamentos deste telefone. O que ficar na caixa de correio expira em 30 dias.",
     "sin_almacen": "Não conseguimos ler o armazenamento deste telefone, por isso não seguimos com a exclusão da conta. Feche o app, abra-o de novo e tente outra vez.",
     "sin_almacen_web": "Se continuar acontecendo, em «Ver esta informação na web» está como nos pedir para apagar sua conta do servidor. O que está guardado neste telefone não podemos apagar."
   },

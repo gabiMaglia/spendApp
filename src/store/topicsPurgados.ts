@@ -11,19 +11,27 @@ const KEY = 'acct::purgados';
 /** Lo que dura un sobre en el buzón: pasado eso no queda nada que reponer. */
 const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** Las vigentes: lo vencido se borra al leer. */
 function leer(): Record<string, number> {
   try {
     const v: unknown = JSON.parse(storage.getString(KEY) ?? '{}');
-    return v && typeof v === 'object' ? (v as Record<string, number>) : {};
+    if (!v || typeof v !== 'object') return {};
+    const todas = Object.entries(v as Record<string, number>);
+    const vigentes = todas.filter(([, at]) => Date.now() - at < TTL_MS);
+    if (vigentes.length < todas.length) guardar(Object.fromEntries(vigentes));
+    return Object.fromEntries(vigentes);
   } catch {
     return {};
   }
 }
 
+function guardar(marcas: Record<string, number>): void {
+  if (Object.keys(marcas).length === 0) storage.delete(KEY);
+  else storage.set(KEY, JSON.stringify(marcas));
+}
+
 export function anotarPurga(topic: string): void {
-  const ahora = Date.now();
-  const vigentes = Object.entries(leer()).filter(([, at]) => ahora - at < TTL_MS);
-  storage.set(KEY, JSON.stringify({ ...Object.fromEntries(vigentes), [topic]: ahora }));
+  guardar({ ...leer(), [topic]: Date.now() });
 }
 
 /** 0 si nunca se purgó. */

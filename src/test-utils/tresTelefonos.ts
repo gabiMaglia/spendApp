@@ -147,7 +147,7 @@ export async function sumarPorContacto(x: Quien) {
 export async function grupoConGastoSinLeer(nombreDeA: string) {
   parar(); discardScopedWrites(); actual = ''; fotos.clear(); nombres.set(ID.A, nombreDeA); trabajos.length = 0;
   useAuthStore.setState({ currentUser: null }); poner(undefined);
-  Object.assign(M, { box: [], seq: 0, falla: null, cortarAlPurgar: false, purgaFalla: false, intentos: 0, purgaDe: ID.A });
+  Object.assign(M, { box: [], seq: 0, falla: null, cortarAlPurgar: false, purgaFalla: false, intentos: 0, cupo: Infinity, cuentasBorradas: 0, purgaDe: ID.A });
   en('A');
   useUserStore.getState().mergeUsers([usuario(ID.A, nombreDeA)]);
   const temaDelGrupo = () => deriveTopic(groupKeyBytes(G)!, useGroupKeyStore.getState().keys[0]!.epoch);

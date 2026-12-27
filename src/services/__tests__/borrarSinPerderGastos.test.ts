@@ -136,10 +136,8 @@ it('vuelve a entrar después de un abandono: recibe el grupo el gasto, sin «Cue
   M.cortarAlPurgar = true;
   await borrar();
   vuelveLaRed();
-  M.falla = 'rate_limited';
   en('A'); useAuthStore.setState({ currentUser: null });
-  adelanto += 8 * DIA;
-  await reanudar();
+  await reintentaSieteDias();
   expect(hayEstadoPorReponer()).toBe(true);
 
   vuelveLaRed();
@@ -163,10 +161,8 @@ it('vence sin nadie adentro: lo repone la próxima cuenta que entre', async () =
   M.cortarAlPurgar = true;
   await borrar();
   vuelveLaRed();
-  M.falla = 'rate_limited';
   en('A'); useAuthStore.setState({ currentUser: null });
-  adelanto += 8 * DIA;
-  await reanudar();
+  await reintentaSieteDias();
   expect(hayEstadoPorReponer()).toBe(true);
 
   vuelveLaRed();
@@ -221,19 +217,28 @@ it('sin fallos: llegan el gasto y el aviso, y no queda nada por reponer', async 
 
 const delGrupo = () => M.box.filter(e => e.topic === topic && e.sender === 'dev_' + ID.A);
 
-/** Nadie puede mandar nada, y pasa el plazo. */
+/** Con red, el servidor no acepta envíos en siete días distintos. */
+async function reintentaSieteDias() {
+  M.falla = 'rechazo';
+  let r = null;
+  for (let i = 0; i < 7 && r?.aviso === undefined; i++) {
+    adelanto += DIA;
+    r = await reanudar();
+  }
+  return r;
+}
+
 async function vencePlazoSinPoderEnviar() {
-  M.falla = 'rate_limited';
+  M.falla = 'rechazo';
   await borrar();
-  adelanto += 8 * DIA;
-  return reanudar();
+  return reintentaSieteDias();
 }
 
 describe('restos (T-397)', () => {
-  it('vencido el plazo purga igual, y lo guardado sigue intentando', async () => {
+  it('tras siete días fallando con red purga igual, avisa, y lo guardado sigue intentando', async () => {
     const r = await vencePlazoSinPoderEnviar();
     expect(delGrupo()).toEqual([]);
-    expect(r?.aviso).toBeUndefined();
+    expect(r?.aviso).toBe('sin_limpiar');
     expect(hayEstadoPorReponer()).toBe(true);
 
     vuelveLaRed();
@@ -252,7 +257,7 @@ describe('restos (T-397)', () => {
   it('lo que nunca sale se olvida a los 30 días, aunque nadie entre', async () => {
     await vencePlazoSinPoderEnviar();
     en('A'); useAuthStore.setState({ currentUser: null });
-    adelanto += 23 * DIA;
+    adelanto += 24 * DIA;
     await reanudar();
     expect(hayEstadoPorReponer()).toBe(false);
     expect(createSecureStorage('auth').getString('acct::por_reponer')).toBeUndefined();
@@ -269,8 +274,7 @@ describe('restos (T-397)', () => {
     expect(visto('B').gastos).toEqual([sinLeer]);
 
     en('A'); useAuthStore.setState({ currentUser: null });
-    adelanto += 8 * DIA;
-    expect((await reanudar())?.aviso).toBe('sin_limpiar');
+    expect((await reintentaSieteDias())?.aviso).toBe('sin_limpiar');
     expect(delGrupo()).toEqual([]);
   });
 

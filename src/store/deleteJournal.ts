@@ -43,6 +43,10 @@ export type DeleteJournal = {
   sinArmar?: string[];
   /** Topics ya purgados que siguen pendientes de reponer. */
   vaciados?: string[];
+  /** Días (desde 1970) en que algo falló teniendo red y sin ser por cuota. */
+  diasConFalla?: number[];
+  /** La última pasada se cortó por la cuota: queda para la siguiente. */
+  frenadoPorCuota?: boolean;
   /** Algo se dio por cerrado sin poder limpiarlo: hay que decirlo. */
   sinLimpiar?: boolean;
   /** Identidades que se borran con la cuenta (T-359). Sus alias se van con ella. */

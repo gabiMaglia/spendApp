@@ -830,7 +830,7 @@
     "web": "Ver esta información en la web",
     "cancelado": "El borrado se canceló porque volviste a entrar: tu cuenta sigue. Los datos de este teléfono ya se habían borrado; en tus grupos puede que ya figures como «Cuenta borrada».",
     "abandonado": "No pudimos borrar del buzón la cuenta que se eliminó desde este teléfono porque se perdió la sesión. Puede que sus grupos no hayan recibido el aviso y sigan viendo su nombre y su foto; los paquetes del buzón vencen a los 30 días. Si era tuya y entrabas con Google o Apple, entrá de nuevo y borrala otra vez; para que un grupo deje de ver tu nombre, volvé a unirte a él antes de borrarla.",
-    "sin_limpiar": "La cuenta que se eliminó desde este teléfono ya se cerró, pero no pudimos completar la limpieza: puede que algún grupo siga viendo su nombre o su foto. Lo que quede en el buzón vence a los 30 días.",
+    "sin_limpiar": "La cuenta que se eliminó desde este teléfono ya se cerró, pero no pudimos completar la limpieza: puede que algún grupo siga viendo su nombre o su foto, o que no le haya llegado lo último que se cargó en este teléfono. Lo que quede en el buzón vence a los 30 días.",
     "sin_almacen": "No pudimos leer el almacenamiento de este teléfono, así que no seguimos con el borrado de la cuenta. Cerrá la app, volvé a abrirla e intentá de nuevo.",
     "sin_almacen_web": "Si sigue pasando, en «Ver esta información en la web» está cómo pedirnos que borremos tu cuenta del servidor. Lo guardado en este teléfono no lo podemos borrar."
   },
