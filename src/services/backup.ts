@@ -1,4 +1,4 @@
-import { archivarTraspasados } from '@/src/services/archivarTraspasados';
+import { archivarTraspasados, republicarMarcasDeTraspaso } from '@/src/services/archivarTraspasados';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
@@ -92,7 +92,7 @@ export const EXCLUIDOS_BACKUP: Record<string, string> = {
   'services/recurrentesDelTraspaso':
     'Diario de un traspaso en curso (T-352): dura lo que el traspaso. No viaja en el respaldo.',
   'services/archivarTraspasados':
-    'Marca one-shot "ya publiqué la marca de este traspaso" (T-311): sin ella se publica una vez más, y nada más.',
+    'Qué marcas de traspaso ya publiqué (T-311, T-383): sin ella se publican una vez más, y nada más.',
   'services/runMigrateReplicated':
     'Marca one-shot "esta cuenta ya migró sus réplicas" (ADR-006), no data del usuario. Restaurarla no protege nada: la migración real ya corrió o no hace falta, y de haber quedado pendiente, `rehydrateForActiveUser` la vuelve a intentar sola.',
   'sync/confianza/authorHealth':
@@ -311,8 +311,14 @@ export function applyBackup(backup: BackupFile): void {
   }
 
   // El respaldo puede traer un traspaso sin el viejo archivado (T-311). Va al
-  // final: ya están el archivado del archivo y mis alias.
-  if (current) archivarTraspasados(current.id);
+  // final: ya están el archivado del archivo y mis alias. Antes sale la marca
+  // que un traspaso de la 1.0.9 nunca publicó (T-383).
+  if (current) {
+    if (backup.ownerId !== undefined && esYo(backup.ownerId)) {
+      republicarMarcasDeTraspaso(current.id, { trasRestaurar: true });
+    }
+    archivarTraspasados(current.id);
+  }
 
   // T-313: un respaldo viejo trae el presupuesto como ARS. Va al final, con las
   // preferencias del archivo (si es mío) ya puestas.

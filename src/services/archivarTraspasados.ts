@@ -28,17 +28,32 @@ export function archivarTraspasados(me: string): void {
 /**
  * Hasta la 1.0.9 el traspaso no publicaba el grupo viejo, así que la marca
  * `supersededByGroupId` podía no haber salido nunca. La publica, en silencio y
- * una sola vez, el teléfono que traspasó: el único que ya tenía el viejo
- * archivado por `limit`. Tiene que correr ANTES de `archivarTraspasados`.
+ * una sola vez por grupo, el teléfono que traspasó: el único que ya tenía el
+ * viejo archivado por `limit`. Tiene que correr ANTES de `archivarTraspasados`.
+ *
+ * Corre en la primera entrada y otra vez al restaurar un respaldo propio, que
+ * puede traer el traspaso a un teléfono donde esa entrada no vio nada (T-383).
+ * Si el grupo todavía no leyó su buzón, la publicación espera sola (T-347).
  */
-export function republicarMarcasDeTraspaso(me: string): void {
-  if (readScoped(storage, KEY)) return;
-  writeScoped(storage, KEY, '1');
+export function republicarMarcasDeTraspaso(me: string, { trasRestaurar = false } = {}): void {
+  const anotado = readScoped(storage, KEY);
+  if (anotado && !trasRestaurar) return;
+  const hechas = publicadas(anotado);
 
   for (const g of useGroupStore.getState().groups) {
     if (!g.supersededByGroupId || g.isDeleted || !g.memberIds.some(m => mismaPersona(m, me))) continue;
     if (useArchiveStore.getState().archiveReason(g.id) !== 'limit') continue;
-    if (!useGroupKeyStore.getState().getKey(g.id)) continue;
+    if (hechas.includes(g.id) || !useGroupKeyStore.getState().getKey(g.id)) continue;
     schedulePublish(g.id, undefined, { silenciosa: true });
+    hechas.push(g.id);
   }
+  writeScoped(storage, KEY, JSON.stringify(hechas));
+}
+
+/** Los grupos cuya marca ya salió. */
+function publicadas(anotado: string | null | undefined): string[] {
+  try {
+    const lista: unknown = JSON.parse(anotado ?? '[]');
+    return Array.isArray(lista) ? lista as string[] : [];
+  } catch { return []; }
 }
