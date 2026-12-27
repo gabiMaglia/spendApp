@@ -51,7 +51,11 @@ export async function admit(
   // restaurado). Escribirle el alta le ganaría por LWW a un renombrado o a un
   // borrado posteriores: se lee ANTES de mirarlo, y si no se puede, no se toca
   // nada y se reintenta.
-  if (useGroupKeyStore.getState().getKey(claim.groupId) && estaPendienteDeDrenaje(claim.groupId)) {
+  // T-382: con un link que nadie canjeó se lee igual: una salida suya sin leer
+  // haría que no se le dé de alta y la baja le ganara después.
+  const sinCanjear = !findInviteToken(invite.groupId, invite.token)!.claimedBy;
+  if (useGroupKeyStore.getState().getKey(claim.groupId)
+    && (sinCanjear || estaPendienteDeDrenaje(claim.groupId))) {
     await drainNow(claim.groupId);
     if (estaPendienteDeDrenaje(claim.groupId)) {
       diferidas.set(invite.token, invite);

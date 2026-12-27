@@ -1,7 +1,7 @@
 /**
  * Grupos cuya clave ya está y todavía no se ven (T-360): la primera bajada
  * puede fallar o no traer nada. Se anotan acá y se reintentan en cada lectura
- * de contactos (arranque, reconexión, poll).
+ * de contactos (arranque, reconexión, poll). Entran por contacto o por link.
  */
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped, activeUserId } from '@/src/store/userScope';
@@ -85,6 +85,17 @@ export function anotarReenvios(groupIds: string[]): void {
 }
 
 /**
+ * Un link acaba de meterme (T-382). Con copia mía (me habían sacado) hay que
+ * releer desde cero; queda anotado antes, por si la app se cierra.
+ */
+export async function anotarEntradaPorLink(groupId: string): Promise<void> {
+  const copia = Boolean(useGroupStore.getState().getById(groupId));
+  guardar(groupId, { ...nueva(copia, false), releer: copia });
+  // Ya, y no sólo al reintentar: quien llama baja el grupo enseguida.
+  if (copia) await marcarConTopic([groupId]);
+}
+
+/**
  * Un respaldo acaba de traer estos grupos: ya no son algo recién bajado que se
  * pueda descartar. Se siguen reintentando.
  */
@@ -108,7 +119,7 @@ function anotarSueltas(): void {
  * ¿El grupo me da por fuera? La fecha del alta y de la baja ya las resolvió el
  * merge del roster: una clave reenviada no lo cambia, un alta nueva sí.
  */
-function meFui(groupId: string): boolean {
+export function meFui(groupId: string): boolean {
   const mias = Object.entries(useGroupStore.getState().getById(groupId)?.miembros ?? {})
     .filter(([id]) => esYo(id));
   return mias.some(([, m]) => m.estado === 'out') && !mias.some(([, m]) => m.estado === 'in');

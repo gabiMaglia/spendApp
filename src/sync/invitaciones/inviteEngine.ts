@@ -7,8 +7,12 @@ import { mismaPersona } from '@/src/store/identityAlias';
 import {
   ensureIdentity, ensureWrapKeypair,
   savePendingJoin, removePendingJoin, listInvites, listPendingJoins, marcarJoinEnviado,
-  msDesdePrimerReclamo, marcarJoinUsado, removePendingJoinsDeGrupo,
+  msDesdePrimerReclamo, marcarJoinUsado, removePendingJoinsDeGrupo, joinYaUsado, bajaAlCanjear,
 } from '@/src/store/identityStore';
+import { anotarEntradaPorLink, meFui } from '@/src/sync/contactos/llegadas';
+import { salidasPendientes } from '@/src/sync/motor/publicacionPendiente';
+import { publishNow } from '@/src/sync/motor/agendaDePublicacion';
+import { completarSalidasPendientes } from '@/src/services/salirDelGrupo';
 import { sendEnvelope, fetchSince } from '@/src/sync/adaptadores/supabase/relay';
 import {
   deriveInviteTopic, sealClaim, openClaim, openGrant,
@@ -115,6 +119,9 @@ async function enviarReclamo(invite: GroupInvite, me: User, deviceId: string): P
   const sigoSiendoYo = () => useAuthStore.getState().currentUser?.id === me.id;
 
   try {
+    // T-382: mi salida sin publicar sale antes que el pedido. Si llegara después
+    // de que me admitan, le ganaría al alta y quedaba afuera.
+    if (!await completarMiSalida(invite.groupId)) return false;
     const topic = await deriveInviteTopic(invite.token);
     const sobre = await sealClaim(invite.token, claim);
     if (!sigoSiendoYo()) return false;
@@ -127,6 +134,14 @@ async function enviarReclamo(invite: GroupInvite, me: User, deviceId: string): P
   } catch {
     return false;
   }
+}
+
+/** `true` si no me queda ninguna salida de este grupo por publicar. */
+async function completarMiSalida(groupId: string): Promise<boolean> {
+  if (!salidasPendientes().includes(groupId)) return true;
+  await publishNow(groupId);
+  await completarSalidasPendientes();
+  return !salidasPendientes().includes(groupId);
 }
 
 /**
@@ -196,7 +211,7 @@ export async function processInvite(invite: GroupInvite, deviceId: string): Prom
 }
 
 /**
- * Lado del que entra: abre la clave y la adopta. `true` si adoptó algo nuevo.
+ * Lado del que entra: abre la clave y la adopta. `true` si acaba de entrar.
  *
  * T-136 · ADR-013: si ya hay clave local y vino de CONTACTO, un grant con otra
  * clave no se cierra en silencio — queda como oferta de la invitación y se
@@ -228,15 +243,22 @@ async function redeem(grant: InviteGrant, invite: GroupInvite, myUserId: string)
       });
       if (nueva) await avisarConflictoDeClave(grant.groupId, invite.groupName);
     }
+    // T-382: la misma clave y mi copia me da por fuera: me volvieron a admitir.
+    // Una entrega de un link canjeado antes de la baja es vieja y no cuenta.
+    const baja = miBajaEn(useGroupStore.getState().getById(grant.groupId));
+    const viejo = joinYaUsado(invite.token) && baja > bajaAlCanjear(invite.token);
+    const vuelvo = !viejo && clave?.toLowerCase() === local.key.toLowerCase() && meFui(grant.groupId);
+    if (vuelvo) await anotarEntradaPorLink(grant.groupId);
     // El ingreso por link está cerrado: o ya la teníamos, o decide el usuario
     // desde el aviso.
-    marcarJoinUsado(invite, miBajaEn(useGroupStore.getState().getById(grant.groupId)));
+    // Un link gastado no se vuelve a marcar: eso lo revivía.
+    if (!viejo) marcarJoinUsado(invite, baja);
     removePendingJoin(invite.token);
     // T-172 (ítem 2, ronda 2/5): el ingreso cerró bien, así que un aviso de
     // demora que hubiera salido para este token queda contradiciendo un
     // ingreso exitoso si no se retira acá.
     resolveJoinStalled(invite.token);
-    return false;
+    return vuelvo;
   }
 
   if (!clave) return false;
@@ -255,6 +277,7 @@ async function redeem(grant: InviteGrant, invite: GroupInvite, myUserId: string)
   useGroupKeyStore.getState().adoptKeys([
     { groupId: grant.groupId, key: clave, epoch: grant.epoch },
   ]);
+  await anotarEntradaPorLink(grant.groupId);
   marcarJoinUsado(invite, miBajaEn(useGroupStore.getState().getById(grant.groupId)));
   removePendingJoinsDeGrupo(grant.groupId);
   // T-172 (ítem 2, ronda 2/5): mismo motivo que arriba — el ingreso acaba de
