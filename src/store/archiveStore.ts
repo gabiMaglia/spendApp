@@ -45,6 +45,11 @@ const par = (viejo: string, sucesor: string) => `${viejo}:${sucesor}`;
 
 export const vioSucesor = (viejo: string, sucesor: string): boolean => vistos().includes(par(viejo, sucesor));
 
+/** Los sucesores de cada grupo visto alguna vez, aunque ya no esté en el teléfono. */
+export function sucesoresVistos(): Map<string, string> {
+  return new Map(vistos().map(p => p.split(':') as [string, string]));
+}
+
 export function anotarSucesorVisto(viejo: string, sucesor: string): void {
   if (!vioSucesor(viejo, sucesor)) writeScoped(storage, VISTOS_KEY, JSON.stringify([...vistos(), par(viejo, sucesor)]));
 }

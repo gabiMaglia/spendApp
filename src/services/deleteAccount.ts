@@ -55,7 +55,8 @@ export const TIMEOUT_REANUDAR_MS = 30_000;
 export type DeleteProgress = { fase: 'preparando' | 'purgando' | 'borrando' };
 
 export type DeleteOutcome = {
-  ok: true;
+  /** `false`: no se tocó nada. */
+  ok: boolean;
   topicsPurgados: number;
   /** > 0 ⇒ quedó buzón sin purgar; se reintenta al arrancar. */
   topicsPendientes: number;
@@ -63,12 +64,15 @@ export type DeleteOutcome = {
   /** `true` si falta algo del servidor (buzón o cuenta): se reintenta solo. */
   pendiente: boolean;
   /** Lo que hay que decirle a la persona: nunca se descarta en silencio. */
-  aviso?: 'cancelado' | 'abandonado';
+  aviso?: 'cancelado' | 'abandonado' | 'sin_almacen';
 };
 
 const SIN_CUENTA: DeleteOutcome = {
   ok: true, topicsPurgados: 0, topicsPendientes: 0, prendaDestruida: false, pendiente: false,
 };
+
+/** Con un bucket caído se lee vacío sin estarlo: borrar dejaría datos en disco (T-372). */
+const SIN_ALMACEN: DeleteOutcome = { ...SIN_CUENTA, ok: false, aviso: 'sin_almacen' };
 
 type Opciones = {
   onProgress?: (p: DeleteProgress) => void;
@@ -92,6 +96,7 @@ export async function deleteAccount(opts: Opciones = {}): Promise<DeleteOutcome>
   aviso('preparando');
   const yo = useAuthStore.getState().currentUser;
   if (!yo) return SIN_CUENTA;
+  if (almacenDegradado()) return SIN_ALMACEN;
 
   const accountId = yo.id;
 
@@ -229,8 +234,8 @@ async function reanudar(opts: { timeoutMs?: number }): Promise<DeleteOutcome | n
 
 async function reanudarUno(cuenta: string, opts: { timeoutMs?: number }): Promise<DeleteOutcome | null> {
   const diario = readJournal(cuenta);
-  // Con el almacén a medias, barrer y preparar verían vacío lo que no lo está.
-  if (borrando || !diario || almacenDegradado()) return null;
+  if (borrando || !diario) return null;
+  if (almacenDegradado()) return SIN_ALMACEN;
 
   // Seguir sería borrarle la cuenta que está usando.
   if (entroDeNuevo(diario)) {

@@ -13,9 +13,15 @@ export const CADA_MS = 60_000;
  * que volvió la red). Sin diario no toca la red.
  */
 export function iniciarReintentoDeBorrado(): () => void {
+  let sinAlmacenDicho = false;   // se reintenta cada minuto: se dice una vez
   const intentar = () => {
     void resumePendingDeletion().then(r => {
       if (!r?.aviso) return;
+      if (r.aviso === 'sin_almacen') {
+        if (!sinAlmacenDicho) Alert.alert(i18n.t('account_delete.row'), i18n.t('account_delete.sin_almacen'));
+        sinAlmacenDicho = true;
+        return;
+      }
       // Claves literales: el guard de claves muertas las busca así.
       const texto = r.aviso === 'cancelado' ? i18n.t('account_delete.cancelado') : i18n.t('account_delete.abandonado');
       // Sin «tu cuenta»: cuando se abandona puede haber otra persona adentro.
