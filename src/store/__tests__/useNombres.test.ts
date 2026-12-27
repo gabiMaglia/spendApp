@@ -1,9 +1,12 @@
 import { act, renderHook } from '@testing-library/react-native';
-import { useNombres } from '@/src/store/selectors';
+import i18n from '@/src/i18n';
+import { useActivityFeed, useNombres } from '@/src/store/selectors';
+import { useExpenseStore } from '@/src/store/expenseStore';
+import { useGroupStore } from '@/src/store/groupStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { useUserStore } from '@/src/store/userStore';
 import { useGroupsList } from '@/src/screens/groups/hooks/useGroupsList';
-import type { User } from '@/src/types/models';
+import type { Expense, Group, User } from '@/src/types/models';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
@@ -41,4 +44,33 @@ it('un archivado que pasa a ser por traspaso ya no ofrece desarchivar', () => {
   act(() => { useArchiveStore.getState().setArchived('g1', true, 'limit'); });
   expect(result.current.canUnarchive).not.toBe(antes);
   expect(result.current.canUnarchive('g1')).toBe(false);
+});
+
+it('cambiar de idioma cambia la función: «Usuario» y «Tú» se vuelven a calcular', () => {
+  const { result, rerender } = renderHook(() => useNombres());
+  const antes = result.current;
+  const idioma = i18n.language;
+  i18n.language = 'en';
+  rerender(undefined);
+  const despues = result.current;
+  i18n.language = idioma;
+  expect(despues).not.toBe(antes);
+});
+
+it('renombrar rehace el feed de actividad con el nombre nuevo (quién restauró)', () => {
+  const g = { id: 'g1', name: 'Viaje', memberIds: ['beto'], createdAt: 0, updatedAt: 0, isDeleted: false } as unknown as Group;
+  const e = {
+    id: 'e1', groupId: 'g1', description: 'Asado', amount: 100, currency: 'ARS', paidById: 'beto',
+    splits: [], date: 1, createdAt: 1, updatedAt: 2, isDeleted: false, restoredById: 'beto',
+  } as unknown as Expense;
+  useGroupStore.setState({ groups: [g] });
+  useExpenseStore.setState({ expenses: [e] });
+  const restaurador = () => {
+    const ev = result.current.find(a => a.kind === 'expense_restored');
+    return ev?.kind === 'expense_restored' ? ev.restoredByName : undefined;
+  };
+  const { result } = renderHook(() => useActivityFeed('beto'));
+  expect(restaurador()).toBe('Beto');
+  act(() => { useUserStore.setState({ users: [beto({ name: 'Roberto' })] }); });
+  expect(restaurador()).toBe('Roberto');
 });
