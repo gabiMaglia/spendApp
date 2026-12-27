@@ -439,7 +439,10 @@ export function purgeMergedScopes(now: number = Date.now()): string[] {
    * del log se queda y se reintenta en el próximo arranque.
    */
   const activo = scopeActivo();
-  const aPurgar = expired.filter(e => e.scope !== activo);
+  // Ni el invitado al que «Continuar sin cuenta» vuelve: un respaldo pudo
+  // traerlo de nuevo después de sumado (T-368).
+  const invitado = createSecureStorage('auth').getString(AUTH_KEYS.GUEST_PENDING);
+  const aPurgar = expired.filter(e => e.scope !== activo && e.scope !== invitado);
   if (aPurgar.length === 0) return [];
 
   for (const { scope } of aPurgar) {
