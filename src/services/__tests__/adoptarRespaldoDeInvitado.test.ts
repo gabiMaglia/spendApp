@@ -3,6 +3,7 @@ import {
 } from '../adoptarRespaldoDeInvitado';
 import { buildBackup, type BackupFile } from '../backup';
 import { useGroupStore } from '@/src/store/groupStore';
+import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useUserStore } from '@/src/store/userStore';
@@ -192,9 +193,11 @@ it('adoptar conserva los grupos de la identidad adoptada y ninguno del invitado 
   useAuthStore.setState({ currentUser: DUENO });
   useGroupStore.setState({ groups: [] });
   useGroupStore.getState().mergeGroups([group('posterior')]);
+  useGroupKeyStore.getState().ensureKey('posterior');
   flushScopedWrites();
   useAuthStore.setState({ currentUser: SESION_NUEVA });
   useGroupStore.getState().mergeGroups([{ ...group('descartado'), isDeleted: true }]);
+  useGroupKeyStore.getState().ensureKey('descartado');
   flushScopedWrites();
 
   adoptarRespaldoDeInvitado(respaldoDeInvitado(), DUENO);

@@ -529,7 +529,7 @@
     "export_warning_confirm": "Export",
     "export_error": "Couldn’t export your data.",
     "import_confirm_title": "Import data",
-    "import_confirm_body": "Groups created after the export, and those transferred into them, don't change. Everything else in the file is restored as it was, and its groups then catch up with the last synced changes. Continue?",
+    "import_confirm_body": "Groups you created or joined after the export, and those transferred into them, don't change. Everything else in the file goes back to how it was there: personal data you added later is lost, and groups catch up with the last synced changes. Continue?",
     "import_confirm_foreign_body": "Only groups you don't have are added, and personal data is replaced with the file's. Your groups and preferences don't change. Continue?",
     "import_success": "Data imported successfully.",
     "import_error_title": "Import failed",

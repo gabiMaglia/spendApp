@@ -11,6 +11,7 @@ import { useRecurringStore } from '@/src/store/recurringStore';
 import { useCommentStore } from '@/src/store/commentStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { useAuthStore } from '@/src/store/authStore';
+import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { esYo } from '@/src/store/identityAlias';
 import { expensePayers } from '@/src/algorithms/payers';
 import type { Group } from '@/src/types/models';
@@ -22,11 +23,13 @@ export function esRespaldoAjeno(backup: BackupFile): boolean {
 }
 
 /**
- * Con un ajeno, todos los míos. Si no, los que no están en el archivo, salvo los
- * que cuelgan (por la marca, directo o en cadena) de uno que sí está: un
- * anterior existe antes que su sucesor, así que un respaldo real con el sucesor
- * lo trae; el que no viene lo puso otro archivo. A los que quedan se suman sus
- * anteriores: su saldo es parte del de ellos.
+ * Con un ajeno, todos los míos. Si no, los que no están en el archivo y tienen
+ * clave: crear un grupo, traspasarlo o entrar la deja siempre, y un respaldo
+ * ajeno o un v1, nunca; sin ella el grupo lo puso otro archivo y no se queda.
+ * Tampoco los que cuelgan (por la marca, directo o en cadena) de uno que sí
+ * está: un anterior existe antes que su sucesor, así que un respaldo real con el
+ * sucesor lo trae. A los que quedan se suman sus anteriores: su saldo es parte
+ * del de ellos.
  */
 function gruposConservados(backup: BackupFile, locales: readonly Group[]): Group[] {
   if (esRespaldoAjeno(backup)) return [...locales];
@@ -41,8 +44,9 @@ function gruposConservados(backup: BackupFile, locales: readonly Group[]): Group
     return false;
   };
 
+  const { getKey } = useGroupKeyStore.getState();
   const ids = new Set(
-    locales.filter(g => !enArchivo.has(g.id) && !cuelgaDelArchivo(g.id)).map(g => g.id));
+    locales.filter(g => !enArchivo.has(g.id) && getKey(g.id) && !cuelgaDelArchivo(g.id)).map(g => g.id));
   const anterior = (g: Group) =>
     enArchivo.has(g.id) && !ids.has(g.id) && ids.has(g.supersededByGroupId ?? '');
   for (let nuevos = locales.filter(anterior); nuevos.length > 0; nuevos = locales.filter(anterior)) {
@@ -57,22 +61,17 @@ function gruposConservados(backup: BackupFile, locales: readonly Group[]): Group
  * se queda: le sumaría su deuda.
  */
 function delRespaldo(backup: BackupFile, locales: readonly Group[], ids: ReadonlySet<string>) {
-  const marcas = new Map(locales.map(g => [g.id, g.supersededByGroupId]));
   const ajeno = esRespaldoAjeno(backup);
+  const sucesores = locales.flatMap(g => g.supersededByGroupId ?? []);
   // Un ajeno tampoco trae el sucesor de un grupo mío: vaciaría el mío.
-  const cerrados = new Set([...ids, ...(ajeno ? [...marcas.values()].filter(m => m !== undefined) : [])]);
+  const cerrados = new Set([...ids, ...(ajeno ? sucesores : [])]);
   const entran = backup.groups.filter(g => !cerrados.has(g.id));
   const nuevos = new Set(entran.map(g => g.id));
-  const enArchivo = new Set(backup.groups.map(g => g.id));
-
-  const marcaDe = ({ id, supersededByGroupId: delArchivo }: Group) => {
-    if (ajeno) return nuevos.has(delArchivo ?? '') ? delArchivo : undefined;
-    // La mía sigue mientras el archivo no traiga al sucesor.
-    const mia = marcas.get(id);
-    if (mia && !enArchivo.has(mia)) return mia;
-    return ids.has(delArchivo ?? '') ? undefined : delArchivo;
+  const vale = (sucesor = '') => (ajeno ? nuevos.has(sucesor) : !ids.has(sucesor));
+  return {
+    cerrados,
+    grupos: entran.map(g => (vale(g.supersededByGroupId) ? g : { ...g, supersededByGroupId: undefined })),
   };
-  return { cerrados, grupos: entran.map(g => ({ ...g, supersededByGroupId: marcaDe(g) })) };
 }
 
 export function separarLoConservado(backup: BackupFile) {

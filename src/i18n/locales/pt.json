@@ -529,7 +529,7 @@
     "export_warning_confirm": "Exportar",
     "export_error": "Não foi possível exportar os dados.",
     "import_confirm_title": "Importar dados",
-    "import_confirm_body": "Os grupos criados depois da exportação, e os transferidos para eles, não mudam. O restante que o arquivo traz fica como nele, e seus grupos recebem o que foi sincronizado por último. Continuar?",
+    "import_confirm_body": "Os grupos que você criou ou em que entrou depois da exportação, e os transferidos para eles, não mudam. O restante que o arquivo traz volta a como estava nele: o pessoal que você adicionou depois se perde, e os grupos recebem o que foi sincronizado por último. Continuar?",
     "import_confirm_foreign_body": "Só são adicionados grupos que você não tem, e o pessoal é substituído pelo do arquivo. Seus grupos e preferências não mudam. Continuar?",
     "import_success": "Dados importados com sucesso.",
     "import_error_title": "Falha ao importar",

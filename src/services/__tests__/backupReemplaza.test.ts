@@ -59,6 +59,7 @@ it('conserva los grupos creados después del export', () => {
   agregar(useGroupStore, 'groups', 'exportado');
   const archivo = serializeBackup(buildBackup());
   agregar(useGroupStore, 'groups', 'posterior');
+  useGroupKeyStore.getState().ensureKey('posterior');
 
   applyBackup(parseBackup(archivo));
 

@@ -11,6 +11,7 @@ import { useUserStore } from '@/src/store/userStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { useCommentStore } from '@/src/store/commentStore';
 import { useAuthStore } from '@/src/store/authStore';
+import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import type { Expense, Group } from '@/src/types/models';
 import {
@@ -179,6 +180,7 @@ describe('restaurar con un traspaso de por medio', () => {
     await sembrar('viejo');
     const archivo = exportar();
     useGroupStore.getState().mergeGroups([grupo('nuevo', [YO, 'ana'], { createdAt: 50 })]);
+    useGroupKeyStore.getState().ensureKey('nuevo');
     useGroupStore.getState().updateGroup('viejo', { supersededByGroupId: 'nuevo' });
     useExpenseStore.getState().mergeExpenses([gasto('tarde', 'viejo')]);
     const antes = [foto('viejo').gastos, deudas('nuevo')];
@@ -194,6 +196,7 @@ describe('restaurar con un traspaso de por medio', () => {
     await sembrar('viejo');
     const base = buildBackup();
     useGroupStore.getState().mergeGroups([grupo('nuevo', [YO, 'ana'], { createdAt: 50 })]);
+    useGroupKeyStore.getState().ensureKey('nuevo');
 
     applyBackup({
       ...base,
@@ -209,14 +212,17 @@ describe('restaurar con un traspaso de por medio', () => {
     expect(deudas('viejo')).toEqual([]);
   });
 
-  it('con la marca leída y el grupo nuevo sin llegar, la marca no se pierde', async () => {
+  it('con la marca leída y el grupo nuevo sin llegar, el viejo vuelve al archivo y se relee', async () => {
     await sembrar('viejo');
     const archivo = exportar();
     useGroupStore.getState().updateGroup('viejo', { supersededByGroupId: 'todavia-no' });
 
     restaurar(archivo);
+    await new Promise(r => setTimeout(r, 20));
 
-    expect(foto('viejo').grupo!.supersededByGroupId).toBe('todavia-no');
+    expect(foto('viejo').grupo!.supersededByGroupId).toBeUndefined();
+    expect(deudas('viejo')).toEqual(['ana>yo:900']);
+    expect(estaPendienteDeDrenaje('viejo')).toBe(true); // la marca vuelve con el buzón
   });
 });
 
@@ -261,18 +267,47 @@ describe('restaurar mi respaldo real limpia lo que metió un archivo', () => {
     });
   });
 
+  describe.each([['conmigo', [YO, 'ana']], ['sin mí', ['ana', 'beto']]])('un sucesor inventado %s', (_, miembros) => {
+    const conSucesor = (real: BackupFile, ownerId?: string): BackupFile => ({
+      ...real, ownerId, groupKeys: [],
+      groups: [...real.groups.map(g => ({ ...g, supersededByGroupId: 'f' })), grupo('f', miembros, { createdAt: 50 })],
+      expenses: [...real.expenses, deudaEnorme('mio')],
+    });
+
+    it.each([
+      ['v1', undefined, false], ['propio falsificado', YO, false], ['ajeno, sin tener el grupo', 'otra-cuenta', true],
+    ])('metido por un %s', async (_v, ownerId, limpio) => {
+      await sembrar('mio');
+      const real = buildBackup();
+      const antes = foto('mio');
+      const saldo = deudas('mio');
+      if (limpio) prepararTelefono();
+      applyBackup(conSucesor(real, ownerId));
+      expect(deudas('mio')).not.toEqual(saldo);
+
+      applyBackup(real);
+
+      expect(deudas('mio')).toEqual(saldo);
+      expect(foto('mio')).toEqual(antes);
+      expect(foto('f')).toMatchObject({ grupo: undefined, gastos: [] });
+    });
+  });
+
   it('el fantasma colgado de un anterior que sí está en el archivo también se va', async () => {
     await sembrar('viejo');
     const real = buildBackup();
     const nuevo = await traspasar();
     const antes = deudas(nuevo);
-    useGroupStore.getState().mergeGroups([fantasma('fantasma', 'viejo')]);
+    // Con clave: lo que lo saca es la marca.
+    useGroupStore.getState().mergeGroups([fantasma('fantasma', 'viejo'), fantasma('fantasma2', 'fantasma')]);
+    ['fantasma', 'fantasma2'].forEach(id => useGroupKeyStore.getState().ensureKey(id));
     useExpenseStore.getState().mergeExpenses([deudaEnorme('fantasma')]);
 
     applyBackup(real);
 
     expect(deudas(nuevo)).toEqual(antes);
     expect(foto('fantasma').grupo).toBeUndefined();
+    expect(foto('fantasma2').grupo).toBeUndefined();
   });
 
   it('una marca falsa entre dos grupos míos se va con el respaldo real', async () => {
