@@ -5,12 +5,12 @@ import { useTranslation } from 'react-i18next';
 
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney, type CurrencyCode } from '@/src/constants/currencies';
+import { formatMoney, formatPercent, type CurrencyCode } from '@/src/constants/currencies';
 import { UserAvatar } from '@/src/components/UserAvatar';
 import { useUserStore } from '@/src/store/userStore';
 import { useColors } from '@/src/skins/useSkin';
 import {
-  roundPct, type PercentSub, type SplitCalculado,
+  leerPorcentaje, type PercentSub, type SplitCalculado,
 } from '@/src/screens/expense/repartoDeGasto';
 import type { SplitMode } from '@/src/types/models';
 
@@ -64,7 +64,7 @@ export function FilasDeReparto({
             {showRest ? (
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={[Typography.caption, { color: c.brand.primaryOnSoft }]}>
-                  {lastPercent < 0 ? t('expense.percent_exceeded') : t('expense.percent_rest', { pct: roundPct(lastPercent) })}
+                  {lastPercent < 0 ? t('expense.percent_exceeded') : t('expense.percent_rest', { pct: formatPercent(lastPercent) })}
                 </Text>
                 <Text style={[Typography.amountS, {
                   color: lastPercent >= 0 ? c.brand.primaryOnSoft : c.semantic.negative,
@@ -76,7 +76,7 @@ export function FilasDeReparto({
               <View style={{ alignItems: 'flex-end' }}>
                 {splitMode === 'percentage' && percentSub === 'same' && (
                   <Text style={[Typography.caption, { color: c.textTertiary }]}>
-                    {roundPct(parseFloat(samePercent) || 0)}%
+                    {formatPercent(leerPorcentaje(samePercent))}%
                   </Text>
                 )}
                 <Text style={[Typography.amountS, { color: c.text }]}>

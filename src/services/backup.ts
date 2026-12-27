@@ -66,6 +66,8 @@ export const INCLUIDOS_BACKUP: Record<string, string> = {
 
 /** Módulo scopeado por cuenta → por qué el backup NO lo exporta. */
 export const EXCLUIDOS_BACKUP: Record<string, string> = {
+  'sync/contactos/buzonesViejos':
+    'Secretos de los buzones de identidades viejas (T-353). No van al archivo en claro: sirven para recibir entregas envueltas a las claves de ESTE aparato, que un teléfono nuevo no tiene.',
   'sync/adaptadores/hushsplit/almacen':
     'Ledger de cubos publicados y rebanadas aplicadas (T-191): caché de «¿ya lo mandé/apliqué?» de ESTE dispositivo. En otro teléfono no vale nada y sería activamente peor (declararía cubos de otro dispositivo como ya publicados); al restaurar, `marcarConTopic` fuerza una publicación y relectura completas. (T-206-A)',
   'sync/motor/cursor':
@@ -80,6 +82,8 @@ export const EXCLUIDOS_BACKUP: Record<string, string> = {
     'La parte de este módulo que pasa por `writeScoped` es invitaciones/joins EN CURSO de este aparato (`invites_v1`/`pending_joins_v1`/`contact_invites_v1`/`contact_pending_claims_v1`), no data durable de la cuenta — se reconstruye re-emitiendo o re-aceptando la invitación. Las claves privadas del dispositivo (`identity_v1`/`owner_secret_v1`/`wrapkeys_v1`) son harina de otro costal: no pasan por `writeScoped` (por eso ni siquiera están en `COBERTURA_FUSION`/`EXCLUIDOS_FUSION`) y un teléfono nuevo genera las suyas — nunca se exportan.',
   'store/userScope':
     'No es data: es el mecanismo de scoping mismo (`writeScoped` está acá porque este módulo lo DEFINE). Mismo motivo que en `EXCLUIDOS_FUSION`.',
+  'services/recurrentesDelTraspaso':
+    'Diario de un traspaso en curso (T-352): dura lo que el traspaso. No viaja en el respaldo.',
   'services/archivarTraspasados':
     'Marca one-shot "ya publiqué la marca de este traspaso" (T-311): sin ella se publica una vez más, y nada más.',
   'services/runMigrateReplicated':

@@ -28,6 +28,7 @@ const K_WRAP     = 'wrapkeys_v1';
 // ahí, y tiene que ser la base real o la fusión y la purga leerían otra cosa.
 export const K_INVITES = 'invites_v1';
 export const K_PENDING = 'pending_joins_v1';
+export const K_USED_JOINS = 'used_joins_v1';
 export const K_CONTACT_INVITES = 'contact_invites_v1';
 export const K_CONTACT_PENDING = 'contact_pending_claims_v1';
 
@@ -119,7 +120,7 @@ export function destruirIdentidadDelAparato(): void {
   }
   // Invitaciones y joins pendientes son de la CUENTA (T-098 · SEC L-4): no hay un
   // "delete" scopeado en `userScope`, así que se vacían en el scope activo.
-  for (const k of [K_INVITES, K_PENDING, K_CONTACT_INVITES, K_CONTACT_PENDING]) {
+  for (const k of [K_INVITES, K_PENDING, K_USED_JOINS, K_CONTACT_INVITES, K_CONTACT_PENDING]) {
     writeScoped(storage, k, '[]');
   }
 }
@@ -240,6 +241,17 @@ export function listPendingJoins(): GroupInvite[] {
 export function removePendingJoin(token: string): void {
   const all = readScopedJson<GroupInvite[]>(K_PENDING, []);
   writeScoped(storage, K_PENDING, JSON.stringify(all.filter(i => i.token !== token)));
+}
+
+/** T-354: links con los que este teléfono ya recibió la clave; no sirven para volver. */
+export function marcarJoinUsado(invite: GroupInvite): void {
+  const vivas = readScopedJson<GroupInvite[]>(K_USED_JOINS, [])
+    .filter(i => i.expiresAt > Date.now() && i.token !== invite.token);
+  writeScoped(storage, K_USED_JOINS, JSON.stringify([...vivas, invite]));
+}
+
+export function joinYaUsado(token: string): boolean {
+  return readScopedJson<GroupInvite[]>(K_USED_JOINS, []).some(i => i.token === token);
 }
 
 /**
