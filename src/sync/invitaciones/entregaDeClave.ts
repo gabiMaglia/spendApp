@@ -9,31 +9,60 @@ import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
 import { withTimeout } from '@/src/utils/withTimeout';
-import { deriveInviteTopic, sealGrant, wrapGroupKey } from './groupInvite';
+import { BUZON_TTL_MS, deriveInviteTopic, sealGrant, wrapGroupKey } from './groupInvite';
 import { anotarFrenoPorRitmo, enPausaPorRitmo } from './enviarUnaVez';
 
 const ENTREGA_TIMEOUT_MS = 8_000;
 
-/** Publica el grupo y le manda la clave. Si no sale, queda anotada como pendiente. */
-export async function entregarClave(entrega: Entrega, deviceId: string): Promise<void> {
+/** `true` sólo si el buzón del grupo se leyó recién y no quedó nada pendiente. */
+async function leerGrupo(groupId: string): Promise<boolean> {
+  let leido = false;
+  await withTimeout(drainNow(groupId, ok => { leido = ok; }), ENTREGA_TIMEOUT_MS, 0);
+  return leido && !estaPendienteDeDrenaje(groupId);
+}
+
+/**
+ * Lee el grupo, publica su estado y manda la clave. Si no sale, queda pendiente.
+ * La lectura va siempre primero: al abrir la app la copia local puede no saber
+ * todavía que a esa persona la expulsaron desde otro teléfono.
+ * `lecturas` junta las de una misma vuelta, una por grupo.
+ */
+export async function entregarClave(
+  entrega: Entrega,
+  deviceId: string,
+  lecturas = new Map<string, Promise<boolean>>(),
+): Promise<void> {
   const cuenta = useAuthStore.getState().currentUser?.id;
   // Las entregas son por cuenta: con otra activa no se manda ni se anota nada.
   const sigoSiendoYo = () => useAuthStore.getState().currentUser?.id === cuenta;
+  const { groupId } = entrega;
+  if (!useGroupKeyStore.getState().getKey(groupId)) return;
+
+  const lectura = lecturas.get(groupId) ?? leerGrupo(groupId);
+  lecturas.set(groupId, lectura);
+  if (!await lectura || !sigoSiendoYo()) return;
+
+  const group = useGroupStore.getState().getById(groupId);
+  if (!group || group.isDeleted || group.supersededByGroupId
+    || !group.memberIds.some(esYo) || !group.memberIds.includes(entrega.userId)) {
+    olvidarEntrega(entrega.token);
+    return;
+  }
 
   // Primero el estado del grupo, después la llave para leerlo. Al revés, el
   // invitado abriría un buzón vacío y se quedaría sin grupo.
   // Sólo `pending_drain` retiene la clave (un respaldo restaurado recién); otro
   // fallo, de red o de cuota, lo reintenta la cola de publicación.
-  const publicado = await publishNow(entrega.groupId);
+  const publicado = await publishNow(groupId);
   if (!publicado.ok && publicado.reason === 'pending_drain') return;
 
-  const record = useGroupKeyStore.getState().getKey(entrega.groupId);
+  const record = useGroupKeyStore.getState().getKey(groupId);
   if (!record || !sigoSiendoYo()) return;
   const wrap = ensureWrapKeypair();
   const identity = ensureIdentity();
 
   const sealed = await sealGrant(entrega.token, {
-    groupId: entrega.groupId,
+    groupId,
     forUserId: entrega.userId,
     wrappedKey: wrapGroupKey(record.key, entrega.wrapPublicKey, wrap.privateKey),
     senderWrapPublicKey: wrap.publicKey,
@@ -50,25 +79,17 @@ export async function entregarClave(entrega: Entrega, deviceId: string): Promise
 
 /**
  * T-356: las claves de gente ya sumada que no salieron. La invitación pudo
- * vencer (el alta se hizo a tiempo); lo que las cancela es que esa persona o yo
- * ya no estemos, o que el grupo se borre o se traspase.
+ * vencer (el alta se hizo a tiempo); se cancelan si esa persona o yo ya no
+ * estamos, o si el grupo se borra o se traspasa. Se deja de intentar a los 30
+ * días; la anotación queda, para reconocerla si vuelve con un link nuevo.
  */
 export async function reintentarPendientes(deviceId: string): Promise<void> {
-  for (const entrega of listarEntregas().filter(e => !e.enviada)) {
-    if (enPausaPorRitmo()) return;
-    const { groupId } = entrega;
-    if (!useGroupKeyStore.getState().getKey(groupId)) continue;
-    // Con un respaldo recién restaurado, primero se lee qué pasó después.
-    if (estaPendienteDeDrenaje(groupId)) {
-      await drainNow(groupId);
-      if (estaPendienteDeDrenaje(groupId)) continue;
-    }
-    const group = useGroupStore.getState().getById(groupId);
-    if (!group || group.isDeleted || group.supersededByGroupId
-      || !group.memberIds.some(esYo) || !group.memberIds.includes(entrega.userId)) {
-      olvidarEntrega(entrega.token);
-      continue;
-    }
-    await withTimeout(entregarClave(entrega, deviceId), ENTREGA_TIMEOUT_MS, undefined);
+  const cuenta = useAuthStore.getState().currentUser?.id;
+  const lecturas = new Map<string, Promise<boolean>>();
+  const vigentes = listarEntregas()
+    .filter(e => !e.enviada && Date.now() < e.expiresAt + BUZON_TTL_MS);
+  for (const entrega of vigentes) {
+    if (enPausaPorRitmo() || useAuthStore.getState().currentUser?.id !== cuenta) return;
+    await withTimeout(entregarClave(entrega, deviceId, lecturas), ENTREGA_TIMEOUT_MS, undefined);
   }
 }

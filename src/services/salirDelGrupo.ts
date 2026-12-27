@@ -14,6 +14,7 @@ import {
   marcarSalidaPendiente, limpiarSalidaPendiente, salidasPendientes,
   estaPublicacionPendiente, limpiarPublicacionPendiente,
 } from '@/src/sync/motor/publicacionPendiente';
+import { removePendingJoinsDeGrupo } from '@/src/store/identityStore';
 import { olvidarOfertas } from '@/src/sync/invitaciones/groupKeyOffers';
 import { anotarGrupoDejado } from '@/src/sync/contactos/buzonesViejos';
 
@@ -56,6 +57,8 @@ export async function salirDelGrupo(groupId: string, userId: string): Promise<vo
   // con todo lo no publicado, se perdía para siempre— y el motor reintenta y
   // completa la salida cuando la publicación por fin sale.
   marcarSalidaPendiente(groupId);
+  // T-356: acá y no en la purga, que puede tardar: un link nuevo tocado en el medio queda.
+  removePendingJoinsDeGrupo(groupId);
 
   let salio = false;
   try {

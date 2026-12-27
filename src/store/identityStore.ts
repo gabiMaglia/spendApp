@@ -3,7 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped } from '@/src/store/userScope';
 import { toHex, utf8Bytes } from '@/src/sync/nucleo/hexBytes';
-import { generateIdentity, generateWrapKeypair, type GroupInvite } from '@/src/sync/invitaciones/groupInvite';
+import { BUZON_TTL_MS, generateIdentity, generateWrapKeypair, type GroupInvite } from '@/src/sync/invitaciones/groupInvite';
 import type { ContactInvite } from '@/src/sync/contactos/contactInvite';
 
 /**
@@ -148,7 +148,7 @@ export function listInvites(): GroupInvite[] {
 
 /** T-314: una invitación vence antes que sus sobres, que viven 30 días en el buzón. */
 function tokensConSobreVivo(keys: string[]): string[] {
-  const limite = Date.now() - 30 * 24 * 60 * 60_000;
+  const limite = Date.now() - BUZON_TTL_MS;
   return keys.flatMap(k => readScopedJson<{ token: string; expiresAt: number }[]>(k, [])
     .filter(i => i.expiresAt > limite).map(i => i.token));
 }
@@ -207,7 +207,7 @@ function escribirPendientes(key: string, all: Pendiente[]): void {
  * Se lo sigue esperando mientras el buzón conserva sobres (30 días).
  */
 function esperaClave(i: Pendiente): boolean {
-  return Boolean(i.claimSentBy) && i.expiresAt > Date.now() - 30 * 24 * 60 * 60_000;
+  return Boolean(i.claimSentBy) && i.expiresAt > Date.now() - BUZON_TTL_MS;
 }
 
 /**
@@ -252,15 +252,31 @@ export function removePendingJoin(token: string): void {
   writeScoped(storage, K_PENDING, JSON.stringify(all.filter(i => i.token !== token)));
 }
 
-/** T-354: links con los que este teléfono ya recibió la clave; no sirven para volver. */
-export function marcarJoinUsado(invite: GroupInvite): void {
-  const vivas = readScopedJson<GroupInvite[]>(K_USED_JOINS, [])
+/** T-356: los pedidos viejos de un grupo traerían de vuelta a quien salió. */
+export function removePendingJoinsDeGrupo(groupId: string): void {
+  const all = readScopedJson<GroupInvite[]>(K_PENDING, []);
+  writeScoped(storage, K_PENDING, JSON.stringify(all.filter(i => i.groupId !== groupId)));
+}
+
+type JoinUsado = GroupInvite & { bajaPrevia?: number };
+
+/**
+ * T-354: links con los que este teléfono ya recibió la clave; no sirven para
+ * volver. `bajaPrevia` es la baja propia que mostraba la copia al canjear: sólo
+ * una posterior gasta el link, sin comparar relojes de teléfonos distintos.
+ */
+export function marcarJoinUsado(invite: GroupInvite, bajaPrevia: number): void {
+  const vivas = readScopedJson<JoinUsado[]>(K_USED_JOINS, [])
     .filter(i => i.expiresAt > Date.now() && i.token !== invite.token);
-  writeScoped(storage, K_USED_JOINS, JSON.stringify([...vivas, invite]));
+  writeScoped(storage, K_USED_JOINS, JSON.stringify([...vivas, { ...invite, bajaPrevia }]));
 }
 
 export function joinYaUsado(token: string): boolean {
-  return readScopedJson<GroupInvite[]>(K_USED_JOINS, []).some(i => i.token === token);
+  return readScopedJson<JoinUsado[]>(K_USED_JOINS, []).some(i => i.token === token);
+}
+
+export function bajaAlCanjear(token: string): number {
+  return readScopedJson<JoinUsado[]>(K_USED_JOINS, []).find(i => i.token === token)?.bajaPrevia ?? 0;
 }
 
 /**

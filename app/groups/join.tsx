@@ -11,10 +11,11 @@ import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { hapticConfirmar, hapticExito } from '@/src/utils/haptics';
-import { inviteCreadaEn, inviteFromParams, isInviteExpired } from '@/src/sync/invitaciones/groupInvite';
+import { inviteFromParams, isInviteExpired } from '@/src/sync/invitaciones/groupInvite';
 import { publishClaim, processInvite } from '@/src/sync/invitaciones/inviteEngine';
+import { miBajaEn } from '@/src/sync/invitaciones/miBaja';
 import { deviceId, drainNow, startRelay } from '@/src/sync/motor/relayEngine';
-import { joinYaUsado, listPendingJoins } from '@/src/store/identityStore';
+import { bajaAlCanjear, joinYaUsado, listPendingJoins } from '@/src/store/identityStore';
 import { esYo } from '@/src/store/identityAlias';
 import { shortFingerprint } from '@/src/utils/keyFingerprint';
 import { useColors } from '@/src/skins/useSkin';
@@ -71,13 +72,11 @@ export default function JoinGroupScreen() {
   );
 
   // T-354: ya entré con este link y no estoy (salí o me sacaron). Sin copia ni
-  // clave, o con una baja posterior al link: una anterior es la copia vieja de
-  // quien acaba de volver, y con clave y sin copia el grupo está bajando.
+  // clave, o con una baja posterior al canje; con clave y sin copia, está bajando.
   const copia = invite ? getById(invite.groupId) : undefined;
   const linkGastado = Boolean(
     invite && joinYaUsado(invite.token) && (copia
-      ? Object.entries(copia.miembros ?? {}).some(([id, m]) =>
-        esYo(id) && m.estado === 'out' && m.at > inviteCreadaEn(invite))
+      ? miBajaEn(copia) > bajaAlCanjear(invite.token)
       : !useGroupKeyStore.getState().getKey(invite.groupId)),
   );
 

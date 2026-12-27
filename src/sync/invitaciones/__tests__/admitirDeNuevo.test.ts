@@ -3,11 +3,11 @@ import { createInvite, deriveInviteTopic, type GroupInvite } from '../groupInvit
 import { publishToGroup } from '@/src/sync/motor/relaySync';
 import { marcarConTopic } from '@/src/sync/motor/pendingDrain';
 import { deviceId } from '@/src/sync/motor/cursor';
-import { saveInvite, joinYaUsado } from '@/src/store/identityStore';
+import { saveInvite, joinYaUsado, bajaAlCanjear } from '@/src/store/identityStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import type { User } from '@/src/types/models';
-import { ANA, BETO, anaInvita, olvidarTelefonos, usar } from '@/src/test-utils/telefonosDeInvitacion';
+import { ANA, BETO, anaInvita, grupo, olvidarTelefonos, usar } from '@/src/test-utils/telefonosDeInvitacion';
 
 jest.mock('@/src/sync/adaptadores/supabase/relay', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -106,6 +106,20 @@ describe('T-354 · el link ya canjeado no reingresa a quien está afuera', () =>
     await processInvite(invite, 'dev-beto');
 
     expect(joinYaUsado(invite.token)).toBe(true);
+  });
+});
+
+describe('T-354 O-2 · qué baja propia había al canjear', () => {
+  it('quien vuelve con la copia donde figura afuera la deja anotada', async () => {
+    const invite = await betoEntra();
+    usar('beto', BETO);
+    useGroupStore.setState({ groups: [{
+      ...grupo([ANA.id]), miembros: { [ANA.id]: { estado: 'in', at: 1 }, [BETO.id]: { estado: 'out', at: 7 } },
+    }] });
+
+    await processInvite(invite, 'dev-beto');
+
+    expect(bajaAlCanjear(invite.token)).toBe(7);
   });
 });
 

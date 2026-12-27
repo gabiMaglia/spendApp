@@ -61,10 +61,10 @@ it('el botón de cerrar (sólo ícono) tiene nombre', () => {
 
 describe('T-354 · link ya canjeado por quien ya no está en el grupo', () => {
   const G = '550e8400-e29b-41d4-a716-446655440000';
-  const usado = () => marcarJoinUsado({
+  const usado = (bajaPrevia = 0) => marcarJoinUsado({
     token: 'aa11bb22cc33dd44ee55ff6600112233aa11bb22cc33dd44ee55ff6600112233',
     groupId: G, groupName: 'TestGroup', inviterFingerprint: '', expiresAt: Date.now() + 60_000,
-  });
+  }, bajaPrevia);
 
   beforeEach(() => useGroupKeyStore.setState({ keys: [] }));
 
@@ -73,9 +73,9 @@ describe('T-354 · link ya canjeado por quien ya no está en el grupo', () => {
   } as unknown as Group] });
 
   it('volvió con un link nuevo y la copia todavía muestra la baja anterior: no dice que ya no sirve', () => {
-    usado();
+    usado(1); // al canjear este link la copia ya mostraba esa baja
     useGroupKeyStore.setState({ keys: [{ groupId: G, key: 'a'.repeat(64), epoch: 1 }] });
-    copiaConBaja(1); // la baja es anterior a este link
+    copiaConBaja(1);
     const { queryByText } = render(<JoinGroupScreen />);
     expect(queryByText('join.used_title')).toBeNull();
   });
@@ -85,6 +85,19 @@ describe('T-354 · link ya canjeado por quien ya no está en el grupo', () => {
     const { getByText, queryByText } = render(<JoinGroupScreen />);
     expect(getByText('join.used_title')).toBeTruthy();
     expect(queryByText('join.accept')).toBeNull();
+  });
+
+  it('con el reloj del que invitó muy adelantado, igual dice que ya no sirve', () => {
+    const { useLocalSearchParams } = jest.requireMock('expo-router');
+    useLocalSearchParams.mockReturnValue({
+      g: G, n: 'TestGroup', f: '',
+      t: 'aa11bb22cc33dd44ee55ff6600112233aa11bb22cc33dd44ee55ff6600112233',
+      e: String(Date.now() + 10 * 24 * 60 * 60_000),
+    });
+    usado();
+    copiaConBaja(Date.now());
+    const { getByText } = render(<JoinGroupScreen />);
+    expect(getByText('join.used_title')).toBeTruthy();
   });
 
   it('expulsado (conserva la copia y figura afuera): igual', () => {

@@ -1,9 +1,15 @@
 import { publishClaim, processInvite, reintentarEntregas } from '../inviteEngine';
-import { createInvite, type GroupInvite } from '../groupInvite';
+import { createInvite, deriveInviteTopic, generateWrapKeypair, type GroupInvite } from '../groupInvite';
 import { deviceId } from '@/src/sync/motor/cursor';
+import { drainGroup } from '@/src/sync/motor/relaySync';
 import { saveInvite, listPendingJoins } from '@/src/store/identityStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
+import { useAuthStore } from '@/src/store/authStore';
+import { guardarEntrega, listarEntregas, type Entrega } from '@/src/store/entregasStore';
+import { salirDelGrupo } from '@/src/services/salirDelGrupo';
+import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
+import { fromHex } from '@/src/sync/nucleo/hexBytes';
 import type { Group } from '@/src/types/models';
 import { ANA, BETO, anaInvita, olvidarTelefonos, usar } from '@/src/test-utils/telefonosDeInvitacion';
 
@@ -19,7 +25,8 @@ jest.mock('expo-notifications', () => ({
 }));
 
 const relayMock = jest.requireMock('@/src/sync/adaptadores/supabase/relay') as {
-  __estado: { sinRed: boolean };
+  __estado: { sinRed: boolean; noSeLee: Set<string>; leidos: string[]; alEnviar?: () => void };
+  __buzones: Map<string, unknown[]>;
   __reset: () => void;
 };
 
@@ -136,5 +143,135 @@ describe('T-357 · grupo traspasado', () => {
 
     expect(delGrupo().memberIds).not.toContain(BETO.id);
     expect(await betoLee(invite)).toBeUndefined();
+  });
+});
+
+/** Deja pendientes a mano: Beto ya figura y la clave no salió. */
+function pendientes(...grupos: string[]): Entrega[] {
+  const { invite } = anaInvita();
+  const base = useGroupStore.getState().getById('g1')!;
+  const miembros = { ...base.miembros, [BETO.id]: { estado: 'in' as const, at: 2 } };
+  useGroupStore.setState({
+    groups: [...new Set(['g1', ...grupos])].map(id => ({ ...base, id, memberIds: [ANA.id, BETO.id], miembros })),
+  });
+  grupos.forEach(id => useGroupKeyStore.getState().ensureKey(id));
+  const wrap = generateWrapKeypair().publicKey;
+  return grupos.map((groupId, i) => {
+    const e = {
+      ...invite, groupId, token: `${i}`.repeat(64), userId: BETO.id,
+      wrapPublicKey: wrap, identityPublicKey: 'x', enviada: false,
+    };
+    guardarEntrega(e);
+    return e;
+  });
+}
+
+const buzonDe = (groupId: string) => {
+  const r = useGroupKeyStore.getState().getKey(groupId)!;
+  return deriveTopic(fromHex(r.key), r.epoch);
+};
+const enviadas = () => listarEntregas().map(e => e.enviada);
+
+describe('T-356 · cada vuelta del reintento', () => {
+  it('un grupo que no se puede leer no frena a los otros y no recibe nada', async () => {
+    pendientes('g1', 'g2');
+    relayMock.__estado.noSeLee.add(await buzonDe('g1'));
+
+    await reintentarEntregas(deviceId());
+
+    expect(enviadas()).toEqual([false, true]);
+  });
+
+  it('dos pedidos del mismo grupo: una sola lectura', async () => {
+    pendientes('g1', 'g1');
+    const buzon = await buzonDe('g1');
+
+    await reintentarEntregas(deviceId());
+
+    expect(enviadas()).toEqual([true, true]);
+    expect(relayMock.__estado.leidos.filter(t => t === buzon)).toHaveLength(1);
+  });
+
+  it('si cambia la cuenta activa, no sigue con los de la anterior', async () => {
+    pendientes('g1', 'g1');
+    // La otra cuenta del teléfono también está en el grupo: nada más la frena.
+    const g = delGrupo();
+    cambiar({
+      memberIds: [...g.memberIds, 'u-otra-9'],
+      miembros: { ...g.miembros, 'u-otra-9': { estado: 'in', at: 2 } },
+    });
+    const primera = await deriveInviteTopic('0'.repeat(64));
+    const segunda = await deriveInviteTopic('1'.repeat(64));
+    relayMock.__estado.alEnviar = () => {
+      if (relayMock.__buzones.has(primera)) useAuthStore.setState({ currentUser: { ...ANA, id: 'u-otra-9' } });
+    };
+
+    await reintentarEntregas(deviceId());
+
+    expect(relayMock.__buzones.get(segunda) ?? []).toHaveLength(0);
+  });
+
+  it('pasados 30 días del vencimiento deja de intentar', async () => {
+    const [e] = pendientes('g1');
+    jest.spyOn(Date, 'now').mockReturnValue(e!.expiresAt + 31 * 24 * 60 * 60_000);
+
+    await reintentarEntregas(deviceId());
+
+    expect(enviadas()).toEqual([false]);
+  });
+});
+
+describe('T-356 · pedidos viejos del mismo grupo', () => {
+  async function otroLink(primero: GroupInvite): Promise<GroupInvite> {
+    usar('ana', ANA);
+    const otro = createInvite('g1', 'Viaje', primero.inviterFingerprint);
+    saveInvite(otro);
+    return otro;
+  }
+  const esperando = () => listPendingJoins().filter(i => i.groupId === 'g1');
+
+  it('al adoptar la clave no queda ninguno', async () => {
+    const { invite } = anaInvita();
+    const otro = await otroLink(invite);
+    usar('beto', BETO);
+    await publishClaim(invite, 'dev-beto');
+    await publishClaim(otro, 'dev-beto');
+    usar('ana', ANA);
+    await processInvite(otro, deviceId());
+    usar('beto', BETO);
+
+    await processInvite(otro, 'dev-beto');
+
+    expect(esperando()).toEqual([]);
+  });
+
+  it('salir los descarta, y un link nuevo posterior vuelve a entrar', async () => {
+    const { invite, clave } = anaInvita();
+    usar('beto', BETO);
+    await publishClaim(invite, 'dev-beto');
+    usar('ana', ANA);
+    await processInvite(invite, deviceId());
+    usar('beto', BETO);
+    await processInvite(invite, 'dev-beto');
+    await drainGroup('g1', BETO.id, 'dev-beto', 0);
+    const viejo = await otroLink(invite);
+    usar('beto', BETO);
+    await publishClaim(viejo, 'dev-beto');
+
+    await salirDelGrupo('g1', BETO.id);
+
+    expect(esperando()).toEqual([]);
+    const reloj = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_000);
+    const nuevo = await otroLink(invite);
+    usar('ana', ANA);
+    useGroupStore.getState().leaveGroup('g1', BETO.id);
+    reloj.mockReturnValue(Date.now() + 5_000);
+    const ultimo = await otroLink(nuevo);
+    usar('beto', BETO);
+    await publishClaim(ultimo, 'dev-beto');
+    expect(esperando()).toHaveLength(1);
+    usar('ana', ANA);
+    await processInvite(ultimo, deviceId());
+    expect(await betoLee(ultimo)).toBe(clave);
   });
 });
