@@ -12,8 +12,10 @@ import { act, renderHook } from '@testing-library/react-native';
 import { applyDueRecurring } from '@/src/store/session';
 import { movimientosDerivados, derivadosDelGrupo } from '@/src/algorithms/movimientosDerivados';
 import { cuotaHeredada } from '@/src/algorithms/cuotasHeredadas';
+import { completarTraspasoCortado } from '@/src/services/recurrentesDelTraspaso';
 import { useGroupsTotalBalance } from '@/src/store/selectoresDeDeuda';
 import { envolver } from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
+import * as userScope from '@/src/store/userScope';
 import { traspasarGrupo } from '@/src/services/groupTraspaso';
 import { metricasDelMes } from '@/src/algorithms/metricasDelMes';
 import { gruposConGasto } from '@/src/algorithms/quienPone';
@@ -251,3 +253,46 @@ it('O6: la pantalla se recalcula cuando llega la heredera', () => {
   act(() => applyDelta(acotarDeltaAlGrupo(envolver('recurring', enNuevo(b, nuevo), 'a'), nuevo), 'b'));
   expect(debe()).toBe(65000);
 });
+
+describe('T-352: un corte en medio del guardado del traspaso', () => {
+  /** El traspaso muere al volcar; del disco quedó sólo una parte. */
+  function cortado(quedo: 'grupos' | 'recurrentes') {
+    reloj(d(1, 20));
+    const antes = con('a');
+    usar(antes);
+    const espia = jest.spyOn(userScope, 'flushScopedWrites').mockImplementationOnce(() => {
+      throw new Error('corte');
+    });
+    expect(() => traspasarGrupo(useGroupStore.getState().getById('g-viejo')!, 'Saldo', 'a')).toThrow('corte');
+    espia.mockRestore();
+    if (quedo === 'grupos') useRecurringStore.setState({ recurring: antes.recurring });
+    else useGroupStore.setState({ groups: antes.groups });
+    completarTraspasoCortado();
+    completarTraspasoCortado();
+    return foto();
+  }
+
+  it('con el grupo nuevo guardado y las plantillas no, las pasa al nuevo, una vez', () => {
+    let a = cortado('grupos');
+    const nuevo = a.groups.find(g => g.id === 'g-viejo')!.supersededByGroupId!;
+    expect(a.recurring.filter(r => !r.isDeleted).map(r => r.groupId)).toEqual([nuevo]);
+    reloj(d(2, 15));
+    a = abrir(a);
+    expect(a.expenses.filter(e => e.id.startsWith('rec_')).map(e => e.groupId)).toEqual([nuevo]);
+  });
+
+  it('con las plantillas guardadas y el grupo nuevo no, vuelven al viejo', () => {
+    let a = cortado('recurrentes');
+    expect(a.recurring.filter(r => !r.isDeleted).map(r => r.id)).toEqual(['de_n1_abc']);
+    reloj(d(2, 15));
+    a = abrir(a);
+    expect(a.expenses.filter(e => e.id.startsWith('rec_')).map(e => e.groupId)).toEqual(['g-viejo']);
+  });
+
+  it('un traspaso terminado no deja nada pendiente', () => {
+    const { t } = traspasar(con('a'));
+    const despues = hacer(t, completarTraspasoCortado);
+    expect(despues.recurring).toBe(t.recurring);
+  });
+});
+

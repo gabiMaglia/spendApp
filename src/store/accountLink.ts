@@ -840,6 +840,8 @@ export const EXCLUIDOS_FUSION: Record<string, string> = {
     'contact_secret_v1 es MI buzón de contacto, estable por diseño (T-192: separado de contact_peers_v1/card_sent_v1, que sí se fusionan — ver sync/contactos/contactPeers). Adoptar el secreto de la cuenta origen invalidaría los códigos QR que esa cuenta ya mostró en persona; cada cuenta conserva el propio. (T-206-A: mudanza)',
   'services/archivarTraspasados':
     'Marca one-shot "ya publiqué la marca de este traspaso" (T-311), no data del usuario. Perderla al fusionar sólo hace que se publique una vez más.',
+  'services/recurrentesDelTraspaso':
+    'Diario de un traspaso en curso (T-352): se vacía al terminar y, si la app se cortó, se completa al rehidratar la cuenta que lo escribió. No es data del usuario.',
   'services/runMigrateReplicated':
     'Marca one-shot "esta cuenta ya migró sus réplicas" (ADR-006), no data del usuario. Fusionarla no aplica y heredarla no haría falta: todo scope que existe en este device llegó ahí por un `rehydrateForActiveUser`, y ése corre la migración. La cuenta origen ya migró lo suyo antes de que se fusione.',
   'sync/confianza/authorHealth':

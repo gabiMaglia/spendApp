@@ -36,6 +36,7 @@ import { registrarGanchoPostSync, registrarGanchoTrasAplicar } from '@/src/sync/
 import { completarSalidasPendientes } from '@/src/services/salirDelGrupo';
 import { useBloqueoStore } from './bloqueoStore';
 import { archivarTraspasados, republicarMarcasDeTraspaso } from '@/src/services/archivarTraspasados';
+import { completarTraspasoCortado } from '@/src/services/recurrentesDelTraspaso';
 
 // T-252: completar las salidas de grupo cuya publicación salió tarde. Se
 // registra desde acá y no desde el motor: el motor no puede importar
@@ -122,6 +123,8 @@ function hidratarDatosDeCuentaActiva(): void {
     try {
       republicarMarcasDeTraspaso(yo);
       archivarTraspasados(yo);
+      // Un traspaso cortado a mitad de guardar (T-352).
+      completarTraspasoCortado();
     } catch (e) {
       recordError({ message: `reparar traspasos: ${(e as Error)?.message ?? 'error'}`, stack: (e as Error)?.stack, fatal: false, screen: 'session' });
     }

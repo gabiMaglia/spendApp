@@ -14,7 +14,7 @@ import { truncar, MAX_TEXTO_CORTO } from '@/src/sync/nucleo/topes';
 import { applyDueRecurring } from '@/src/store/session';
 import { recordError } from './errorLog';
 import {
-  MARGEN_DE_CUOTA_MS, cuotasGeneradas, recrearRecurrentes,
+  MARGEN_DE_CUOTA_MS, anotarTraspaso, cuotasGeneradas, recrearRecurrentes,
 } from './recurrentesDelTraspaso';
 import { schedulePublish } from '@/src/store/publicarGrupo';
 import { conAlta, rosterDe } from '@/src/algorithms/roster';
@@ -125,6 +125,7 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
 
   const carryOvers = buildCarryOverExpenses(balances, grupoNuevo.id, descripcionAcotada, createdById);
 
+  anotarTraspaso(grupoViejo.id, grupoNuevo.id);
   // Sin timbre: al grupo nuevo todavía no está suscripto nadie más. Suena una
   // sola vez, con la publicación del viejo.
   useGroupStore.getState().addGroup(grupoNuevo, { silenciosa: true });
