@@ -541,7 +541,7 @@
     "foreign_body": "Es de otra cuenta. Vas a importar sus datos, pero NO sus claves: no vas a poder sincronizar con esos grupos.",
     "foreign_confirm": "Importar igual",
     "guest_title": "Este respaldo es de un invitado",
-    "guest_body": "Podés seguir como {{name}}: recuperás tus grupos, claves y contactos como estaban. Se pierden tu nombre, foto y ajustes actuales de moneda, diseño, avisos, animaciones y bloqueos; tus pedidos en espera para entrar a un grupo o sumar un contacto; y los links de contacto que hayas compartido. Si cancelás, no se importa nada.",
+    "guest_body": "Podés seguir como {{name}}: recuperás tus grupos, claves y contactos como estaban. Se borra lo que tenés ahora como invitado: nombre, foto, ajustes, pedidos en espera y los links de contacto que compartiste. Si cancelás, no se importa nada.",
     "guest_confirm": "Seguir como {{name}}",
     "guest_changed": "Algo cambió en este teléfono mientras el aviso estaba abierto, así que no se importó nada. Probá importar el respaldo otra vez."
   },

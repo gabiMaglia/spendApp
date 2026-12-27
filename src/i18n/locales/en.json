@@ -541,7 +541,7 @@
     "foreign_body": "It belongs to another account. You'll import its data, but NOT its keys: you won't be able to sync with those groups.",
     "foreign_confirm": "Import anyway",
     "guest_title": "This backup is from a guest",
-    "guest_body": "You can continue as {{name}}: you get your groups, keys and contacts back as they were. You will lose your current name, photo, and currency, design, notification, animation and block settings; your pending requests to join a group or add a contact; and the contact links you have shared. If you cancel, nothing is imported.",
+    "guest_body": "You can continue as {{name}}: you get your groups, keys and contacts back as they were. What you have now as a guest is deleted: name, photo, settings, pending requests and the contact links you shared. If you cancel, nothing is imported.",
     "guest_confirm": "Continue as {{name}}",
     "guest_changed": "Something changed on this phone while the message was open, so nothing was imported. Try importing the backup again."
   },
