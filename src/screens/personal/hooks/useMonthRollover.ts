@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { v4 as uuidv4 } from 'uuid';
 import { AppState } from 'react-native';
 import { useAuthStore } from '@/src/store/authStore';
 import { usePersonalStore, currentMonthKey } from '@/src/store/personalStore';
@@ -46,11 +45,13 @@ export function useMonthRollover(
     if (!desde || desde >= thisMonth) return;
 
     const { arrastres, visto, faltan } = cerrarMeses({
-      entries: movimientosRef.current, desde, hasta: thisMonth, budget, fx,
+      entries: [...movimientosRef.current, ...usePersonalStore.getState().entries.filter(e => e.isDeleted)],
+      desde, hasta: thisMonth, budget, fx,
     });
     for (const a of arrastres) {
       addEntry({
-        id:                  uuidv4(),
+        // El mismo en cualquier teléfono y en cualquier cuenta (T-326).
+        id:                  `carry_${a.mes}`,
         kind:                'carryover',
         isPositiveCarryover: a.remaining > 0,
         // Formato fijo: `descripcionDeEntrada` lo traduce al mostrar.

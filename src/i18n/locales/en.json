@@ -305,6 +305,8 @@
     "max": "MAX",
     "max_a11y": "Use the full debt",
     "outstanding_label": "Outstanding",
+    "people_count_one": "{{count}} person",
+    "people_count_other": "{{count}} people",
     "settle_all_sub_one": "{{count}} person · {{amount}}",
     "settle_all_sub_other": "{{count}} people · {{amount}}",
     "settle_one": "Settle with one person",
