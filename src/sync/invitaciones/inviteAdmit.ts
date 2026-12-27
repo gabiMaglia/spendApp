@@ -76,6 +76,10 @@ export async function admit(
   const group = useGroupStore.getState().getById(claim.groupId);
   if (!record || !group || group.isDeleted || !group.memberIds.includes(myUserId)) return false;
 
+  // T-354: quien ya entró con este link y quedó afuera (expulsado o salió) no
+  // vuelve por él: el reclamo sigue en el buzón y se relee. Necesita uno nuevo.
+  if (actual.claimedBy === claim.userId && group.miembros?.[claim.userId]?.estado === 'out') return false;
+
   /**
    * SEC-06 (T-151): un reclamo a nombre de alguien que YA es miembro no puede
    * ser un ingreso franco — o es esa misma persona (reinstalando, o

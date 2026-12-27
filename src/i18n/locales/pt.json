@@ -712,6 +712,8 @@
     "invalid_body": "Este link de convite está incompleto ou foi copiado errado. Peça para quem te convidou enviar de novo.",
     "expired_title": "O link expirou",
     "expired_body": "Os convites duram 48 horas. Peça para quem te convidou gerar um novo.",
+    "used_title": "Este link não funciona mais",
+    "used_body": "Você já entrou com este link e não está mais no grupo. Para voltar, peça um novo link a quem te convidou.",
     "need_login_title": "Entre na sua conta",
     "need_login_body": "Entre com sua conta e abra o link de novo para entrar no grupo.",
     "intro": "Você foi convidado para este grupo. Ao entrar, vai ver as despesas e os saldos de todos.",

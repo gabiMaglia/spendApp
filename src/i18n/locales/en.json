@@ -712,6 +712,8 @@
     "invalid_body": "This invite link is incomplete or was copied wrong. Ask whoever invited you to send it again.",
     "expired_title": "The link expired",
     "expired_body": "Invites last 48 hours. Ask whoever invited you to create a new one.",
+    "used_title": "This link no longer works",
+    "used_body": "You already joined with this link and you are no longer in the group. To come back, ask the person who invited you for a new link.",
     "need_login_title": "Sign in first",
     "need_login_body": "Sign in with your account and open the link again to join the group.",
     "intro": "You've been invited to this group. Once you join you'll see everyone's expenses and balances.",
