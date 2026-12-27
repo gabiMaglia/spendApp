@@ -11,6 +11,7 @@ import { mergeUsersPure } from './mergeUsersPure';
 import { fusionarPersonalesDeCuenta } from './mergePersonalPure';
 import { SETTINGS_BOOLEANAS, SETTINGS_DE_TEXTO } from './settingsKeys';
 import { K_INVITES, K_PENDING, K_USED_JOINS, K_CONTACT_INVITES, K_CONTACT_PENDING } from './identityStore';
+import { K_ENTREGAS, type Entrega } from './entregasStore';
 import { flushScopedWrites } from './userScope';
 import type { User } from '@/src/types/models';
 import type { GroupInvite } from '@/src/sync/invitaciones/groupInvite';
@@ -162,6 +163,7 @@ const kSalidaPendiente = ranura('groupkeys', SALIDA_PENDIENTE_BASE);
 const kInvites = ranura('groupkeys', K_INVITES);
 const kPending = ranura('groupkeys', K_PENDING);
 const kUsedJoins = ranura('groupkeys', K_USED_JOINS);
+const kEntregas = ranura('groupkeys', K_ENTREGAS);
 const kContactInvites = ranura('groupkeys', K_CONTACT_INVITES);
 const kContactPending = ranura('groupkeys', K_CONTACT_PENDING);
 
@@ -201,6 +203,7 @@ export function mergeAccounts(fromAccountId: string, toAccountId: string): Merge
   mergeInvites(fromAccountId, toAccountId);
   mergePendingJoins(fromAccountId, toAccountId);
   mergeInviteList<GroupInvite>(kUsedJoins, fromAccountId, toAccountId);
+  mergeInviteList<Entrega>(kEntregas, fromAccountId, toAccountId, () => true); // T-356: no vencen
   mergeContactInvites(fromAccountId, toAccountId);
   mergePendingContactClaims(fromAccountId, toAccountId);
   recordMerge(fromAccountId);
@@ -300,10 +303,10 @@ function mergePendingDrain(
  */
 function mergeInviteList<T extends { token: string; expiresAt: number }>(
   key: (uid: string) => string, fromAccountId: string, toAccountId: string,
+  vive: (i: T) => boolean = i => i.expiresAt > Date.now(),
 ): void {
   if (fromAccountId === toAccountId) return;
   const storage = createSecureStorage('groupkeys');
-  const ahora = Date.now();
 
   const leer = (uid: string): T[] => {
     const raw = storage.getString(key(uid));
@@ -311,7 +314,7 @@ function mergeInviteList<T extends { token: string; expiresAt: number }>(
     try {
       const v = JSON.parse(raw);
       return Array.isArray(v)
-        ? (v as T[]).filter(i => i && typeof i.token === 'string' && i.expiresAt > ahora)
+        ? (v as T[]).filter(i => i && typeof i.token === 'string' && vive(i))
         : [];
     } catch {
       return [];
@@ -818,7 +821,8 @@ export const COBERTURA_FUSION: Record<string, string> = {
   'sync/motor/pendingDrain': 'aparte · mergePendingDrain (pending_drain_v1: UNIÓN de las marcas de las dos cuentas). Unir es el lado seguro: heredar una marca de más cuesta un drenaje; perder una deja publicar un grupo heredado sin leer su buzón, que es el defecto de T-089. (T-206-A: mudanza)',
   'sync/motor/publicacionPendiente': 'aparte · mergePendingDrain con otra clave (pending_publish_v1 y pending_exit_v1: UNIÓN). Unir es el lado seguro: una marca de más cuesta una publicación redundante; perder una deja un cambio local sin publicar para siempre. (T-252)',
   'sync/contactos/contactPeers': 'aparte · mergeContactPeers (contact_peers_v1: unión por userId, el destino gana campo por campo). El secreto propio y el acuse de tarjeta NO se fusionan — ver el docblock de mergeContactPeers. (T-206-A: mudanza)',
-  'store/identityStore':  'aparte · mergeInvites/mergePendingJoins/mergeContactInvites/mergePendingContactClaims (invites_v1/pending_joins_v1/contact_invites_v1/contact_pending_claims_v1: unión por token, vencidas descartadas de los dos lados). Las privadas (identity_v1/owner_secret_v1/wrapkeys_v1) siguen siendo del APARATO y no pasan por writeScoped ni por ranura().',
+  'store/entregasStore':  'aparte · mergeInviteList sin vencimiento (entregas_v1: unión por token; la clave pendiente y la wrap ya vista siguen a la persona — T-356)',
+  'store/identityStore':  'aparte · mergeInvites/mergePendingJoins/mergeContactInvites/mergePendingContactClaims (invites_v1/pending_joins_v1/used_joins_v1/contact_invites_v1/contact_pending_claims_v1: unión por token, vencidas descartadas de los dos lados). Las privadas (identity_v1/owner_secret_v1/wrapkeys_v1) siguen siendo del APARATO y no pasan por writeScoped ni por ranura().',
 };
 
 /**

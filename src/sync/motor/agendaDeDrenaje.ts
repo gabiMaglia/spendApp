@@ -28,8 +28,14 @@ import { syncableGroupIds, publishNow } from './agendaDePublicacion';
 /**
  * Baja y aplica lo pendiente de un grupo. El cursor se persiste DESPUÉS de
  * aplicar (si muriera antes, esos sobres no se volverían a pedir).
+ *
+ * `alFondo` es falso si quedó una página o una porción sin aplicar: quien
+ * decida algo por lo que NO vio en el buzón tiene que exigirlo (T-356).
  */
-export async function drainNow(groupId: string, alLeer?: (leido: boolean) => void): Promise<number> {
+export async function drainNow(
+  groupId: string,
+  alLeer?: (leido: boolean, alFondo?: boolean) => void,
+): Promise<number> {
   const userId = useAuthStore.getState().currentUser?.id;
   const record = useGroupKeyStore.getState().getKey(groupId);
   if (!userId || !record) return 0;
@@ -63,7 +69,7 @@ export async function drainNow(groupId: string, alLeer?: (leido: boolean) => voi
     }
     // T-315: con otra cuenta activa, cursor y marca se escribirían en la suya.
     if (useAuthStore.getState().currentUser?.id !== userId) return 0;
-    alLeer?.(true);
+    alLeer?.(true, r.alFondo);
     // T-136 · D-1: clave cambiada mientras esperaba => cursor del topic viejo.
     if (!sigueSiendoLaClave(groupId, record)) return 0;
     // M3: alguien marcó pendiente este grupo DE NUEVO mientras se esperaba

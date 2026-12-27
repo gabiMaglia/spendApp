@@ -147,8 +147,9 @@ async function recibir(cuenta: string | null, groupId: string, llegada: Llegada)
     guardar(groupId, llegada);
   }
 
+  // Hasta el final: un alta nueva puede estar en la página que no llegó (T-356).
   let leido = false;
-  await drainNow(groupId, ok => { leido = ok; });
+  await drainNow(groupId, (ok, alFondo) => { leido = ok && alFondo === true; });
   if (activeUserId() !== cuenta) return false;
 
   // Mientras bajaba pudo cambiar: un respaldo restaurado la vuelve copia propia,
