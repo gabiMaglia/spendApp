@@ -14,7 +14,7 @@ import {
 import { anotarEntradaPorLink, releerPorMiCuenta, meFui } from '@/src/sync/contactos/llegadas';
 import { salidasPendientes } from '@/src/sync/motor/publicacionPendiente';
 import { publishNow } from '@/src/sync/motor/agendaDePublicacion';
-import { completarSalidasPendientes } from '@/src/services/salirDelGrupo';
+import { ejecutarGanchoPostSync } from '@/src/sync/motor/ganchoPostSync';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { sendEnvelope, fetchSince } from '@/src/sync/adaptadores/supabase/relay';
@@ -189,7 +189,8 @@ async function completarMiSalida(invite: GroupInvite): Promise<boolean> {
   if (!r.ok && r.reason === 'too_large' && grupo && me && !linkAnteriorAMiBaja(invite)) {
     useGroupStore.getState().updateGroup(groupId, { miembros: conAlta(grupo, me.id, syncedNow()).miembros });
   }
-  await completarSalidasPendientes();
+  // Por el gancho: importar `salirDelGrupo` mete la canonicalización en el sobre.
+  await ejecutarGanchoPostSync();
   return !salidasPendientes().includes(groupId);
 }
 
