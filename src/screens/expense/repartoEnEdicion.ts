@@ -1,7 +1,10 @@
 import { buildSplits } from '@/src/algorithms/buildSplits';
 import { splitsPorPorcentajes } from '@/src/algorithms/recurringSplits';
+import { formatPercent } from '@/src/constants/currencies';
 import { mismaPersona } from '@/src/store/identityAlias';
-import { estadoInicialPorcentajes, roundPct, type EstadoPorcentajes } from '@/src/screens/expense/repartoDeGasto';
+import {
+  estadoInicialPorcentajes, leerPorcentaje, roundPct, type EstadoPorcentajes,
+} from '@/src/screens/expense/repartoDeGasto';
 import type { Expense, SplitMode } from '@/src/types/models';
 
 /**
@@ -39,6 +42,18 @@ export function filasConNuevos(participantes: string[], miembros: string[]): str
 }
 
 /**
+ * Filas de porcentaje cuando la lista cambia con los campos ya puestos: quien
+ * recibe el «resto» sigue siendo el mismo, y los que entran van antes de él.
+ * `conocidos`: las filas que había cuando se llenaron.
+ */
+export function conRestoEstable(filas: string[], conocidos: string[]): string[] {
+  const previos = conocidos.filter(id => filas.includes(id));
+  const resto = previos.pop();
+  if (resto === undefined) return filas;
+  return [...previos, ...filas.filter(id => !conocidos.includes(id)), resto];
+}
+
+/**
  * Campos de porcentaje para lo que el gasto ya reparte, en el orden de `filas`;
  * quien no participaba arranca en 0 %.
  */
@@ -51,8 +66,8 @@ export function porcentajesDeEdicion(gasto: Expense, filas: string[]): EstadoPor
   // el «resto» les daría 0,01 % a los que no participan.
   const tipeados = [...base.customPercents];
   const ultimo = filas.length - nuevos - 1;
-  const otros = tipeados.slice(0, ultimo).reduce((a, p) => a + (parseFloat(p) || 0), 0);
-  tipeados[ultimo] = String(roundPct(100 - otros));
+  const otros = tipeados.slice(0, ultimo).reduce((a, p) => a + leerPorcentaje(p), 0);
+  tipeados[ultimo] = formatPercent(roundPct(100 - otros));
   // «Todos igual» les daría parte a los nuevos.
   return { ...base, percentSub: 'custom', customPercents: tipeados };
 }

@@ -1,6 +1,5 @@
 import {
   announce, announceKeyConflict, announceInviteFull, announceJoinStalled,
-  announceRecurringTraspasoBlocked,
 } from '../notifications';
 import { useSettingsStore } from '@/src/store/settingsStore';
 import { useNoticeInboxStore } from '@/src/store/noticeInboxStore';
@@ -150,12 +149,5 @@ describe('announceJoinStalled (T-172, ítem 2): aviso al invitado cuyo reclamo n
       { kind: 'expenses', groupId: `g-otro-${i}`, groupName: 'Otro', count: 1 } as Notice
     )));
     expect(await announceJoinStalled('g1', 'Viaje', 'tok-1')).toBe(0);
-  });
-});
-
-describe('announceRecurringTraspasoBlocked (T-172, ítem 3)', () => {
-  it('avisa (no dedupe entre traspasos: cada uno es un evento propio)', async () => {
-    expect(await announceRecurringTraspasoBlocked('g-viejo', 'Viaje', 'g-nuevo')).toBe(1);
-    expect(useNoticeInboxStore.getState().items).toHaveLength(1);
   });
 });

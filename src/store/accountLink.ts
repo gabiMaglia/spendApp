@@ -10,7 +10,7 @@ import { mergeGroupsPure } from './mergeGroupsPure';
 import { mergeUsersPure } from './mergeUsersPure';
 import { fusionarPersonalesDeCuenta } from './mergePersonalPure';
 import { SETTINGS_BOOLEANAS, SETTINGS_DE_TEXTO } from './settingsKeys';
-import { K_INVITES, K_PENDING, K_CONTACT_INVITES, K_CONTACT_PENDING } from './identityStore';
+import { K_INVITES, K_PENDING, K_USED_JOINS, K_CONTACT_INVITES, K_CONTACT_PENDING } from './identityStore';
 import { flushScopedWrites } from './userScope';
 import type { User } from '@/src/types/models';
 import type { GroupInvite } from '@/src/sync/invitaciones/groupInvite';
@@ -161,6 +161,7 @@ const kSalidaPendiente = ranura('groupkeys', SALIDA_PENDIENTE_BASE);
  */
 const kInvites = ranura('groupkeys', K_INVITES);
 const kPending = ranura('groupkeys', K_PENDING);
+const kUsedJoins = ranura('groupkeys', K_USED_JOINS);
 const kContactInvites = ranura('groupkeys', K_CONTACT_INVITES);
 const kContactPending = ranura('groupkeys', K_CONTACT_PENDING);
 
@@ -199,6 +200,7 @@ export function mergeAccounts(fromAccountId: string, toAccountId: string): Merge
   mergePendingDrain(fromAccountId, toAccountId, kSalidaPendiente); // T-252
   mergeInvites(fromAccountId, toAccountId);
   mergePendingJoins(fromAccountId, toAccountId);
+  mergeInviteList<GroupInvite>(kUsedJoins, fromAccountId, toAccountId);
   mergeContactInvites(fromAccountId, toAccountId);
   mergePendingContactClaims(fromAccountId, toAccountId);
   recordMerge(fromAccountId);
