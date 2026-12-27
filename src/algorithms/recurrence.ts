@@ -90,6 +90,17 @@ export function occurrenceAtUtc(rule: RecurrenceRule, n: number): number {
   }
 }
 
+/**
+ * T-350: ancla de una plantilla NUEVA, a las 13:00 local del día elegido. A esa
+ * hora el día local y el UTC coinciden de UTC-10 a UTC+13, así la cuota vence
+ * el mismo día que muestra. Las plantillas que ya existen no se tocan: el ancla
+ * es parte del id de sus cuotas.
+ */
+export function anclaDeRecurrencia(at: number): number {
+  const d = new Date(at);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 13).getTime();
+}
+
 /** El n-ésimo vencimiento en hora LOCAL (lo que se muestra). n = 0 es `startDate`. */
 export function occurrenceAt(rule: RecurrenceRule, n: number): number {
   switch (rule.frequency) {

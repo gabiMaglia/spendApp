@@ -149,7 +149,7 @@
     "empty_archived_body": "Swipe a group left to take it off the main list. Nothing is deleted: its expenses and balances stay intact.",
     "archived_hint": "Archived groups don't count toward balances.",
     "archived_readonly_title": "Archived group",
-    "archived_readonly_hint": "This group is archived — you can't add expenses",
+    "archived_readonly_hint": "This group is archived — you can't add expenses or payments",
     "limit_warning_body": "This group has {{count}} expenses — we recommend moving it to a new one before reaching 450",
     "limit_warning_action": "Create new group",
     "limit_blocked_hint": "This group reached the 450-expense limit — transfer it to a new one from its detail screen",

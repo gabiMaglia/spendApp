@@ -194,6 +194,8 @@ describe('grupo archivado: solo lectura (revisión final, Important #5b)', () =>
     act(() => { useArchiveStore.getState().setArchived('g1', true, 'limit'); });
     fireEvent.press(getByLabelText('comments.send'));
     expect(useCommentStore.getState().comments).toHaveLength(0);
+    // Lo escrito no se pierde.
+    expect(getByPlaceholderText('comments.placeholder').props.value).toBe('Che, esto ya cerró');
   });
 
   it('comentar en un grupo archivado no agrega el comentario: avisa que está archivado', () => {

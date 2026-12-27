@@ -2,20 +2,21 @@ import { v4 as uuidv4 } from 'uuid';
 import type { Group } from '@/src/types/models';
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
 import { buildCarryOverExpenses } from '@/src/algorithms/groupCarryOver';
-import { idDePlantillaHeredera } from '@/src/algorithms/marcaDeReparto';
+import { cierreParaTraspaso } from '@/src/services/grupoCerrado';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { anotarSucesorVisto, useArchiveStore } from '@/src/store/archiveStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
-import { useRecurringStore } from '@/src/store/recurringStore';
 import { announceGroupToContacts } from '@/src/sync/motor/relayEngine';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { truncar, MAX_TEXTO_CORTO } from '@/src/sync/nucleo/topes';
 import { applyDueRecurring } from '@/src/store/session';
-import { flushScopedWrites } from '@/src/store/userScope';
 import { recordError } from './errorLog';
+import {
+  MARGEN_DE_CUOTA_MS, anotarTraspaso, cuotasGeneradas, recrearRecurrentes,
+} from './recurrentesDelTraspaso';
 import { schedulePublish } from '@/src/store/publicarGrupo';
 import { conAlta, rosterDe } from '@/src/algorithms/roster';
 
@@ -65,23 +66,6 @@ function candidatoTruncado(base: string, n: number): string {
 }
 
 /**
- * Conserva calendario, reparto, pagador, pausa y hasta dónde generó. El id es
- * nuevo: mover la plantilla no llegaba a los demás teléfonos.
- */
-function recrearRecurrentes(viejoId: string, nuevoId: string, createdById: string): void {
-  const { recurring, addRecurring, removeRecurring } = useRecurringStore.getState();
-  const ahora = syncedNow();
-  for (const vieja of recurring.filter(r => r.groupId === viejoId && !r.isDeleted)) {
-    const { k: _k, s: _s, rev: _rev, ...datos } = vieja;
-    addRecurring({ ...datos, id: idDePlantillaHeredera(vieja.id, uuidv4()), groupId: nuevoId, createdById, createdAt: ahora, updatedAt: ahora });
-    removeRecurring(vieja.id);
-  }
-  // El alta y la baja van al disco ya, junto con el resto del traspaso.
-  flushScopedWrites();
-  schedulePublish(nuevoId, undefined, { silenciosa: true });
-}
-
-/**
  * Traspasa un grupo a uno nuevo (T-058, PO 2026-09-20): no copia los gastos
  * viejos — cierra el balance del grupo viejo en uno o más `Expense` de
  * traspaso (uno por moneda, `buildCarryOverExpenses`) dentro del grupo
@@ -94,11 +78,14 @@ function recrearRecurrentes(viejoId: string, nuevoId: string, createdById: strin
  * `app/groups/[id].tsx`), así que un nombre largo la hacía crecer sin tope.
  */
 export function traspasarGrupo(grupoViejo: Group, description: string, createdById: string): Group {
+  if (cierreParaTraspaso(grupoViejo.id, createdById)) throw new Error('traspaso de un grupo cerrado');
   const descripcionAcotada = truncar(description, MAX_TEXTO_CORTO);
   // Lo ya vencido entra en el saldo que se traslada; la plantilla nueva sigue
-  // desde ahí.
+  // desde ahí. Mismo reloj que el alta del grupo nuevo: esa fecha separa las
+  // cuotas de un grupo de las del otro (T-345).
+  const ahora = syncedNow();
   try {
-    applyDueRecurring();
+    applyDueRecurring(ahora);
   } catch (e) {
     recordError({ message: `applyDueRecurring al traspasar: ${(e as Error)?.message ?? 'error'}`, fatal: false });
   }
@@ -108,7 +95,7 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   const libro = libroDeDeudas(grupoViejo, { groups: useGroupStore.getState().groups, expenses, payments });
   const balances = calculateBalancesByCurrency(libro.expenses, libro.payments, grupoViejo.memberIds);
 
-  const ahora = syncedNow();
+  const generadas = cuotasGeneradas(grupoViejo.id, ahora + MARGEN_DE_CUOTA_MS);
   const nombresExistentes = useGroupStore.getState().groups
     .filter(g => !g.isDeleted)
     .map(g => g.name);
@@ -130,7 +117,8 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
     miembros: miembrosNuevo,
     memberIds: rosterDe(miembrosNuevo),
     currency: grupoViejo.currency,
-    createdAt: ahora,
+    // Nunca antes que una cuota ya trasladada: el reloj que la creó puede ir adelantado.
+    createdAt: Math.max(ahora, ...generadas.map(c => c.vencimiento)),
     updatedAt: ahora,
     isDeleted: false,
     createdById,
@@ -139,6 +127,7 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
 
   const carryOvers = buildCarryOverExpenses(balances, grupoNuevo.id, descripcionAcotada, createdById);
 
+  anotarTraspaso(grupoViejo.id, grupoNuevo.id);
   // Sin timbre: al grupo nuevo todavía no está suscripto nadie más. Suena una
   // sola vez, con la publicación del viejo.
   useGroupStore.getState().addGroup(grupoNuevo, { silenciosa: true });
@@ -153,18 +142,20 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   void announceGroupToContacts(grupoNuevo.id, { notificar: false });
 
   useGroupStore.getState().updateGroup(grupoViejo.id, { supersededByGroupId: grupoNuevo.id });
+  // `updateGroup` no publica: sin esto los demás no se enteran del traspaso y
+  // cuentan la deuda en los dos grupos (T-311). Se marca antes de volcar, así un
+  // corte no deja el viejo sin publicar; la publicación espera, y arma el estado
+  // ya con las bajas de las plantillas.
+  schedulePublish(grupoViejo.id);
   // El viejo queda archivado y ahí ya no se materializa: cada recurrente vivo
   // pasa a ser una plantilla NUEVA y mía en el grupo nuevo, y la vieja se
   // cancela. Los demás reciben las dos cosas como cualquier registro (T-331).
   // Termina volcando a disco: el archivado se escribe en el acto, y un corte
   // ahí no puede dejar el viejo archivado sin grupo nuevo.
-  recrearRecurrentes(grupoViejo.id, grupoNuevo.id, createdById);
+  recrearRecurrentes(grupoViejo.id, grupoNuevo.id, createdById, generadas);
 
   useArchiveStore.getState().setArchived(grupoViejo.id, true, 'limit');
   anotarSucesorVisto(grupoViejo.id, grupoNuevo.id);
-  // `updateGroup` no publica: sin esto los demás no se enteran del traspaso y
-  // cuentan la deuda en los dos grupos (T-311).
-  schedulePublish(grupoViejo.id);
 
   return grupoNuevo;
 }

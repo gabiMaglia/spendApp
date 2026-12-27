@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import { hapticExito } from '@/src/utils/haptics';
 import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
+import { rechazaCambios } from '@/src/services/grupoCerrado';
 import { useRestoreExpense } from '@/src/screens/activity/hooks/useRestoreExpense';
 import { camposDePagador } from '@/src/screens/expense/pagadores';
 import type { RecurrenceValue } from '@/src/components/RecurrencePicker';
@@ -18,6 +19,7 @@ import { useSettingsStore } from '@/src/store/settingsStore';
 import { motivoDeExceso } from '@/src/services/topeDeRegistro';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { esYo } from '@/src/store/identityAlias';
+import { anclaDeRecurrencia } from '@/src/algorithms/recurrence';
 import { porcentajesDelReparto } from '@/src/algorithms/recurringSplits';
 import { idDeGastoNuevo } from '@/src/algorithms/marcaDeReparto';
 import type {
@@ -57,7 +59,7 @@ export type FormularioDeGasto = {
   needsAd: boolean;
   canSave: boolean;
   /** Por qué no se puede guardar, para explicarlo si cambia con un aviso abierto. */
-  freno: { grupoArchivado: boolean; grupoBloqueadoPorLimite: boolean; percentError: boolean; avisoPagadores?: string };
+  freno: { percentError: boolean; avisoPagadores?: string };
 };
 
 /**
@@ -106,12 +108,12 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
 
   /**
    * Si el usuario eligió repetición, además del gasto de hoy se guarda la
-   * PLANTILLA. `lastMaterializedAt` arranca en la fecha de este gasto para que
-   * el materializador no vuelva a crear el que se acaba de crear a mano.
+   * PLANTILLA. `lastMaterializedAt` arranca en el ancla misma para que el
+   * materializador no vuelva a crear el que se acaba de crear a mano.
    */
   function saveRecurringTemplate(origenId: string) {
     if (f.recurrence === null || !f.currentUser) return;
-    const at = f.date.getTime();
+    const at = anclaDeRecurrencia(f.date.getTime());
     addRecurring({
       // Ligada al gasto cargado a mano, para poder cortarla desde ahí (T-312).
       id:          `de_${origenId}`,
@@ -275,6 +277,8 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
     return true;
   }
 
+  const cerrado = () => f.hasGroup && rechazaCambios(f.groupId, f.currentUser?.id, t);
+
   /** Devuelve true si guardó. */
   function guardar(): boolean {
     if (!f.canSave || !f.currentUser) return false;
@@ -283,7 +287,7 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
     // Cuando exista el anuncio, acá va: mostrarlo y guardar recién al terminar.
     // Hasta entonces `needsAd` es siempre false — un `return` seco dejaba el
     // botón muerto y la app sin poder guardar gastos, en silencio.
-    if (f.needsAd) return false;
+    if (f.needsAd || cerrado()) return false;
 
     const splitPayload = partesAGuardar();
 
@@ -296,18 +300,15 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
 
   // Sin restaurar: se queda en la edición diciendo por qué no se guardó.
   function explicarFreno() {
-    const { grupoArchivado, grupoBloqueadoPorLimite, percentError, avisoPagadores } = f.freno;
-    if (grupoArchivado) Alert.alert(t('groups.archived_readonly_title'), t('groups.archived_readonly_hint'));
-    else if (grupoBloqueadoPorLimite) Alert.alert(t('groups.limit_blocked_hint'));
-    else if (percentError) Alert.alert(t('expense.percent_over_100'));
+    const { percentError, avisoPagadores } = f.freno;
+    if (percentError) Alert.alert(t('expense.percent_over_100'));
     else if (avisoPagadores) Alert.alert(avisoPagadores);
-    // Lo que queda con un aviso abierto: el grupo dejó de estar (sin miembros).
-    else Alert.alert(t('expense.group_unavailable_title'), t('expense.group_unavailable_body'));
   }
 
   // El aviso queda abierto mientras llega la sync: al confirmar se guarda lo que
   // la pantalla muestra en ese momento (p. ej. sin quien salió del grupo).
   confirmarRestaurar.current = () => {
+    if (cerrado()) return;
     if (!f.canSave) { explicarFreno(); return; }
     if (guardarEdicion(partesAGuardar(), true)) router.back();
   };

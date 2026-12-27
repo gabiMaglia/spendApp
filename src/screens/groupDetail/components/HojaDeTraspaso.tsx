@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Radius } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { BottomSheet } from '@/src/components/Sheet';
+import { avisarCierre, cierreParaTraspaso } from '@/src/services/grupoCerrado';
 import { traspasarGrupo } from '@/src/services/groupTraspaso';
 import { useColors } from '@/src/skins/useSkin';
 import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
@@ -30,6 +31,9 @@ export function HojaDeTraspaso({
   // Cada toque crearía otro grupo (EXP-4).
   const confirmar = useUnaSolaVez(() => {
     if (!group || !currentUser) return false;
+    // El traspaso de otro puede llegar con la hoja abierta.
+    const cierre = cierreParaTraspaso(group.id, currentUser.id);
+    if (cierre) { onClose(); avisarCierre(cierre, t); return false; }
     const nuevo = traspasarGrupo(
       group,
       t('groups.carryover_description', { name: group.name }),

@@ -2,9 +2,11 @@ import { renderHook } from '@testing-library/react-native';
 
 import { useGuardarGasto, type FormularioDeGasto } from '../useGuardarGasto';
 import { useRecurringStore } from '@/src/store/recurringStore';
+import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { splitsDePlantilla } from '@/src/algorithms/recurringSplits';
+import { dueSlots, occurrenceAtUtc } from '@/src/algorithms/recurrence';
 import { calcularSplits } from '../../repartoDeGasto';
 import type { User } from '@/src/types/models';
 
@@ -33,7 +35,10 @@ function form(over: Partial<FormularioDeGasto>): FormularioDeGasto {
   } as FormularioDeGasto;
 }
 
-beforeEach(() => useRecurringStore.setState({ recurring: [] }));
+beforeEach(() => {
+  useRecurringStore.setState({ recurring: [] });
+  useGroupStore.setState({ groups: [{ id: 'g1', memberIds: ['a', 'b', 'c'], isDeleted: false } as never] });
+});
 
 describe('plantilla recurrente al guardar un gasto', () => {
   it('en porcentaje guarda los % y reproduce el reparto que vio el usuario', () => {
@@ -74,5 +79,45 @@ describe('plantilla recurrente al guardar un gasto', () => {
     renderHook(() => useGuardarGasto(form({}))).result.current();
     expect(useExpenseStore.getState().expenses[0]!.id).toMatch(/^n1_/);
     expect(useRecurringStore.getState().recurring[0]!.id).toMatch(/^de_n1_/);
+  });
+});
+
+// T-350: correr también con TZ=America/Argentina/Buenos_Aires, America/Los_Angeles
+// y Pacific/Auckland.
+describe('hora de la plantilla nueva', () => {
+  const guardar = (date: Date) => {
+    renderHook(() => useGuardarGasto(form({ date }))).result.current();
+    return useRecurringStore.getState().recurring[0]!;
+  };
+  const dia = (d: Date) => [d.getFullYear(), d.getMonth(), d.getDate()];
+  const diaUtc = (d: Date) => [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()];
+
+  it.each([
+    ['fin de mes de noche', new Date(2026, 0, 30, 22, 0)],
+    ['día 31 de madrugada', new Date(2026, 0, 31, 0, 30)],
+    ['en invierno', new Date(2026, 6, 31, 23, 30)],
+  ])('%s: queda a las 13:00 del mismo día y cada cuota vence el día que muestra', (_n, date) => {
+    const t = guardar(date);
+    const ancla = new Date(t.rule.startDate);
+    expect([dia(ancla), ancla.getHours(), ancla.getMinutes()]).toEqual([dia(date), 13, 0]);
+    expect(t.lastMaterializedAt).toBe(t.rule.startDate);
+    const cuotas = dueSlots(t.rule, t.lastMaterializedAt, occurrenceAtUtc(t.rule, 24));
+    expect(cuotas).toHaveLength(24);
+    for (const c of cuotas) {
+      expect(diaUtc(new Date(c.legacy))).toEqual(dia(new Date(c.at)));
+      expect(Math.abs(c.at - c.legacy)).toBeLessThanOrEqual(3_600_000);
+    }
+  });
+
+  it('un gasto cargado antes de las 13:00 no se repite ese día', () => {
+    const t = guardar(new Date(2026, 0, 10, 8, 0));
+    expect(dueSlots(t.rule, t.lastMaterializedAt, new Date(2026, 0, 10, 23, 59).getTime())).toEqual([]);
+  });
+
+  it('el gasto cargado a mano conserva su hora', () => {
+    useExpenseStore.setState({ expenses: [] });
+    const date = new Date(2026, 0, 10, 8, 0);
+    guardar(date);
+    expect(useExpenseStore.getState().expenses[0]!.date).toBe(date.getTime());
   });
 });

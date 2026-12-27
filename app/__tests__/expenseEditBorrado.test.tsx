@@ -107,6 +107,7 @@ describe.each(['aero', 'default'] as const)('editar un gasto (skin %s)', skin =>
     it.each([
       ['se archiva', 'groups.archived_readonly_title', () => useArchiveStore.getState().setArchived('g1', true, 'limit')],
       ['ya no está', 'expense.group_unavailable_title', () => useGroupStore.setState({ groups: [] })],
+      ['me saca', 'expense.group_unavailable_title', () => miembrosAhora(['ub'])],
     ])('con el aviso abierto el grupo %s: lo dice y no restaura', (_n, titulo, pasa) => {
       (router.back as jest.Mock).mockClear();
       useArchiveStore.setState({ archivedIds: [], reasons: {} });

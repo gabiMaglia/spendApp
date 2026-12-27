@@ -139,7 +139,7 @@ export default function NewExpenseScreen() {
     description, amount, currency, category, date, note, receiptUri, isIncome,
     payerId, multiPayer, payers, splits: reparto.splits, splitMode: reparto.splitMode,
     recurrence, needsAd, canSave,
-    freno: { grupoArchivado, grupoBloqueadoPorLimite, percentError: reparto.percentError, avisoPagadores },
+    freno: { percentError: reparto.percentError, avisoPagadores },
   });
 
   // Lo que dice la frase de Aero («Pagado por vos y dividido en partes iguales»).

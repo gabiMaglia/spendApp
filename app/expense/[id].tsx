@@ -9,7 +9,6 @@ import { useComentarioSobreTeclado } from '@/src/screens/expense/hooks/useComent
 import { DetailHeader, useRellenoDetailHeader } from '@/src/components/CollapsibleHeader';
 import { Typography } from '@/src/constants/typography';
 import { useGroupStore } from '@/src/store/groupStore';
-import { useGrupoArchivado } from '@/src/store/selectors';
 import { useAuthStore } from '@/src/store/authStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { useUserStore } from '@/src/store/userStore';
@@ -67,9 +66,8 @@ export default function ExpenseDetailScreen() {
 
   // Se resuelven antes del early return porque las acciones (un hook) los usan.
   const grupoDelGasto = expense ? groups.find(g => g.id === expense.groupId) : undefined;
-  const grupoArchivado = useGrupoArchivado(grupoDelGasto?.id);
-  const { handleAddComment, handleRequestDelete } = useAccionesDeGasto({
-    id, expense, currentUser, grupoArchivado, addComment, removeCommentsForExpense,
+  const { handleAddComment, handleDeleteComment, handleRequestDelete } = useAccionesDeGasto({
+    id, expense, currentUser, addComment, removeComment, removeCommentsForExpense,
   });
 
   useContadorDeRenders('Detalle de gasto', {
@@ -192,7 +190,7 @@ export default function ExpenseDetailScreen() {
               currentUserId={currentUser?.id ?? ''}
               authorName={getUserName}
               onAdd={handleAddComment}
-              onDelete={removeComment}
+              onDelete={handleDeleteComment}
               onInputFocus={alEnfocarComentario}
             />
           </View>

@@ -19,11 +19,3 @@ export function netaEnElGasto(expenseId: string): boolean {
   const plantilla = origenRecurrenteDe(expenseId)?.templateId;
   return (plantilla?.replace(/^de_/, '') ?? expenseId).startsWith(MARCA);
 }
-
-/**
- * Id de la plantilla que reemplaza a otra al traspasar. Las cuotas leen la
- * regla del id de su plantilla: si la vieja la tenía, la nueva la lleva.
- */
-export function idDePlantillaHeredera(viejaId: string, uuid: string): string {
-  return netaEnElGasto(`rec_${viejaId}_0`) ? `de_${idDeGastoNuevo(uuid)}` : uuid;
-}
