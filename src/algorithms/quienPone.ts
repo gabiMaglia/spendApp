@@ -1,4 +1,5 @@
 import { expensePayers } from '@/src/algorithms/payers';
+import { cuotaHeredada } from '@/src/algorithms/cuotasHeredadas';
 import { gruposDeConsumo } from '@/src/algorithms/gruposQueCuentan';
 import { esGastoDeTraspaso } from '@/src/algorithms/traspaso';
 import { mismaPersona } from '@/src/store/identityAlias';
@@ -24,7 +25,7 @@ export function quienPone(
     return f;
   };
   for (const e of expenses) {
-    if (e.groupId !== groupId || !delMes(e, mes, moneda) || esGastoDeTraspaso(e, groups)) continue;
+    if (e.groupId !== groupId || !delMes(e, mes, moneda) || esGastoDeTraspaso(e, groups) || cuotaHeredada(e, groups)) continue;
     for (const p of expensePayers(e)) fila(p.userId).pago += p.amount;
     for (const s of e.splits) fila(s.userId).leToca += s.amount;
   }
@@ -40,7 +41,7 @@ export function gruposConGasto(
     .map(g => ({
       id: g.id, name: g.name,
       total: f.expenses
-        .filter(e => e.groupId === g.id && delMes(e, mes, moneda) && !esGastoDeTraspaso(e, f.groups))
+        .filter(e => e.groupId === g.id && delMes(e, mes, moneda) && !esGastoDeTraspaso(e, f.groups) && !cuotaHeredada(e, f.groups))
         .reduce((t, e) => t + e.amount, 0),
     }))
     .filter(g => g.total > 0)
