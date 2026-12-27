@@ -305,6 +305,8 @@
     "max": "MAX",
     "max_a11y": "Usar toda a dívida",
     "outstanding_label": "Dívida pendente",
+    "people_count_one": "{{count}} pessoa",
+    "people_count_other": "{{count}} pessoas",
     "settle_all_sub_one": "{{count}} pessoa · {{amount}}",
     "settle_all_sub_other": "{{count}} pessoas · {{amount}}",
     "settle_one": "Quitar com uma pessoa",

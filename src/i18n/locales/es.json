@@ -305,6 +305,8 @@
     "max": "MAX",
     "max_a11y": "Poner toda la deuda",
     "outstanding_label": "Deuda pendiente",
+    "people_count_one": "{{count}} persona",
+    "people_count_other": "{{count}} personas",
     "settle_all_sub_one": "{{count}} persona · {{amount}}",
     "settle_all_sub_other": "{{count}} personas · {{amount}}",
     "settle_one": "Saldar a una persona",
