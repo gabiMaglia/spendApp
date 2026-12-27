@@ -2,6 +2,7 @@ import { renderHook, act } from '@testing-library/react-native';
 import { useMonthRollover } from '@/src/screens/personal/hooks/useMonthRollover';
 import { usePersonalStore, currentMonthKey } from '@/src/store/personalStore';
 import type { FxCache } from '@/src/services/fx';
+import { avisarLectura } from '@/src/sync/motor/lecturaTerminada';
 import type { PersonalEntry } from '@/src/types/models';
 
 let mockAppStateCb: ((s: string) => void) | null = null;
@@ -36,6 +37,7 @@ const gastoUsd = {
 const carryovers = () => usePersonalStore.getState().entries.filter(x => x.kind === 'carryover');
 
 beforeEach(() => {
+  avisarLectura(true); // T-387: la sesión ya leyó el buzón.
   mockCache = null;
   mockEnsure = jest.fn(() => Promise.resolve(null));
   usePersonalStore.setState({
@@ -84,6 +86,7 @@ describe('useMonthRollover multimoneda (T-256)', () => {
 
     mockEnsure = jest.fn(() => Promise.resolve(fx));
     await act(async () => { mockAppStateCb?.('active'); });
+    await act(async () => { avisarLectura(true); });
     await act(async () => {});
     expect(mockEnsure).toHaveBeenCalledTimes(1);
     expect(carryovers()).toHaveLength(1);

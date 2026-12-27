@@ -22,7 +22,7 @@ import { useActivityPagination } from '@/src/screens/activity/hooks/useActivityP
 import { VerMasFooter } from '@/src/components/VerMasFooter';
 import { useActivitySections } from '@/src/screens/activity/hooks/useActivitySections';
 import { useActivityTrust } from '@/src/screens/activity/hooks/useActivityTrust';
-import { useRestoreExpense } from '@/src/screens/activity/hooks/useRestoreExpense';
+import { useRestaurarConAviso } from '@/src/screens/activity/hooks/useRestoreExpense';
 import { ActivitySearchBar } from '@/src/screens/activity/components/ActivitySearchBar';
 import { Segmented } from '@/src/components/Band';
 import { VistaMetricas } from '@/src/screens/activity/metricas/VistaMetricas';
@@ -53,7 +53,7 @@ export default function ActivityScreen() {
   // Aero: la barra flota sobre el contenido; su alto queda libre abajo (T-227).
   const barra = useRellenoBarraPestanas();
 
-  const restaurar = useRestoreExpense(currentUser);
+  const restaurar = useRestaurarConAviso(currentUser);
   const feed = useActivityFeed(currentUser?.id ?? '');
 
   const { query, setQuery, activeFilter, setActiveFilter, allGroupNames, filteredFeed } = useActivityFilter(feed);
