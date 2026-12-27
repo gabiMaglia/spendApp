@@ -339,3 +339,10 @@ describe('O9: un corte al guardar repite la cuota en vez de perderla', () => {
     expect(vistas[0]![1]).not.toContain(`"lastMaterializedAt":${d(2, 10)}`);
   });
 });
+
+it('O7: una falsa con el mismo prefijo, antes en la lista, no deja sin heredera a la de verdad', () => {
+  const inicial = con('a');
+  const falsa = tpl({ id: 'de_n1_abc~falsa', amount: 999999, isActive: false });
+  const { t: a, nuevo } = traspasar({ ...inicial, recurring: [falsa, ...inicial.recurring] });
+  expect(enNuevo(a, nuevo).filter(r => r.isActive).map(r => r.amount)).toEqual([30000]);
+});
