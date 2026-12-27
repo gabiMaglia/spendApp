@@ -11,6 +11,7 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useSettingsStore } from '@/src/store/settingsStore';
 import { useLangStore } from '@/src/store/langStore';
 import { schedulePublish } from '@/src/sync/motor/relayEngine';
+import { restaurarAlias } from '@/src/store/identityAlias';
 import type { Group, User } from '@/src/types/models';
 
 /** ARQ-3 (T-325): restaurar REEMPLAZA, y lo que vuelve es lo que se exportó. */
@@ -160,6 +161,16 @@ describe('re-entrada a mis grupos', () => {
 
     expect(g.memberIds).toEqual(['otro']);
     expect(schedulePublish).not.toHaveBeenCalled();
+  });
+
+  it('ni si esa identidad sólo la conoce este teléfono', () => {
+    useAuthStore.setState({ currentUser: { ...base('yo'), name: 'Yo' } as User });
+    restaurarAlias(['invitado']);
+
+    const g = restaurarCon({ otro, invitado: { estado: 'out', at: 50 } });
+
+    expect(g.memberIds).toEqual(['otro']);
+    restaurarAlias([]);
   });
 
   it('una identidad mía afuera no frena el alta si con otra sigo adentro', () => {
