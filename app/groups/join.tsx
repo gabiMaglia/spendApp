@@ -9,11 +9,12 @@ import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
+import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { hapticConfirmar, hapticExito } from '@/src/utils/haptics';
 import { inviteFromParams, isInviteExpired } from '@/src/sync/invitaciones/groupInvite';
 import { publishClaim, processInvite } from '@/src/sync/invitaciones/inviteEngine';
 import { deviceId, drainNow, startRelay } from '@/src/sync/motor/relayEngine';
-import { listPendingJoins } from '@/src/store/identityStore';
+import { joinYaUsado, listPendingJoins } from '@/src/store/identityStore';
 import { esYo } from '@/src/store/identityAlias';
 import { shortFingerprint } from '@/src/utils/keyFingerprint';
 import { useColors } from '@/src/skins/useSkin';
@@ -67,6 +68,13 @@ export default function JoinGroupScreen() {
   const yaSoyMiembro = Boolean(
     invite && currentUser &&
     getById(invite.groupId)?.memberIds.some(esYo),
+  );
+
+  // T-354: ya entré con este link y no estoy (salí o me sacaron). Sin clave o
+  // con la copia donde figuro afuera; con clave y sin copia, el grupo está bajando.
+  const linkGastado = Boolean(
+    invite && joinYaUsado(invite.token) &&
+    (!useGroupKeyStore.getState().getKey(invite.groupId) || getById(invite.groupId)),
   );
 
   async function handleJoin() {
@@ -127,6 +135,8 @@ export default function JoinGroupScreen() {
         </>
       );
     }
+
+    if (estado === 'listo' && linkGastado) return mensaje('link-outline', c.textSecondary, t('join.used_title'), t('join.used_body'));
 
     if (estado === 'esperando' || estado === 'sin_enviar') {
       const enviadoYa = estado === 'esperando';

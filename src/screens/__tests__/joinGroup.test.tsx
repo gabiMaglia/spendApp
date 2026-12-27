@@ -3,7 +3,9 @@ import { render } from '@testing-library/react-native';
 import JoinGroupScreen from '@/app/groups/join';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
-import type { User } from '@/src/types/models';
+import type { Group, User } from '@/src/types/models';
+import { marcarJoinUsado } from '@/src/store/identityStore';
+import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
 jest.mock('expo-router', () => ({
@@ -55,4 +57,36 @@ describe('JoinGroupScreen - inviterFingerprint display', () => {
 it('el botón de cerrar (sólo ícono) tiene nombre', () => {
   const { getByRole } = render(<JoinGroupScreen />);
   expect(getByRole('button', { name: 'common.close' })).toBeTruthy();
+});
+
+describe('T-354 · link ya canjeado por quien ya no está en el grupo', () => {
+  const G = '550e8400-e29b-41d4-a716-446655440000';
+  const usado = () => marcarJoinUsado({
+    token: 'aa11bb22cc33dd44ee55ff6600112233aa11bb22cc33dd44ee55ff6600112233',
+    groupId: G, groupName: 'TestGroup', inviterFingerprint: '', expiresAt: Date.now() + 60_000,
+  });
+
+  beforeEach(() => useGroupKeyStore.setState({ keys: [] }));
+
+  it('salió (sin copia ni clave): pide un link nuevo y no ofrece unirse', () => {
+    usado();
+    const { getByText, queryByText } = render(<JoinGroupScreen />);
+    expect(getByText('join.used_title')).toBeTruthy();
+    expect(queryByText('join.accept')).toBeNull();
+  });
+
+  it('expulsado (conserva la copia y figura afuera): igual', () => {
+    usado();
+    useGroupKeyStore.setState({ keys: [{ groupId: G, key: 'a'.repeat(64), epoch: 1 }] });
+    useGroupStore.setState({ groups: [{ id: G, memberIds: [], isDeleted: false } as unknown as Group] });
+    const { getByText } = render(<JoinGroupScreen />);
+    expect(getByText('join.used_title')).toBeTruthy();
+  });
+
+  it('recién canjeado y con el grupo sin bajar todavía: no dice que ya no sirve', () => {
+    usado();
+    useGroupKeyStore.setState({ keys: [{ groupId: G, key: 'a'.repeat(64), epoch: 1 }] });
+    const { queryByText } = render(<JoinGroupScreen />);
+    expect(queryByText('join.used_title')).toBeNull();
+  });
 });

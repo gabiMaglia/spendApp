@@ -106,10 +106,28 @@ export interface BackupFile {
 }
 
 const ARRAY_KEYS = ['groups', 'expenses', 'payments', 'users', 'personalEntries'] as const;
-const ARRAY_KEYS_OPCIONALES = ['recurring', 'comments'] as const;
 
-const esListaDeRegistros = (v: unknown): boolean =>
-  Array.isArray(v) && v.every(x => typeof x === 'object' && x !== null);
+const esRegistro = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const esListaDeRegistros = (v: unknown): boolean => Array.isArray(v) && v.every(esRegistro);
+const esListaDeTextos = (v: unknown): boolean => Array.isArray(v) && v.every(x => typeof x === 'string');
+
+/**
+ * La forma de lo que no es una lista suelta. Se valida lo que `applyBackup`
+ * recorre, no cada valor: una moneda o un skin desconocidos caen a su default.
+ */
+const FORMAS_OPCIONALES: Record<string, (v: unknown) => boolean> = {
+  recurring: esListaDeRegistros,
+  comments:  esListaDeRegistros,
+  groupKeys: esListaDeRegistros,
+  aliases:   esListaDeTextos,
+  settings:  esRegistro,
+  archived:  v => esRegistro(v) && esListaDeTextos(v.ids) && esRegistro(v.reasons),
+  contacts:  v => esRegistro(v)
+    && (v.secret === null || typeof v.secret === 'string')
+    && esRegistro(v.peers) && Object.values(v.peers).every(esRegistro)
+    && esRegistro(v.cardSent),
+};
 
 /**
  * Parsea y VALIDA el contenido de un archivo `.hushsplit`. Lanza `Error` con
@@ -143,8 +161,8 @@ export function parseBackup(raw: string): BackupFile {
     }
   }
   // Los respaldos anteriores a estas features no los traen.
-  for (const key of ARRAY_KEYS_OPCIONALES) {
-    if (obj[key] != null && !esListaDeRegistros(obj[key])) {
+  for (const [key, valida] of Object.entries(FORMAS_OPCIONALES)) {
+    if (obj[key] != null && !valida(obj[key])) {
       throw new Error('backup.error_invalid_format');
     }
   }

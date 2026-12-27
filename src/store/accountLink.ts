@@ -8,8 +8,9 @@ import { mergeExpensesPure } from './mergeExpensesPure';
 import { mergeRecurringPure } from './fusionarRecurrentes';
 import { mergeGroupsPure } from './mergeGroupsPure';
 import { mergeUsersPure } from './mergeUsersPure';
-import { mergePersonalPure } from './mergePersonalPure';
-import { K_INVITES, K_PENDING, K_CONTACT_INVITES, K_CONTACT_PENDING } from './identityStore';
+import { fusionarPersonalesDeCuenta } from './mergePersonalPure';
+import { SETTINGS_BOOLEANAS, SETTINGS_DE_TEXTO } from './settingsKeys';
+import { K_INVITES, K_PENDING, K_USED_JOINS, K_CONTACT_INVITES, K_CONTACT_PENDING } from './identityStore';
 import { flushScopedWrites } from './userScope';
 import type { User } from '@/src/types/models';
 import type { GroupInvite } from '@/src/sync/invitaciones/groupInvite';
@@ -160,6 +161,7 @@ const kSalidaPendiente = ranura('groupkeys', SALIDA_PENDIENTE_BASE);
  */
 const kInvites = ranura('groupkeys', K_INVITES);
 const kPending = ranura('groupkeys', K_PENDING);
+const kUsedJoins = ranura('groupkeys', K_USED_JOINS);
 const kContactInvites = ranura('groupkeys', K_CONTACT_INVITES);
 const kContactPending = ranura('groupkeys', K_CONTACT_PENDING);
 
@@ -198,6 +200,7 @@ export function mergeAccounts(fromAccountId: string, toAccountId: string): Merge
   mergePendingDrain(fromAccountId, toAccountId, kSalidaPendiente); // T-252
   mergeInvites(fromAccountId, toAccountId);
   mergePendingJoins(fromAccountId, toAccountId);
+  mergeInviteList<GroupInvite>(kUsedJoins, fromAccountId, toAccountId);
   mergeContactInvites(fromAccountId, toAccountId);
   mergePendingContactClaims(fromAccountId, toAccountId);
   recordMerge(fromAccountId);
@@ -464,17 +467,12 @@ export function purgeMergedScopes(now: number = Date.now()): string[] {
   return aPurgar.map(e => e.scope);
 }
 
-/** Preferencias por cuenta (toggles de notificación). */
-const SETTINGS_KEYS = ['notif_expenses', 'notif_deletions', 'notif_invites', 'notif_settlements'] as const;
 /**
- * Preferencias de settings que NO son booleanas.
- *
- * Van aparte porque `mergeSettings` recorría todo con `getBoolean`, así que al
- * agregar `display_currency` (un string) la moneda maestra elegida se perdía en
- * silencio al enlazar cuentas. Es la MISMA clase que T-047 — una clave nueva
- * que no encaja en la forma que el merge asumía — reaparecida el día después.
+ * Preferencias por cuenta. Las dos listas salen de `settingsKeys`: una clave
+ * nueva se fusiona sola. Van separadas porque se leen con getters distintos.
  */
-const SETTINGS_STRING_KEYS = ['display_currency'] as const;
+const SETTINGS_KEYS = Object.values(SETTINGS_BOOLEANAS);
+const SETTINGS_STRING_KEYS = Object.values(SETTINGS_DE_TEXTO);
 
 /**
  * Las preferencias viven EN CLARO (`createStorage`), no en el bucket cifrado:
@@ -734,7 +732,7 @@ function mergePersonal(fromAccountId: string, toAccountId: string, report: Merge
   const storage = createSecureStorage('personal');
 
   const sub = mergeAccountData(
-    [[storage, 'entries_v1', mergePersonalPure as unknown as ReglaDeFusion]],
+    [[storage, 'entries_v1', fusionarPersonalesDeCuenta as unknown as ReglaDeFusion]],
     fromAccountId, toAccountId, now,
   );
   report.counts.personal = sub.counts['entries_v1'] ?? 0;
@@ -836,6 +834,8 @@ export const EXCLUIDOS_FUSION: Record<string, string> = {
     'No es data: es el mecanismo de scoping. `writeScoped` está acá porque este módulo lo DEFINE, no porque guarde algo propio.',
   'sync/contactos/contactChannel':
     'contact_secret_v1 es MI buzón de contacto, estable por diseño (T-192: separado de contact_peers_v1/card_sent_v1, que sí se fusionan — ver sync/contactos/contactPeers). Adoptar el secreto de la cuenta origen invalidaría los códigos QR que esa cuenta ya mostró en persona; cada cuenta conserva el propio. (T-206-A: mudanza)',
+  'sync/contactos/buzonesViejos':
+    'contact_secrets_viejos_v1: se arma solo, al leerlo, desde los scopes de mis identidades viejas (T-353). Fusionarlo sería copiarlo dos veces; la purga y el borrado de cuenta lo barren por sufijo.',
   'services/archivarTraspasados':
     'Marca one-shot "ya publiqué la marca de este traspaso" (T-311), no data del usuario. Perderla al fusionar sólo hace que se publique una vez más.',
   'services/runMigrateReplicated':
