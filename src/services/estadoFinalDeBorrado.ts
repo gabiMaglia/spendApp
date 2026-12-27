@@ -10,6 +10,8 @@ import { syncedNow } from '@/src/utils/syncedClock';
 import { misIdentidades } from '@/src/store/identityAlias';
 import { useUserStore } from '@/src/store/userStore';
 import { borradasAcaEntre } from './cuentasBorradas';
+import { armarEntregaDeClave } from '@/src/sync/contactos/contactGroupKeyDrop';
+import { recordError } from './errorLog';
 
 /**
  * El último sobre de cada grupo (T-314): todo lo que este teléfono tiene del
@@ -32,10 +34,13 @@ const MAX_BYTES_POR_SOBRE = 600_000;
 export async function estadosFinales(accountId: string, nombre: string) {
   const finales: Record<string, string[]> = {};
   const sinPerfil: Record<string, string[]> = {};
+  const sinArmar: string[] = [];
   for (const { groupId, epoch } of useGroupKeyStore.getState().keys) {
+    let topic: string | undefined;
     try {
       const key = groupKeyBytes(groupId);
       if (!key || key.length === 0) continue;
+      topic = await deriveTopic(key, epoch);
 
       const doc = adaptador.armar(groupId, accountId);
       if ((doc.groups ?? []).length === 0) continue;   // grupo del que no tengo copia
@@ -50,13 +55,37 @@ export async function estadosFinales(accountId: string, nombre: string) {
       const { privateKey } = ensureIdentity();
       const sellar = (d: adaptador.Documento) => enPedazos(d, accountId)
         .map(delta => signEnvelope(sealEnvelope(key, JSON.stringify(delta)), privateKey));
-      const topic = await deriveTopic(key, epoch);
       finales[topic] = sellar(doc);
       // Si me fui del grupo, sin mi salida: cancelado el borrado, no debe llegar.
       sinPerfil[topic] = sellar({ ...doc, users: [], ...(sigo ? {} : { groups: [] }) });
-    } catch { /* un grupo que no se arma no puede frenar el borrado */ }
+      await anotarClaves(doc.groups![0] as Group, mios, finales, sinPerfil);
+    } catch (e) {
+      // No frena el borrado, pero ese grupo no se purga a ciegas (T-397).
+      if (topic) sinArmar.push(topic);
+      recordError({ message: `borrado: estado final sin armar ${String(e)}`, fatal: false });
+    }
   }
-  return { finales, sinPerfil };
+  return { finales, sinPerfil, sinArmar };
+}
+
+/** Lo que dura un sobre: a quien se sumó antes ya le tuvo que llegar. */
+const ALTA_RECIENTE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * T-398: la purga del buzón de un contacto se lleva la clave del grupo que
+ * todavía no abrió. Se repone como el resto: va sin mi nombre ni mi foto.
+ */
+async function anotarClaves(
+  grupo: Group, mios: string[], finales: Record<string, string[]>, sinPerfil: Record<string, string[]>,
+): Promise<void> {
+  const desde = syncedNow() - ALTA_RECIENTE_MS;
+  for (const id of grupo.memberIds) {
+    if (mios.includes(id) || !((grupo.miembros?.[id]?.at ?? 0) > desde)) continue;
+    const entrega = await armarEntregaDeClave(id, grupo);
+    if (!entrega.ok) continue;
+    finales[entrega.topic] = [...(finales[entrega.topic] ?? []), entrega.sobre];
+    sinPerfil[entrega.topic] = finales[entrega.topic]!;
+  }
 }
 
 function perfilAnonimo(id: string, nombre: string): User {

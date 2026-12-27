@@ -121,6 +121,18 @@ export function publicadoMasViejoEn(almacen: AlmacenPort, topic: string, deviceI
 }
 
 /**
+ * Da por vencido lo publicado hasta `hasta` (T-398): el buzón ya no lo tiene,
+ * así que la renovación lo vuelve a mandar.
+ */
+export function vencerHasta(almacen: AlmacenPort, topic: string, deviceId: string, hasta: number): void {
+  for (const e of leerIndice(almacen, topic)) {
+    if (e.deviceId !== deviceId) continue;
+    const l = leerCubo(almacen, topic, deviceId, e.ckey);
+    if (l && l.publicadaEn > 0 && l.publicadaEn <= hasta) registrarCubo(almacen, topic, deviceId, e.ckey, l.digest, 0);
+  }
+}
+
+/**
  * Olvida un cubo puntual — cuando quedó vacío (traspaso, miembro que se va)
  * o su profundidad quedó obsoleta, y ya se publicó `[]` en su lugar (spec
  * §8 C5, corrige la afirmación de §2.1 "un cubo que existió no se vacía").

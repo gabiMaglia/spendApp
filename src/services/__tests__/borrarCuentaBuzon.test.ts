@@ -376,10 +376,10 @@ describe('la cuenta del servidor va al final', () => {
     expect(readJournal()).toBeNull();
   });
 
-  it('a los 7 días se borra igual, aunque no se haya podido publicar', async () => {
+  it('tras siete días fallando con red se borra igual, aunque no se haya podido publicar', async () => {
     await borrarAMedias();
     sinPublicar();
-    envejecer();
+    writeJournal({ ...readJournal()!, diasConFalla: [1, 2, 3, 4, 5, 6] });
     await resumePendingDeletion();
     expect(mockCuentasBorradas).toEqual(['srv-ana']);
     expect(readJournal()).toBeNull();

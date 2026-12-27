@@ -39,6 +39,16 @@ export type DeleteJournal = {
   finales?: Record<string, string[]>;
   /** Como `finales`, sólo con los datos: ni perfil ni mi salida (T-395). */
   sinPerfil?: Record<string, string[]>;
+  /** Grupos cuyo estado final no se pudo armar: no se purgan antes del plazo. */
+  sinArmar?: string[];
+  /** Topics ya purgados que siguen pendientes de reponer. */
+  vaciados?: string[];
+  /** Días (desde 1970) en que algo falló teniendo red y sin ser por cuota. */
+  diasConFalla?: number[];
+  /** La última pasada se cortó por la cuota: queda para la siguiente. */
+  frenadoPorCuota?: boolean;
+  /** Algo se dio por cerrado sin poder limpiarlo: hay que decirlo. */
+  sinLimpiar?: boolean;
   /** Identidades que se borran con la cuenta (T-359). Sus alias se van con ella. */
   enlazadas?: string[];
   /** `sender` con el que salen los `finales`. */
