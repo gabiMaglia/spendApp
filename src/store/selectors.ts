@@ -1,7 +1,7 @@
-import { useCallback, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { CurrencyCode } from '@/src/constants/currencies';
-import type { Expense, Payment, PersonalEntry, User } from '@/src/types/models';
+import type { Expense, Payment, PersonalEntry } from '@/src/types/models';
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
 import { familiaDeTraspaso, libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { contactosConHistorial } from '@/src/algorithms/historialConContacto';
@@ -78,26 +78,38 @@ export function useGrupoArchivado(groupId: string | undefined): boolean {
 
 // ── Nombres al día ─────────────────────────────────────────────────────────
 
-const firmasDeNombres = new WeakMap<User[], string>();
-
-// Una vez por lista de usuarios: zustand corre el selector en cada render.
-function firmaDeNombres(users: User[]): string {
-  let firma = firmasDeNombres.get(users);
-  if (firma === undefined) {
-    firma = JSON.stringify(users.map(u => [u.id, u.deletedAt ? null : u.name]));
-    firmasDeNombres.set(users, firma);
-  }
-  return firma;
-}
-
 /**
- * `getUserName` que cambia de identidad cuando cambia algún nombre, y sólo
- * entonces: la del store es siempre la misma y ni las filas memoizadas ni el
- * compilador de React se enteraban de un renombre (T-364).
+ * `getUserName` que cambia de identidad cuando cambia un nombre que este
+ * componente mostró, y sólo entonces: la del store es siempre la misma, así que
+ * ni las filas memoizadas ni el compilador de React se enteraban de un renombre
+ * (T-364). Un usuario ajeno no repinta la pantalla (T-209).
  */
 export function useNombres(): (id: string) => string {
-  const firma = useUserStore(s => firmaDeNombres(s.users));
-  return useCallback((id: string) => useUserStore.getState().getUserName(id), [firma]);
+  const [version, setVersion] = useState(0);
+  const mostrados = useRef(new Map<string, string>());
+
+  useEffect(() => {
+    const revisar = () => {
+      const { getUserName } = useUserStore.getState();
+      let cambio = false;
+      for (const [id, nombre] of mostrados.current) {
+        const ahora = getUserName(id);
+        if (ahora !== nombre) { mostrados.current.set(id, ahora); cambio = true; }
+      }
+      if (cambio) setVersion(v => v + 1);
+    };
+    revisar(); // pudo cambiar entre el render y la suscripción
+    return useUserStore.subscribe(revisar);
+  }, []);
+
+  return useMemo(() => {
+    void version;
+    return (id: string) => {
+      const nombre = useUserStore.getState().getUserName(id);
+      mostrados.current.set(id, nombre);
+      return nombre;
+    };
+  }, [version]);
 }
 
 // ── Te deben / Debés, deuda direccional y balances por persona ────────────────
