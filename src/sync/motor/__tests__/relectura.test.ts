@@ -20,6 +20,9 @@ jest.mock('@/src/sync/adaptadores/supabase/relay', () => ({
 jest.mock('@/src/services/errorLog', () => ({ recordError: jest.fn() }));
 
 import { releerFaltantes } from '../relectura';
+import { useAuthStore } from '@/src/store/authStore';
+import { anotarFalla } from '../fallosPersistidos';
+import { readScoped } from '@/src/store/userScope';
 import { fetchSince } from '@/src/sync/adaptadores/supabase/relay';
 import { recordError } from '@/src/services/errorLog';
 import { generateGroupKey, sealEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
@@ -100,6 +103,12 @@ describe('releerFaltantes — un manifiesto malformado bajo la ckey buscada', ()
       groups: [], expenses: [], payments: [], users: [],
     });
     const envelope = sobreDe(key, delta);
+    useAuthStore.setState({ currentUser: { id: 'yo' } } as never); // lo anotado es por cuenta
+    // T-404: había fallado antes; al aplicarse por acá la anotación sobra.
+    const anotado = () => readScoped(createSecureStorage('groupkeys'), 'apply_failed_v1');
+    anotarFalla(TOPIC, envelope.seq, new Error('x'));
+    expect(anotado()).toContain(TOPIC);
+    mockRecordError.mockClear();
     mockFetchSince.mockResolvedValue({ ok: true, envelopes: [envelope], cursor: 1, more: false });
 
     const digestDeclarado = await digestOfJson(delta);
@@ -109,6 +118,7 @@ describe('releerFaltantes — un manifiesto malformado bajo la ckey buscada', ()
     );
 
     expect(pendientes).toEqual([]); // se encontró y se aplicó: ya no falta
+    expect(anotado()).not.toContain(TOPIC);
     expect(mockRecordError).not.toHaveBeenCalled();
   });
 });

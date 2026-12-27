@@ -73,6 +73,8 @@ export const EXCLUIDOS_BACKUP: Record<string, string> = {
     'Secretos de los buzones de identidades viejas (T-353). No van al archivo en claro: sirven para recibir entregas envueltas a las claves de ESTE aparato, que un teléfono nuevo no tiene.',
   'sync/adaptadores/hushsplit/almacen':
     'Ledger de cubos publicados y rebanadas aplicadas (T-191): caché de «¿ya lo mandé/apliqué?» de ESTE dispositivo. En otro teléfono no vale nada y sería activamente peor (declararía cubos de otro dispositivo como ya publicados); al restaurar, `marcarConTopic` fuerza una publicación y relectura completas. (T-206-A)',
+  'sync/motor/fallosPersistidos':
+    'Cuenta de reintentos de la lectura de ESTE teléfono (T-404). Restaurar vuelve a leer el buzón y cuenta de nuevo.',
   'sync/motor/cursor':
     'Hasta dónde leyó cada cuenta cada buzón (T-315). En otro teléfono dejaría sin bajar lo que allí no está: al restaurar se relee.',
   'store/noticeInboxStore':

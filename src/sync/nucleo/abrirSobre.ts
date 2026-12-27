@@ -2,7 +2,7 @@ import type { SyncDelta } from '@/src/sync/adaptadores/hushsplit/applyDelta';
 import { openEnvelope, type GroupKey } from './envelopeCrypto';
 import { verifyEnvelope } from './envelopeSign';
 import { isManifest, looksLikeManifest, type SliceManifest } from './manifest';
-import { registrarFalloDeAplicacion } from './drainFailures';
+import { registrarFalloDeAplicacion, motivo } from './drainFailures';
 import type { Envelope } from '@/src/sync/adaptadores/supabase/relay';
 
 export type AbrirResultado =
@@ -44,7 +44,7 @@ export function abrirSobre(envelope: Envelope, key: GroupKey, topic: string): Ab
   // pasó lo primero y no lo segundo, es un manifiesto ROTO. Se descarta acá,
   // con rastro, y nunca se procesa como si fuera una rebanada de datos.
   if (looksLikeManifest(parsed)) {
-    registrarFalloDeAplicacion(topic, envelope.seq, new Error('manifest_malformado'));
+    registrarFalloDeAplicacion(topic, envelope.seq, motivo('manifest_malformado'));
     return { tipo: 'descartado' };
   }
 

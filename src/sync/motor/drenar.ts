@@ -6,7 +6,8 @@ import { useAuthStore } from '@/src/store/authStore';
 import { observeAuthor, RECHAZAR_AUTORES_NO_VERIFICADOS } from '@/src/sync/confianza/authorHealth';
 import { refreshPendingAuthors } from '@/src/sync/confianza/authorKeys';
 import { digestOfJson, type SliceManifest } from '@/src/sync/nucleo/manifest';
-import { registrarFalloDeAplicacion, agotoReintentos } from '@/src/sync/nucleo/drainFailures';
+import { registrarFalloDeAplicacion, agotoReintentos, motivo } from '@/src/sync/nucleo/drainFailures';
+import { anotarFalla, olvidarFalla, retomarLoAbandonado } from './fallosPersistidos';
 import { cederHilo } from '@/src/sync/nucleo/cederHilo';
 import * as adaptador from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
 import { aplicarDeltaAcotado } from '@/src/sync/adaptadores/hushsplit/aplicarAcotado';
@@ -14,7 +15,7 @@ import { crearPreparador } from '@/src/sync/adaptadores/hushsplit/prepararAplica
 import { DRAIN_FETCH_LIMIT, DRAIN_MAX_PAGES } from './relectura';
 import { sigueSiendoLaClave } from './claveVigente';
 import { abrirSobre } from '@/src/sync/nucleo/abrirSobre';
-import { remitenteAExcluir } from './cursor';
+import { remitenteAExcluir, readCursor, writeCursor } from './cursor';
 import { porRegistrar } from './registroDurable';
 import { generacionDePendiente } from './pendingDrain';
 import { cursorFinal, completoFinal, clasificarRetenidas, quitarNoResueltas, type Retenida } from '@/src/sync/nucleo/cierreDeDrenaje';
@@ -75,7 +76,7 @@ export async function drainGroup(
   const aplicadas = porRegistrar(topic);
   const preparar = crearPreparador(vigente);
 
-  let cursor = sinceSeq;
+  let cursor = Math.min(sinceSeq, retomarLoAbandonado(topic, seq => writeCursor(topic, Math.min(readCursor(topic), seq))));
   let applied = 0;
   let skipped = 0;
   let completo = false;
@@ -92,9 +93,8 @@ export async function drainGroup(
   // tuvieron chance de llegar por su propio cubo.
   const retenidasPorDependencia: Rebanada[] = [];
 
-  // Un fallo con reintentos agotados rompe los DOS loops (`paginas:`) en vez
-  // de retornar directo — la reaplicación de retenidas SIEMPRE corre antes
-  // de devolver (ADR-007 §T-191).
+  // Un fallo con cupo rompe los DOS loops (`paginas:`) sin retornar: la
+  // reaplicación de retenidas SIEMPRE corre antes de devolver (ADR-007 §T-191).
   let salidaTemprana: { cursor: number } | null = null;
   // Distingue el corte de red en página POSTERIOR (no cobra cupo a las
   // retenidas) del tope de páginas (si cobra) — spec §8 C2.
@@ -174,14 +174,13 @@ export async function drainGroup(
 
         if (descartes.porDependencia > 0) {
           retenidasPorDependencia.push({ seq, ckey, sender, delta, senderKey, json });
-        } else if (ckey) {
-          aplicadas.anotar(sender, ckey, { digest: await digestOfJson(json), seq, senderKey });
+        } else {
+          olvidarFalla(topic, seq); // retenida sigue sumando: la reaplicación puede lanzar
+          if (ckey) aplicadas.anotar(sender, ckey, { digest: await digestOfJson(json), seq, senderKey });
         }
       } catch (e) {
-        // TEC-01: se anota y, con presupuesto, el cursor vuelve justo ANTES
-        // de esta rebanada para que la próxima vuelta la vuelva a pedir.
-        registrarFalloDeAplicacion(topic, seq, e);
-        if (!agotoReintentos(topic, seq)) {
+        // TEC-01: con presupuesto, el cursor vuelve justo ANTES de esta rebanada.
+        if (!anotarFalla(topic, seq, e)) {
           void refreshPendingAuthors();
           salidaTemprana = { cursor: seq - 1 };
           if (!vigente()) return cambio;
@@ -209,24 +208,24 @@ export async function drainGroup(
 
   for (const { seq, ckey, sender, delta, senderKey, json } of retenidasPorDependencia) {
     let siguePendiente = false;
+    let perdida = false;
     if (!vigente()) return cambio;
     try {
       const descartes = await aplicarDeltaAcotado(groupId, currentUserId, delta);
       if (descartes.porDependencia === 0) {
-        if (ckey) {
-          aplicadas.anotar(sender, ckey, { digest: await digestOfJson(json), seq, senderKey });
-        }
+        olvidarFalla(topic, seq);
+        if (ckey) aplicadas.anotar(sender, ckey, { digest: await digestOfJson(json), seq, senderKey });
       } else {
         siguePendiente = true;
-        if (debeCobrarCupo) registrarFalloDeAplicacion(topic, seq, new Error('dependencia_pendiente'));
+        if (debeCobrarCupo) registrarFalloDeAplicacion(topic, seq, motivo('dependencia_pendiente'));
       }
     } catch (e) {
-      registrarFalloDeAplicacion(topic, seq, e);
+      perdida = anotarFalla(topic, seq, e);
       siguePendiente = true;
     }
     resultadosRetenidas.push({
       retenida: { seq, ckey, sender }, siguePendiente,
-      agotada: siguePendiente && agotoReintentos(topic, seq),
+      agotada: siguePendiente && (perdida || agotoReintentos(topic, seq)),
     });
   }
 
@@ -244,7 +243,7 @@ export async function drainGroup(
     );
   }
 
-  // Refresco de claves de autor FUERA DE BANDA (T-041 · S4), sin `await`.
+  // T-041 · S4: refresco de claves de autor fuera de banda, sin `await`.
   void refreshPendingAuthors();
 
   if (!vigente()) return cambio;

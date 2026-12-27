@@ -78,6 +78,8 @@ export const EXCLUIDOS_FUSION: Record<string, string> = {
     'Medición de T-041: cuántos registros verificaron, fallaron o no eran verificables. Mismo caso que authorHealth — diagnóstico para decidir si se enciende el rechazo, no data del usuario, y se reacumula con el uso. Storage y estado salieron de recordHealth.ts a este archivo en T-192. (T-206-A: mudanza)',
   'sync/invitaciones/groupKeyOffers':
     'Ofertas de clave de grupo por remitente (T-136, ADR-013): el estado de una decisión pendiente de ESTE teléfono. Heredar las de otra cuenta mezclaría conflictos ajenos. Perderlas es el lado seguro: sin oferta adoptada, claveLocalVinoDeContacto da false y ninguna clave queda elegible (S3-A1 sigue cerrado); un conflicto real vuelve a registrarse con el reenvío de cada arranque (relayEngine.reenviarClavesDeGrupo). (T-206-A: mudanza)',
+  'sync/motor/fallosPersistidos':
+    'apply_failed_v1 (T-404): cuántas aperturas falló cada rebanada de ESTA lectura del buzón. No es data: la cuenta destino relee lo suyo con su propio cupo, y perderla sólo cuesta tres intentos más.',
   'sync/motor/cursor':
     'Hasta dónde leyó cada cuenta cada buzón (T-315). Posición de lectura, no data del usuario: sin ella se relee desde cero (idempotente). Heredar la de otra cuenta es el defecto que cierra T-315.',
   'sync/adaptadores/hushsplit/almacen':

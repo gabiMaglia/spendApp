@@ -2,6 +2,7 @@ import type { GroupKey } from '@/src/sync/nucleo/envelopeCrypto';
 import { fetchSince } from '@/src/sync/adaptadores/supabase/relay';
 import { digestOfJson } from '@/src/sync/nucleo/manifest';
 import { registrarFalloDeAplicacion } from '@/src/sync/nucleo/drainFailures';
+import { olvidarFalla } from './fallosPersistidos';
 import { abrirSobre } from '@/src/sync/nucleo/abrirSobre';
 import { aplicarDeltaAcotado } from '@/src/sync/adaptadores/hushsplit/aplicarAcotado';
 import { porRegistrar } from './registroDurable';
@@ -85,6 +86,7 @@ export async function releerFaltantes(
         if (descartes.porDependencia === 0) {
           aplicadas.anotar(sender, envelope.ckey, { digest, seq: envelope.seq, senderKey: abierto.senderKey });
           pendientes.delete(envelope.ckey);
+          olvidarFalla(topic, envelope.seq);
         }
       } catch (e) {
         registrarFalloDeAplicacion(topic, envelope.seq, e);
