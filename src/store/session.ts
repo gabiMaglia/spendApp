@@ -37,6 +37,7 @@ import { olvidarGeneraciones, marcarConTopic } from '@/src/sync/motor/pendingDra
 import { aplicarReinicioPendienteDeCuenta } from '@/src/sync/sesion/aparatoClonado';
 import { olvidarVersionesDePublicacion } from '@/src/sync/motor/publicacionPendiente';
 import { trasLaProximaLectura } from '@/src/sync/motor/lecturaTerminada';
+import { schedulePublish } from './publicarGrupo';
 import { registrarGanchoPostSync, registrarGanchoTrasAplicar } from '@/src/sync/motor/ganchoPostSync';
 import { completarSalidasPendientes } from '@/src/services/salirDelGrupo';
 import { useBloqueoStore } from './bloqueoStore';
@@ -379,5 +380,8 @@ export function applyDueRecurring(now: number = Date.now(), sinTope?: string): b
   for (const t of updatedTemplates) {
     useRecurringStore.getState().updateRecurring(t.id, { lastMaterializedAt: t.lastMaterializedAt });
   }
+  // Se publica ya (T-396): si el grupo estaba traspasado sin que este teléfono
+  // lo supiera, después queda archivado y la cuota no salía nunca.
+  for (const id of new Set(expenses.map(e => e.groupId))) schedulePublish(id, undefined, { silenciosa: true });
   return expenses.length + personalEntries.length > 0;
 }

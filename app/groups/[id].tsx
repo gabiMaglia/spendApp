@@ -31,6 +31,7 @@ import { MiembrosDeGrupo } from '@/src/screens/groupDetail/components/MiembrosDe
 import { TimelineDeGrupo } from '@/src/screens/groupDetail/components/TimelineDeGrupo';
 import { TraspasoManual } from '@/src/screens/groupDetail/components/TraspasoManual';
 import { BotonesDeGrupo } from '@/src/screens/groupDetail/components/BotonesDeGrupo';
+import { RecurrentesRezagados } from '@/src/screens/groupDetail/components/RecurrentesRezagados';
 import { SaldoPendienteDeGrupo } from '@/src/screens/groupDetail/components/SaldoPendienteDeGrupo';
 import { MenuDeGrupo } from '@/src/screens/groupDetail/components/MenuDeGrupo';
 import { HojaDeTraspaso } from '@/src/screens/groupDetail/components/HojaDeTraspaso';
@@ -148,6 +149,8 @@ export default function GroupDetailScreen() {
         <SaldoPendienteDeGrupo
           group={group} groups={allGroups} expenses={allExpenses} payments={allPayments} getUserName={getUserName}
         />
+
+        <RecurrentesRezagados key={group.id} group={group} />
 
         <MiembrosDeGrupo uids={group.memberIds} getUserName={getUserName} onPressMember={handleExpel} />
 

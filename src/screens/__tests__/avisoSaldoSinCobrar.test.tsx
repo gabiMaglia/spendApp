@@ -10,7 +10,8 @@ import { useGroupStore } from '@/src/store/groupStore';
 import { useUserStore } from '@/src/store/userStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
-import { gasto, grupo } from '@/src/test-utils/dosTelefonos';
+import { usePaymentStore } from '@/src/store/paymentStore';
+import { gasto, grupo, pago } from '@/src/test-utils/dosTelefonos';
 import type { User } from '@/src/types/models';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
@@ -34,6 +35,8 @@ beforeEach(() => {
   useUserStore.setState({ users: [A, { id: 'b', name: 'Beto' } as User] });
   useGroupStore.setState({ groups: [grupo({ memberIds: ['a'] })] }); // B salió
   useExpenseStore.setState({ expenses: [gasto()] });
+  // Pagó su parte antes de irse: tocar el gasto es lo que descuadra (T-400).
+  usePaymentStore.setState({ payments: [pago('pb', 'g-viejo', 'b', 'a', 50_000)] });
   useArchiveStore.setState({ archivedIds: [], reasons: {} });
 });
 
@@ -67,6 +70,7 @@ it('borrar avisa después de la confirmación de siempre', async () => {
 
 it('restaurar desde Actividad avisa antes', async () => {
   useExpenseStore.setState({ expenses: [gasto({ isDeleted: true })] });
+  usePaymentStore.setState({ payments: [] }); // Borrado antes de que pagara.
   renderHook(() => useRestaurarConAviso(A)).result.current('e1');
   expect(titulos()).toEqual([AVISO]);
   expect(guardado().isDeleted).toBe(true);
