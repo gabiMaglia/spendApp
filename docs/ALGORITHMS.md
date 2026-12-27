@@ -109,6 +109,8 @@ Cualquier miembro puede registrar un pago, incluso en nombre de otro («De:»), 
 
 Roster: `miembros: {userId: {estado, at}}` se une por clave (gana el `at` mayor) y `memberIds` es derivado (`roster.ts`). Irse no borra los gastos de quien se fue: siguen ahí para los demás.
 
+**Cambios sobre quien ya salió (T-388, `saldoSinCobrar.ts`).** La edición y el borrado siguen libres. Antes de editar plata, borrar o restaurar un gasto que cambie el saldo de alguien que ya no está en el grupo, se avisa que esa diferencia no se va a poder cobrar ni pagar. Si el gasto o el roster cambian con el aviso abierto, no se escribe nada. Límite: sólo avisa en el teléfono que hace el cambio; los pagos no avisan.
+
 ## 8 · Traspaso a grupo nuevo — `groupCarryOver.ts`, `groupTraspaso.ts`
 
 Un grupo avisa a los 350 gastos y a los 450 no acepta uno más cargado a mano (`groupLimits.ts`, techo del sobre); las cuotas recurrentes se siguen creando y nada lo archiva solo (T-369). Traspasar crea un grupo nuevo con el mismo roster y **un `Expense` de traspaso por moneda con saldo**: los acreedores netos como `payers`, los deudores netos como `splits`. El viejo queda archivado de forma irrevocable y sus recurrentes pasan al nuevo como plantillas nuevas (§9). Traslada **lo que cada uno ve** (`saldosVisibles`, T-386): lo que le deben menos lo que debe contando sólo pares entre miembros vigentes, que siempre suma 0. Con saldos sanos es el neto de siempre. Si alguien que ya salió quedó con saldo (una edición o un borrado posterior), esa diferencia no se traslada. El gasto de traspaso compensa por persona: con tres o más, los pares pueden quedar repartidos distinto que en el viejo, pero el total de cada uno no cambia. Si los saldos no cerraran, el traspaso se cancela antes de escribir.
