@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView } from 'expo-camera';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,8 @@ import { useColors } from '@/src/skins/useSkin';
 
 type Props = {
   permitido: boolean;
+  /** Negado para siempre: el sistema ya no muestra el pedido. */
+  bloqueado: boolean;
   onPedirPermiso: () => void;
   scanned: boolean;
   onScanned: (r: { data: string }) => void;
@@ -18,7 +20,7 @@ type Props = {
 
 /** Pestaña «Escanear»: pedido de permiso o cámara con el marco y «Escanear de nuevo». */
 export function EscanerDeContacto({
-  permitido, onPedirPermiso, scanned, onScanned, onReescanear,
+  permitido, bloqueado, onPedirPermiso, scanned, onScanned, onReescanear,
 }: Props) {
   const { t } = useTranslation();
   const c = useColors();
@@ -28,14 +30,15 @@ export function EscanerDeContacto({
         <View style={styles.permBox}>
           <Ionicons name="camera-outline" size={48} color={c.textTertiary} />
           <Text style={[Typography.bodyM, { color: c.textSecondary, textAlign: 'center' }]}>
-            {t('contact.cam_permission')}
+            {t(bloqueado ? 'contact.cam_permission_blocked' : 'contact.cam_permission')}
           </Text>
           <Pressable
-            onPress={onPedirPermiso}
+            accessibilityRole="button"
+            onPress={bloqueado ? () => void Linking.openSettings() : onPedirPermiso}
             style={[styles.permBtn, { backgroundColor: c.brand.primary }]}
           >
             <Text style={[Typography.bodyM, { color: c.textOnBrand, fontWeight: '700' }]}>
-              {t('contact.grant_permission')}
+              {t(bloqueado ? 'contact.open_settings' : 'contact.grant_permission')}
             </Text>
           </Pressable>
         </View>

@@ -1,9 +1,7 @@
 import { Alert } from 'react-native';
-import { rehidratarTrasFusion } from '@/src/store/session';
 import type { TFunction } from 'i18next';
 
-import { clearGuestAccount, declineGuestMerge, pendingGuestAccountId, useAuthStore } from '@/src/store/authStore';
-import { mergeAccounts } from '@/src/store/accountLink';
+import { useAuthStore } from '@/src/store/authStore';
 import { probarOtroProveedor } from '@/src/screens/auth/directorio';
 
 type Auth = ReturnType<typeof useAuthStore.getState>;
@@ -92,30 +90,4 @@ export function accountIdFor(
   );
 }
 
-/**
- * Si este dispositivo tiene una cuenta invitada pendiente (T-101-bis), ofrece
- * fusionarla con la cuenta real recién resuelta — mismo mecanismo que T-042
- * (`mergeAccounts`), pero sin necesitar "probar" nada: pasar de invitado a una
- * cuenta real en el mismo aparato ya es la prueba.
- */
-export function ofrecerFusionDeInvitado(t: TFunction, accountId: string, label: string) {
-  const guestId = pendingGuestAccountId();
-  if (!guestId || guestId === accountId) return;
-
-  Alert.alert(
-    t('auth.guest_merge_title'),
-    t('auth.guest_merge_body', { account: label }),
-    [
-      { text: t('auth.guest_merge_no'), style: 'cancel', onPress: declineGuestMerge },
-      {
-        text: t('auth.guest_merge_yes'),
-        onPress: () => {
-          mergeAccounts(guestId, accountId);
-          clearGuestAccount();
-          // T-253: el cartel no bloquea, la cuenta ya está hidratada (vacía).
-          rehidratarTrasFusion(accountId);
-        },
-      },
-    ],
-  );
-}
+export { ofrecerFusionDeInvitado } from '@/src/screens/auth/fusionDeInvitado';

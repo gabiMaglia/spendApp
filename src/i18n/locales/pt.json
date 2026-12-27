@@ -589,6 +589,8 @@
     "share_link": "Compartilhar link de contato",
     "cam_permission": "Precisamos de acesso à câmera para escanear o QR.",
     "grant_permission": "Dar permissão",
+    "cam_permission_blocked": "A câmera está bloqueada para o HushSplit. Ative-a nos Ajustes para escanear o QR.",
+    "open_settings": "Abrir Ajustes",
     "scan_hint": "Aponte para o QR do seu contato",
     "rescan": "Escanear de novo",
     "unknown_qr_title": "QR não reconhecido",
