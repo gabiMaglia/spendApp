@@ -1,39 +1,66 @@
-import { ausentesAfectados } from '@/src/algorithms/saldoSinCobrar';
-import { gasto } from '@/src/test-utils/dosTelefonos';
-import type { Expense } from '@/src/types/models';
+import { dejaSinExplicar } from '@/src/algorithms/saldoSinCobrar';
+import { restaurarAlias } from '@/src/store/identityAlias';
+import { useAuthStore } from '@/src/store/authStore';
+import { gasto, grupo, pago } from '@/src/test-utils/dosTelefonos';
+import type { Expense, Payment } from '@/src/types/models';
+
+jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
 
 const partes = (amount: number, ids: string[]) =>
   ids.map(userId => ({ userId, amount: amount / ids.length, isPaid: false }));
 const base = gasto({ amount: 90000, splits: partes(90000, ['a', 'b', 'c']) });
-const miembros = ['a', 'b']; // c ya salió
+const sinC = grupo({ memberIds: ['a', 'b'] }); // c ya salió
 const con = (over: Partial<Expense>): Expense => ({ ...base, ...over });
+const saldado = [pago('pb', 'g-viejo', 'b', 'a', 30000), pago('pc', 'g-viejo', 'c', 'a', 30000)];
+
+const avisa = (despues: Expense, { antes = base, g = sinC, payments = saldado as Payment[] } = {}) =>
+  dejaSinExplicar(g, { groups: [g], expenses: [antes], payments }, despues);
 
 it.each([
   ['cambiar el monto', con({ amount: 60000, splits: partes(60000, ['a', 'b', 'c']) })],
   ['borrar', con({ isDeleted: true })],
   ['sacarlo del reparto', con({ splits: partes(90000, ['a', 'b']) })],
-  ['cambiar la moneda', con({ currency: 'USD' })],
-])('%s avisa: cambia el saldo de quien ya no está', (_t, despues) => {
-  expect(ausentesAfectados(miembros, base, despues)).toEqual(['c']);
+  // C queda con el mismo neto, pero ahora le debe a otro: aparecen 300 sin deuda.
+  ['cambiar quién pagó', con({ paidById: 'b' })],
+])('%s avisa y nombra a quien ya no está', (_t, despues) => {
+  expect(avisa(despues)).toEqual(['c']);
 });
 
 it('restaurar uno borrado avisa', () => {
-  expect(ausentesAfectados(miembros, con({ isDeleted: true }), base)).toEqual(['c']);
-});
-
-it('también cuando quien ya no está es el pagador', () => {
-  expect(ausentesAfectados(['b', 'c'], base, con({ isDeleted: true }))).toEqual(['a']);
+  expect(avisa(base, { antes: con({ isDeleted: true }), payments: [] })).toEqual(['c']);
 });
 
 it.each([
   ['la descripción, la foto o la categoría', con({ description: 'otra', category: 'other', receiptImageUri: 'f' })],
-  ['un cambio que deja igual su parte', con({ splits: [
+  ['los otros sin tocar su parte ni quién pagó', con({ splits: [
     { userId: 'a', amount: 20000, isPaid: false }, { userId: 'b', amount: 40000, isPaid: false },
     { userId: 'c', amount: 30000, isPaid: false }] })],
 ])('cambiar %s no avisa', (_t, despues) => {
-  expect(ausentesAfectados(miembros, base, despues)).toEqual([]);
+  expect(avisa(despues)).toEqual([]);
 });
 
 it('con todos en el grupo no avisa', () => {
-  expect(ausentesAfectados(['a', 'b', 'c'], base, con({ isDeleted: true }))).toEqual([]);
+  const g = grupo({ memberIds: ['a', 'b', 'c'] });
+  expect(avisa(con({ paidById: 'b' }), { g })).toEqual([]);
+  expect(avisa(con({ isDeleted: true }), { g })).toEqual([]);
+});
+
+it('los centavos del redondeo entre varios pagadores no avisan', () => {
+  const antes = gasto({
+    amount: 100, payers: [{ userId: 'a', amount: 33 }, { userId: 'b', amount: 67 }],
+    splits: [{ userId: 'a', amount: 33, isPaid: false }, { userId: 'b', amount: 34, isPaid: false },
+      { userId: 'c', amount: 33, isPaid: false }],
+  });
+  const despues = { ...antes, payers: [{ userId: 'a', amount: 34 }, { userId: 'b', amount: 66 }] };
+  expect(avisa(despues, { antes, payments: [] })).toEqual([]);
+});
+
+it('un id viejo mío no cuenta como alguien que salió', () => {
+  useAuthStore.setState({ currentUser: { id: 'a' } as never });
+  restaurarAlias(['a-viejo']);
+  const antes = con({ paidById: 'a-viejo', splits: partes(90000, ['a-viejo', 'b']) });
+  expect(avisa({ ...antes, isDeleted: true }, { antes, payments: [] })).toEqual([]);
+  // Y al avisar por otro, a mí no se me nombra.
+  const conC = con({ paidById: 'a-viejo', splits: partes(90000, ['a-viejo', 'b', 'c']) });
+  expect(avisa({ ...conC, isDeleted: true }, { antes: conC, payments: [] })).toEqual(['c']);
 });

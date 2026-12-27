@@ -109,7 +109,7 @@ Cualquier miembro puede registrar un pago, incluso en nombre de otro («De:»), 
 
 Roster: `miembros: {userId: {estado, at}}` se une por clave (gana el `at` mayor) y `memberIds` es derivado (`roster.ts`). Irse no borra los gastos de quien se fue: siguen ahí para los demás.
 
-**Cambios sobre quien ya salió (T-388, `saldoSinCobrar.ts`).** La edición y el borrado siguen libres. Antes de editar plata, borrar o restaurar un gasto que cambie el saldo de alguien que ya no está en el grupo, se avisa que esa diferencia no se va a poder cobrar ni pagar. Si el gasto o el roster cambian con el aviso abierto, no se escribe nada. Límite: sólo avisa en el teléfono que hace el cambio; los pagos no avisan.
+**Cambios sobre quien ya salió (T-388, `saldoSinCobrar.ts`).** La edición y el borrado siguen libres. Antes de editar plata, borrar o restaurar un gasto que cambie, para algún miembro, la diferencia entre su neto y lo que muestran sus deudas (`dejaSinExplicar`; el monto, el pagador o el reparto de alguien que ya no está; los centavos del redondeo no cuentan), se avisa que esa diferencia no se va a poder cobrar ni pagar. Si el gasto o el roster cambian con el aviso abierto, no se escribe nada. Límite: sólo avisa en el teléfono que hace el cambio; los pagos no avisan.
 
 ## 8 · Traspaso a grupo nuevo — `groupCarryOver.ts`, `groupTraspaso.ts`
 
