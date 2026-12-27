@@ -63,30 +63,23 @@ export type DeleteJournal = {
   intentosSinSesion?: number;
 };
 
-/** Uno por cuenta (T-352): borrar otra con uno pendiente no lo puede pisar. */
-const claveDe = (accountId: string) => `${KEY}/${accountId}`;
-
-function leer(clave: string): DeleteJournal | null {
-  const raw = storage.getString(clave);
-  if (!raw) return null;
+/**
+ * Uno por cuenta (T-352): borrar otra con uno pendiente no lo puede pisar. Van
+ * en una lista bajo la misma clave, para que ninguna clave nombre a la cuenta.
+ * Las versiones anteriores guardaban ahí uno solo, suelto.
+ */
+export function readJournals(): DeleteJournal[] {
+  const raw = storage.getString(KEY);
+  if (!raw) return [];
   try {
-    const j = JSON.parse(raw) as DeleteJournal;
+    const v = JSON.parse(raw) as DeleteJournal | DeleteJournal[];
     // Un diario corrupto se descarta en vez de trabar el arranque para siempre:
     // lo peor que pasa es que queden sobres hasta el TTL de 30 días.
-    return j && typeof j.accountId === 'string' && Array.isArray(j.pendientes) ? j : null;
+    return (Array.isArray(v) ? v : [v])
+      .filter(j => !!j && typeof j.accountId === 'string' && Array.isArray(j.pendientes));
   } catch {
-    return null;
+    return [];
   }
-}
-
-/** Todos, incluido el de versiones anteriores, que vivía en `KEY` a secas. */
-export function readJournals(): DeleteJournal[] {
-  const propios = storage.getAllKeys()
-    .filter(k => k.startsWith(`${KEY}/`))
-    .map(leer)
-    .filter((j): j is DeleteJournal => !!j);
-  const anterior = leer(KEY);
-  return anterior && !propios.some(j => j.accountId === anterior.accountId) ? [anterior, ...propios] : propios;
 }
 
 /** El de una cuenta; sin ella, cualquiera (¿queda algo por hacer?). */
@@ -97,15 +90,17 @@ export function readJournal(accountId?: string): DeleteJournal | null {
 export const hayCuentaPendienteEnServidor = (): boolean =>
   readJournals().some(j => j.cuentaEnServidor === 'pendiente');
 
+function guardarLista(lista: DeleteJournal[]): void {
+  if (lista.length === 0) storage.delete(KEY);
+  else storage.set(KEY, JSON.stringify(lista));
+}
+
 export function writeJournal(j: DeleteJournal): void {
-  storage.set(claveDe(j.accountId), JSON.stringify(j));
-  if (leer(KEY)?.accountId === j.accountId) storage.delete(KEY);
+  const otros = readJournals().filter(o => o.accountId !== j.accountId);
+  guardarLista([...otros, j]);
 }
 
 /** Sin cuenta, se van todos. */
 export function clearJournal(accountId?: string): void {
-  for (const k of storage.getAllKeys()) {
-    if (k !== KEY && !k.startsWith(`${KEY}/`)) continue;
-    if (!accountId || leer(k)?.accountId === accountId) storage.delete(k);
-  }
+  guardarLista(accountId ? readJournals().filter(j => j.accountId !== accountId) : []);
 }
