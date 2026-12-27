@@ -26,5 +26,6 @@ export function usePersonalDebtsAndGroups() {
     sinConvertirAFavor: deben.unconverted,
     sinConvertirEnContra: debo.unconverted,
     deudasPendientes: loading && (deben.pending || debo.pending),
+    meDebenPendiente: loading && deben.pending,
   };
 }

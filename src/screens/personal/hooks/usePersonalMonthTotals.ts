@@ -46,18 +46,21 @@ export function usePersonalMonthTotals(activeMonth: string) {
   const pendientes = [...expense.unconverted, ...group.unconverted, ...carryNeg.unconverted];
   const pendientesAFavor = [...income.unconverted, ...carryPos.unconverted];
 
-  // T-109: cualquiera de los baldes que compone "Gastado"/"Disponible" puede
-  // haber quedado afuera por falta de cache (no por tasa ausente) — mientras
-  // el fetch siga en vuelo, los dos montos muestran `--` en vez de un total
-  // parcial que después salta al real.
-  const personalPending = fxLoading
-    && (income.pending || expense.pending || group.pending || carryPos.pending || carryNeg.pending);
+  // T-109 / T-351: una cifra con un balde sin cotizar, y el pedido en vuelo,
+  // muestra `--`. Cada una mira sólo los baldes que la componen.
+  const pendiente = {
+    ingreso: fxLoading && income.pending,
+    personal: fxLoading && expense.pending,
+    grupos: fxLoading && group.pending,
+    gastado: fxLoading && (expense.pending || group.pending || carryNeg.pending),
+    aFavor: fxLoading && (income.pending || carryPos.pending),
+  };
 
   return {
     cur, monthEntries, entriesOrdenadas,
     totalIncome, totalExpense, totalGroup, totalSpent,
     positiveCarryover, negativeCarryover,
-    pendientes, pendientesAFavor, personalPending,
+    pendientes, pendientesAFavor, pendiente,
     cargandoCotizaciones: fxLoading,
   };
 }
