@@ -167,26 +167,26 @@ describe('traspasos', () => {
     expect(activas()).toEqual([nuevo]);
   });
 
-  it('el nuevo en el archivo y el viejo posterior: lo mismo', async () => {
+  // Un anterior existe antes que su sucesor: un respaldo real con el nuevo trae
+  // también el viejo, así que uno que sólo está en el teléfono se trata como en dev.
+  it('el nuevo en el archivo y el viejo no: el viejo se va con sus registros', async () => {
     await sembrar('viejo');
     const nuevo = await traspasar();
-    const antes = deudas(nuevo);
     const archivo = buildBackup();
-    // El viejo no está en el archivo: se entró a él después.
-    const sinViejo = {
+    const antes = deudas(nuevo);
+    // Cargado en el viejo después del traspaso: se ve como residuo en el nuevo.
+    useExpenseStore.getState().mergeExpenses([gasto('tarde', 'viejo')]);
+    expect(deudas(nuevo)).toEqual(['ana>yo:1900']);
+
+    applyBackup({
       ...archivo,
       groups: archivo.groups.filter(g => g.id !== 'viejo'),
       expenses: archivo.expenses.filter(e => e.groupId !== 'viejo'),
       payments: archivo.payments.filter(p => p.groupId !== 'viejo'),
-      archived: { ids: [], reasons: {} },
-    };
+    });
 
-    applyBackup(sinViejo);
-
-    expect(foto('viejo').archivado).toBe('limit');
+    expect(foto('viejo')).toMatchObject({ grupo: undefined, gastos: [], pagos: [] });
     expect(deudas(nuevo)).toEqual(antes);
-    expect(deudas('viejo')).toEqual([]);
-    expect(activas()).toEqual([nuevo]);
   });
 });
 

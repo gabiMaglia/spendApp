@@ -31,8 +31,8 @@ export { BACKUP_FORMAT, BACKUP_VERSION, parseBackup, type BackupFile };
  * Backup completo `.hushsplit`: exporta TODOS los datos locales a un archivo JSON
  * versionado y los re-importa con semántica **RESTORE**: lo que está en el
  * archivo queda como en él (revierte cambios, descarta lo agregado después),
- * salvo los grupos que no figuran, que se conservan. Decisión PO 2026-07-21,
- * cambiada el 2026-12-27 (T-346).
+ * salvo los grupos creados después de exportarlo, que se conservan; uno de otra
+ * cuenta sólo agrega. Decisión PO 2026-07-21, cambiada el 2026-12-27 (T-346).
  *
  * También refresca `authStore.currentUser` (de donde sale el nombre del perfil)
  * con el registro del usuario de sesión que venga en el backup.
@@ -160,7 +160,7 @@ export function serializeBackup(backup: BackupFile): string {
 
 /**
  * Restaura el contenido del backup. Lo que está en el archivo REEMPLAZA a lo
- * local; los grupos que no están en él se conservan enteros (T-346).
+ * local; qué se conserva y qué entra lo decide `backupConservados.ts` (T-346).
  * Técnica: dejar en cada colección sólo lo conservado y `mergeXxx` lo del
  * archivo encima, sin agregar métodos nuevos a los stores. Lo conservado está en
  * el disco de antes y en el de después: un corte a mitad no lo pierde.

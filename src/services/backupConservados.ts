@@ -1,8 +1,7 @@
 /**
- * T-346: restaurar conserva los grupos que no están en el archivo (creados, o a
- * los que se entró, después de exportarlo); con un respaldo ajeno, todos los
- * míos. Acá se decide qué del teléfono se queda y qué del archivo no puede
- * caerle encima.
+ * T-346: con un respaldo propio (o v1), lo que está en el archivo queda como en
+ * él y se conserva lo que no se mete en eso; uno ajeno sólo agrega. Acá se
+ * decide qué del teléfono se queda y qué entra del archivo.
  */
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
@@ -23,34 +22,64 @@ export function esRespaldoAjeno(backup: BackupFile): boolean {
 }
 
 /**
- * Los que el archivo no toca. Incluye toda la cadena de grupos anteriores
- * (traspaso) que ya lo eran en el teléfono: su saldo es parte del conservado.
+ * Con un ajeno, todos los míos. Si no, los que no están en el archivo, salvo los
+ * que cuelgan (por la marca, directo o en cadena) de uno que sí está: un
+ * anterior existe antes que su sucesor, así que un respaldo real con el sucesor
+ * lo trae; el que no viene lo puso otro archivo. A los que quedan se suman sus
+ * anteriores: su saldo es parte del de ellos.
  */
 function gruposConservados(backup: BackupFile, locales: readonly Group[]): Group[] {
+  if (esRespaldoAjeno(backup)) return [...locales];
   const enArchivo = new Set(backup.groups.map(g => g.id));
-  const ajeno = esRespaldoAjeno(backup);
-  const ids = new Set(locales.filter(g => ajeno || !enArchivo.has(g.id)).map(g => g.id));
-  const anterior = (g: Group) => !ids.has(g.id) && ids.has(g.supersededByGroupId ?? '');
+  const marcas = new Map(locales.map(g => [g.id, g.supersededByGroupId]));
+  const cuelgaDelArchivo = (id: string) => {
+    const vistos = new Set([id]);
+    for (let m = marcas.get(id); m && !vistos.has(m); m = marcas.get(m)) {
+      if (enArchivo.has(m)) return true;
+      vistos.add(m);
+    }
+    return false;
+  };
+
+  const ids = new Set(
+    locales.filter(g => !enArchivo.has(g.id) && !cuelgaDelArchivo(g.id)).map(g => g.id));
+  const anterior = (g: Group) =>
+    enArchivo.has(g.id) && !ids.has(g.id) && ids.has(g.supersededByGroupId ?? '');
   for (let nuevos = locales.filter(anterior); nuevos.length > 0; nuevos = locales.filter(anterior)) {
     for (const g of nuevos) ids.add(g.id);
   }
   return locales.filter(g => ids.has(g.id));
 }
 
+/**
+ * Los grupos del archivo que entran, y los ids donde no entra nada suyo. El
+ * respaldo no va firmado, así que una marca suya nunca apunta a un grupo que ya
+ * se queda: le sumaría su deuda.
+ */
+function delRespaldo(backup: BackupFile, locales: readonly Group[], ids: ReadonlySet<string>) {
+  const marcas = new Map(locales.map(g => [g.id, g.supersededByGroupId]));
+  const ajeno = esRespaldoAjeno(backup);
+  // Un ajeno tampoco trae el sucesor de un grupo mío: vaciaría el mío.
+  const cerrados = new Set([...ids, ...(ajeno ? [...marcas.values()].filter(m => m !== undefined) : [])]);
+  const entran = backup.groups.filter(g => !cerrados.has(g.id));
+  const nuevos = new Set(entran.map(g => g.id));
+  const enArchivo = new Set(backup.groups.map(g => g.id));
+
+  const marcaDe = ({ id, supersededByGroupId: delArchivo }: Group) => {
+    if (ajeno) return nuevos.has(delArchivo ?? '') ? delArchivo : undefined;
+    // La mía sigue mientras el archivo no traiga al sucesor.
+    const mia = marcas.get(id);
+    if (mia && !enArchivo.has(mia)) return mia;
+    return ids.has(delArchivo ?? '') ? undefined : delArchivo;
+  };
+  return { cerrados, grupos: entran.map(g => ({ ...g, supersededByGroupId: marcaDe(g) })) };
+}
+
 export function separarLoConservado(backup: BackupFile) {
   const locales = useGroupStore.getState().groups;
   const groups = gruposConservados(backup, locales);
   const ids = new Set(groups.map(g => g.id));
-
-  // La marca local no se borra ni se pisa (como en el merge). La del archivo no
-  // puede apuntar a un conservado: sumaría su deuda ahí, y el respaldo no va
-  // firmado. Las relaciones que ya estaban son de grupos conservados.
-  const marcas = new Map(locales.filter(g => g.supersededByGroupId).map(g => [g.id, g.supersededByGroupId]));
-  const delArchivo: Group[] = backup.groups.filter(g => !ids.has(g.id)).map(g => ({
-    ...g,
-    supersededByGroupId: marcas.get(g.id)
-      ?? (ids.has(g.supersededByGroupId ?? '') ? undefined : g.supersededByGroupId),
-  }));
+  const { cerrados, grupos } = delRespaldo(backup, locales, ids);
 
   const expenses = useExpenseStore.getState().expenses.filter(e => ids.has(e.groupId));
   const gastos = new Set(expenses.map(e => e.id));
@@ -73,21 +102,21 @@ export function separarLoConservado(backup: BackupFile) {
   const users = useUserStore.getState().users.filter(u => ajeno || personas.has(u.id));
   const mios = new Set(users.map(u => u.id));
 
-  // Nada del archivo entra en un grupo conservado ni pisa un registro suyo: un
-  // archivo ajeno o editado escribiría en un grupo que no es el suyo.
+  // Nada del archivo entra en un grupo cerrado ni pisa un registro de los míos.
   const propios = new Set([...expenses, ...payments, ...recurring, ...comments].map(r => r.id));
-  const entra = (r: { id: string; groupId: string }) => !ids.has(r.groupId) && !propios.has(r.id);
+  const entra = (r: { id: string; groupId: string }) => !cerrados.has(r.groupId) && !propios.has(r.id);
+  const fuera = new Set([...gastos, ...backup.expenses.filter(e => !entra(e)).map(e => e.id)]);
 
   return {
     ids,
     personas,
     conservado: { groups, expenses, payments, recurring, comments, users },
     archivo: {
-      groups: delArchivo,
+      groups: grupos,
       expenses: backup.expenses.filter(entra),
       payments: backup.payments.filter(entra),
       recurring: (backup.recurring ?? []).filter(entra),
-      comments: (backup.comments ?? []).filter(c => !gastos.has(c.expenseId) && !propios.has(c.id)),
+      comments: (backup.comments ?? []).filter(c => !fuera.has(c.expenseId) && !propios.has(c.id)),
       users: backup.users.filter(u => !personas.has(u.id) && !mios.has(u.id)),
     },
   };

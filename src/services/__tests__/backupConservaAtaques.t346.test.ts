@@ -2,18 +2,19 @@
  * T-346: lo que un archivo (sin firma) no puede hacerle a un grupo conservado.
  * Stores reales; el motor, mockeado.
  */
-import { buildBackup, applyBackup } from '@/src/services/backup';
+import { buildBackup, applyBackup, type BackupFile } from '@/src/services/backup';
 import { traspasarGrupo } from '@/src/services/groupTraspaso';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useUserStore } from '@/src/store/userStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
+import { useCommentStore } from '@/src/store/commentStore';
 import { useAuthStore } from '@/src/store/authStore';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import type { Expense, Group } from '@/src/types/models';
 import {
-  YO, persona, grupo, gasto, pago, sembrar, foto, exportar, restaurar, deudas, traspasar, prepararTelefono,
+  YO, persona, grupo, gasto, pago, comentario, sembrar, foto, exportar, restaurar, deudas, traspasar, prepararTelefono,
 } from '@/src/test-utils/restaurarRespaldo';
 
 jest.mock('@/src/sync/motor/relayEngine', () => ({
@@ -216,5 +217,114 @@ describe('restaurar con un traspaso de por medio', () => {
     restaurar(archivo);
 
     expect(foto('viejo').grupo!.supersededByGroupId).toBe('todavia-no');
+  });
+});
+
+describe('restaurar mi respaldo real limpia lo que metió un archivo', () => {
+  const fantasma = (id: string, sucesor: string) => grupo(id, ['ana', 'beto'], { supersededByGroupId: sucesor });
+  const deudaEnorme = (groupId: string) => gasto(`${groupId}-deuda`, groupId, {
+    amount: 500000, paidById: 'ana', splits: [{ userId: YO, amount: 500000, isPaid: false }],
+  });
+  const con = (base: BackupFile, grupos: Group[], over: Partial<BackupFile> = {}): BackupFile => ({
+    ...base, ...over,
+    groups: [...base.groups, ...grupos], expenses: [...base.expenses, ...grupos.map(g => deudaEnorme(g.id))],
+  });
+  const cadenas = {
+    'un fantasma': [fantasma('fantasma', 'mio')],
+    'una cadena': [fantasma('fantasma', 'mio'), fantasma('fantasma2', 'fantasma')],
+  };
+
+  describe.each(Object.entries(cadenas))('con %s', (_, fantasmas) => {
+    it.each([['v1', undefined], ['propio falsificado', YO]])('metido por un %s', async (_v, ownerId) => {
+      await sembrar('mio');
+      const real = buildBackup();
+      const antes = deudas('mio');
+      applyBackup(con(real, fantasmas, { ownerId }));
+
+      applyBackup(real);
+
+      expect(deudas('mio')).toEqual(antes);
+      for (const f of fantasmas) expect(foto(f.id)).toMatchObject({ grupo: undefined, gastos: [] });
+    });
+
+    it('metido por un ajeno cuando todavía no tenía el grupo', async () => {
+      await sembrar('mio');
+      const real = buildBackup();
+      const antes = deudas('mio');
+      prepararTelefono();
+      applyBackup(con(real, fantasmas, { ownerId: 'otra-cuenta' }));
+
+      applyBackup(real);
+
+      expect(deudas('mio')).toEqual(antes);
+      for (const f of fantasmas) expect(foto(f.id).grupo).toBeUndefined();
+    });
+  });
+
+  it('el fantasma colgado de un anterior que sí está en el archivo también se va', async () => {
+    await sembrar('viejo');
+    const real = buildBackup();
+    const nuevo = await traspasar();
+    const antes = deudas(nuevo);
+    useGroupStore.getState().mergeGroups([fantasma('fantasma', 'viejo')]);
+    useExpenseStore.getState().mergeExpenses([deudaEnorme('fantasma')]);
+
+    applyBackup(real);
+
+    expect(deudas(nuevo)).toEqual(antes);
+    expect(foto('fantasma').grupo).toBeUndefined();
+  });
+
+  it('una marca falsa entre dos grupos míos se va con el respaldo real', async () => {
+    await sembrar('uno');
+    await sembrar('dos');
+    const real = buildBackup();
+    const antes = [deudas('uno'), deudas('dos')];
+    applyBackup({
+      ...real,
+      groups: real.groups.map(g => (g.id === 'uno' ? { ...g, supersededByGroupId: 'dos' } : g)),
+    });
+    expect(deudas('uno')).toEqual([]);
+
+    applyBackup(real);
+
+    expect([deudas('uno'), deudas('dos')]).toEqual(antes);
+    expect(foto('uno').grupo!.supersededByGroupId).toBeUndefined();
+    expect(foto('uno').archivado).toBeNull();
+  });
+});
+
+describe('un ajeno no me trae el sucesor de un grupo mío', () => {
+  it.each(['inventado', 'real'])('%s: mi grupo no se vacía ni se archiva', async () => {
+    await sembrar('viejo');
+    useGroupStore.getState().updateGroup('viejo', { supersededByGroupId: 'sucesor' });
+    const antes = [deudas('viejo'), foto('viejo')];
+
+    applyBackup({
+      ...buildBackup(), ownerId: 'otra-cuenta',
+      groups: [grupo('sucesor', [YO, 'ana'], { createdAt: 50 }), grupo('otro')],
+      expenses: [gasto('suyo', 'sucesor'), gasto('de-otro', 'otro')],
+      payments: [pago('suyo-p', 'sucesor')], recurring: [], comments: [comentario('suyo-c', 'suyo')],
+    });
+
+    expect([deudas('viejo'), foto('viejo')]).toEqual(antes);
+    expect(foto('sucesor')).toMatchObject({ grupo: undefined, gastos: [], pagos: [] });
+    expect(useCommentStore.getState().comments.map(c => c.id)).not.toContain('suyo-c');
+    expect(foto('otro').gastos).toHaveLength(1);
+  });
+
+  it('una marca suya sólo vale si el destino entra en la misma importación', async () => {
+    const vacio = buildBackup();
+
+    applyBackup({
+      ...vacio, ownerId: 'otra-cuenta',
+      groups: [
+        grupo('a', ['ana'], { supersededByGroupId: 'b' }), grupo('b', ['ana']),
+        grupo('c', ['ana'], { supersededByGroupId: 'no-viene' }),
+      ],
+    });
+
+    expect(foto('a').grupo!.supersededByGroupId).toBe('b');
+    expect(foto('c').grupo!.supersededByGroupId).toBeUndefined();
   });
 });
