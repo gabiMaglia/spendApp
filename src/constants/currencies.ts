@@ -96,6 +96,15 @@ let idiomaDeSalida: AppLang = 'es';
  */
 export function setFormatLanguage(lang: AppLang): void {
   idiomaDeSalida = lang;
+  oyentesDeIdioma.forEach(avisar => avisar());
+}
+
+const oyentesDeIdioma = new Set<() => void>();
+
+/** Para los hooks: el compilador de React no ve que la variable cambió (T-375). */
+export function subscribeFormatLanguage(avisar: () => void): () => void {
+  oyentesDeIdioma.add(avisar);
+  return () => { oyentesDeIdioma.delete(avisar); };
 }
 
 export function getFormatLanguage(): AppLang {

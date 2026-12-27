@@ -5,10 +5,10 @@ import { totalAdeudado } from '@/src/algorithms/repartoSaldo';
 import { deudasDelGrupo, deudaEntre } from '@/src/algorithms/deudasDelGrupo';
 import { acreedoresSinCompensar } from '@/src/algorithms/saldoSinCompensar';
 import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
-import { useGroupStore } from '@/src/store/groupStore';
 import type { Balance, Expense, Group, Payment } from '@/src/types/models';
 import { balancesEnMoneda } from '@/src/screens/settle/saldoDeGrupo';
 import { esYo } from '@/src/store/identityAlias';
+import { useGruposParaDeudas } from '@/src/store/gruposParaDeudas';
 
 /**
  * Cuánto se debe en el grupo elegido y entre el par elegido, y el autollenado
@@ -27,7 +27,7 @@ export function useDeudaDelPar({
   currentUserId: string;
   setAmountMinor: (minor: number) => void;
 }) {
-  const groups = useGroupStore(s => s.groups);
+  const groups = useGruposParaDeudas();
   const balancesDelGrupo = useMemo<Balance[]>(
     () => balancesEnMoneda(group, allExpenses, allPayments, currency, groups),
     [group, allExpenses, allPayments, currency, groups],

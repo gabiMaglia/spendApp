@@ -8,12 +8,12 @@ import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { useSkinTokens } from '@/src/skins/useSkin';
 import { BandRow } from '@/src/components/Band';
-import { formatMoney } from '@/src/constants/currencies';
 import type { PersonalEntry } from '@/src/types/models';
 import { descripcionDeEntrada } from '@/src/screens/personal/utils/descripcionDeEntrada';
 import { motivoDeBloqueo } from '@/src/screens/personal/utils/bloqueoDeEntrada';
 import { useUserStore } from '@/src/store/userStore';
 import i18n from '@/src/i18n';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 const ENTRY_KIND_META = {
   expense:         { icon: 'trending-down-outline' as const, labelKey: 'personal.kind_expense' },
@@ -31,6 +31,7 @@ const ENTRY_KIND_META = {
 export const EntryRow = React.memo(function EntryRow({
   entry, onRemove, last,
 }: { entry: PersonalEntry; onRemove: (entry: PersonalEntry) => void; last?: boolean }) {
+  const { formatMoney, formatDate } = useFormatos();
   const skin = useSkinTokens();
   const { t } = useTranslation();
   const c = skin.colors;
@@ -42,7 +43,7 @@ export const EntryRow = React.memo(function EntryRow({
   const isReadOnly  = motivoDeBloqueo(entry) !== null;
   // T-229: los pagos se nombran por la contraparte, que no se guarda como texto.
   const nombre = useUserStore(s => (entry.counterpartId ? s.getUserName(entry.counterpartId) : ''));
-  const dateLabel   = new Date(entry.date).toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' });
+  const dateLabel   = formatDate(entry.date, { day: 'numeric', month: 'short' });
 
   // T-137: el ÍCONO es acción/categoría, no un monto — va en azul de marca
   // (mismo criterio que el FAB secundario de Ingreso). El monto en sí

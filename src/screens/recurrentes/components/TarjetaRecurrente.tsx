@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 
 import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney } from '@/src/constants/currencies';
 import { ActionButton } from '@/src/components/ActionButton';
 import { Band, BandRow } from '@/src/components/Band';
 import { CategoryIcon } from '@/src/components/CategoryIcon';
@@ -13,7 +12,7 @@ import { proximaCuota } from '@/src/algorithms/recurrentes';
 import { puedePausar } from '@/src/services/recurrentes';
 import type { Recurrente } from '@/src/screens/recurrentes/hooks/useRecurrentes';
 import type { RecurringExpense } from '@/src/types/models';
-import i18n from '@/src/i18n';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 export function TarjetaRecurrente({
   item: { plantilla, grupo, archivado }, userId, onAlternar, onCancelar,
@@ -23,6 +22,7 @@ export function TarjetaRecurrente({
   onAlternar: (p: RecurringExpense) => void;
   onCancelar: (p: RecurringExpense) => void;
 }) {
+  const { formatMoney, formatDate } = useFormatos();
   const c = useColors();
   const { t } = useTranslation();
   const proxima = proximaCuota(plantilla, Date.now());
@@ -30,7 +30,7 @@ export function TarjetaRecurrente({
     : archivado ? t('recurrentes.group_archived')
     : proxima === null ? t('recurrentes.ended')
     : t('recurrentes.next', {
-        date: new Date(proxima).toLocaleDateString(i18n.language, { day: 'numeric', month: 'short', year: 'numeric' }),
+        date: formatDate(proxima, { day: 'numeric', month: 'short', year: 'numeric' }),
       });
   const frecuencia = t(`recurrence.${plantilla.rule.frequency}`);
 

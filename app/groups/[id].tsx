@@ -34,6 +34,7 @@ import { BotonesDeGrupo } from '@/src/screens/groupDetail/components/BotonesDeGr
 import { SaldoPendienteDeGrupo } from '@/src/screens/groupDetail/components/SaldoPendienteDeGrupo';
 import { MenuDeGrupo } from '@/src/screens/groupDetail/components/MenuDeGrupo';
 import { HojaDeTraspaso } from '@/src/screens/groupDetail/components/HojaDeTraspaso';
+import { useGruposParaDeudas } from '@/src/store/gruposParaDeudas';
 
 export default function GroupDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -53,7 +54,7 @@ export default function GroupDetailScreen() {
   // acá dentro: no se puede cargar ni un gasto más (guard de `expense/new.tsx`).
   const grupoArchivado = useGrupoArchivado(group?.id);
   const allExpenses  = useExpenseStore(s => s.expenses);
-  const allGroups    = useGroupStore(s => s.groups);
+  const allGroups    = useGruposParaDeudas();
 
   const allPayments = usePaymentStore(s => s.payments);
   const getUserName = useNombres();

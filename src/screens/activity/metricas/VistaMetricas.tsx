@@ -9,13 +9,13 @@ import { Segmented } from '@/src/components/Band';
 import { NavegadorDeMes } from '@/src/components/NavegadorDeMes';
 import { mesAnteriorDe, semanaDe } from '@/src/algorithms/metricasDelMes';
 import { useMetricas } from '@/src/screens/activity/hooks/useMetricas';
-import { monthLabel } from '@/src/utils/monthLabel';
 import { esYo } from '@/src/store/identityAlias';
 import { BloqueLoQueTeToco } from '@/src/screens/activity/metricas/BloqueLoQueTeToco';
 import { BloqueCategorias } from '@/src/screens/activity/metricas/BloqueCategorias';
 import { BloqueSemanas } from '@/src/screens/activity/metricas/BloqueSemanas';
 import { BloqueQuienPone } from '@/src/screens/activity/metricas/BloqueQuienPone';
 import { useNombres } from '@/src/store/selectors';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Vista «Métricas» de Actividad (T-308): un mes, UNA moneda por vez (nunca se
@@ -23,6 +23,7 @@ import { useNombres } from '@/src/store/selectors';
  * Métricas activo, así no pesa sobre el feed.
  */
 export function VistaMetricas() {
+  const { monthLabel } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
   const getUserName = useNombres();

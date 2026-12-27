@@ -6,7 +6,11 @@ import { nombreDeGrupoEnConflicto, type Notice } from './syncNotices';
 import { resumirAvisos } from './resumirAvisos';
 
 /** Texto del aviso. Sin strings sueltos: todo pasa por i18n (es/en/pt). */
-export function textFor(notice: Notice): { title: string; body: string } {
+export function textFor(
+  notice: Notice,
+  // En pantalla se pasa el de `useFormatos()`: así el cambio de idioma rehace el texto (T-375).
+  money: typeof formatMoney = formatMoney,
+): { title: string; body: string } {
   const t = i18n.t.bind(i18n);
   switch (notice.kind) {
     case 'expenses':
@@ -31,7 +35,7 @@ export function textFor(notice: Notice): { title: string; body: string } {
         // aviso convertido diría un número que no coincide con el pago real.
         body: t('notifications.settled', {
           name: '',
-          amount: formatMoney(notice.amount, notice.currency),
+          amount: money(notice.amount, notice.currency),
         }).trim(),
       };
     case 'clock_off':

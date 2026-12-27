@@ -7,7 +7,8 @@ import { Spacing } from '@/src/constants/spacing';
 import { useSkinTokens } from '@/src/skins/useSkin';
 import { MarmolPill } from '@/src/components/skin/MarmolPill';
 import { hapticSeleccionar } from '@/src/utils/haptics';
-import { monthLabel, nextMonth, prevMonth } from '@/src/utils/monthLabel';
+import { nextMonth, prevMonth } from '@/src/utils/monthLabel';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Navegador de mes de Personal y de Métricas (T-308) — mármol de fondo, patrón
@@ -22,6 +23,7 @@ export function NavegadorDeMes({
   onChangeMonth: (month: string) => void;
   testID?: string;
 }) {
+  const { monthLabel } = useFormatos();
   const { t } = useTranslation();
   const skin = useSkinTokens();
   const c = skin.colors;

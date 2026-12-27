@@ -7,15 +7,16 @@ import { useTranslation } from 'react-i18next';
 import { DetailHeader, useRellenoDetailHeader } from '@/src/components/CollapsibleHeader';
 import { useColors } from '@/src/skins/useSkin';
 import { toMonthKey } from '@/src/store/personalStore';
-import { monthLabel } from '@/src/utils/monthLabel';
 import { mesDeParams } from '@/src/screens/personal/utils/rutaVerTodos';
 import { movimientosDelMes } from '@/src/screens/personal/utils/movimientosDelMes';
 import { useMovimientosPersonales } from '@/src/screens/personal/hooks/useMovimientosPersonales';
 import { useRemoveEntry } from '@/src/screens/personal/hooks/useRemoveEntry';
 import { MovimientosList } from '@/src/screens/personal/components/MovimientosList';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /** Todos los movimientos del mes que se estaba viendo en Personal (T-277). */
 export default function MovimientosMesScreen() {
+  const { monthLabel } = useFormatos();
   const c = useColors();
   const { t } = useTranslation();
   const relleno = useRellenoDetailHeader();

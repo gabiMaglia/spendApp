@@ -7,8 +7,8 @@ import { Radius } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { BandRow } from '@/src/components/Band';
 import { UserAvatar } from '@/src/components/UserAvatar';
-import { formatMoney } from '@/src/constants/currencies';
 import { useColors } from '@/src/skins/useSkin';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Memoizada (PO 2026-09-22, rendimiento en gama baja): mismo patrón que
@@ -28,6 +28,7 @@ export const ContactRow = React.memo(function ContactRow({
   onSettle: (id: string) => void;
   last?: boolean;
 }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
   const hasBalance = amount !== undefined && amount !== 0;

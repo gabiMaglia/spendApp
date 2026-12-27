@@ -9,7 +9,7 @@ import { useAuthStore } from '@/src/store/authStore';
 import { setUltimaSesionConocida, __resetSessionStatus } from '@/src/sync/sesion/sessionStatus';
 import type { User } from '@/src/types/models';
 
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
+jest.mock('react-i18next', () => require('@/src/test-utils/mockDeI18n').mockDeI18n());
 jest.mock('expo-router', () => ({ router: { canGoBack: () => false, replace: jest.fn() }, useLocalSearchParams: () => ({}) }));
 jest.mock('@/src/sync/invitaciones/groupInvite', () => ({
   inviteFromParams: () => ({ groupId: 'g1', groupName: 'Viaje', token: 'tk', inviterFingerprint: '', expiresAt: 1 }),

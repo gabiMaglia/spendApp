@@ -11,18 +11,19 @@ import { MomentoExito } from '@/src/components/MomentoExito';
 import { Band, BandRow } from '@/src/components/Band';
 import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney } from '@/src/constants/currencies';
 import { useAuthStore } from '@/src/store/authStore';
 import { useColors } from '@/src/skins/useSkin';
 import { TarjetaTransferencia } from '@/src/screens/settle/components/TarjetaTransferencia';
 import { estilos } from '@/src/screens/settle/components/estilos';
 import { useSaldoConAmigo } from '@/src/screens/settle/hooks/useSaldoConAmigo';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Saldar desde Amigos (T-225): lo que le debo en cada grupo compartido y el
  * total. No hay monto editable — el PO decidió que desde acá se salda todo.
  */
 export function SaldarConAmigo({ amigoId }: { amigoId: string }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
   // Aero: el header flota y el contenido arranca debajo de su tarjeta (T-227).

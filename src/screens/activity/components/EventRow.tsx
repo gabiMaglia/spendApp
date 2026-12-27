@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 
 import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney } from '@/src/constants/currencies';
 import { isMarked, type TrustState } from '@/src/algorithms/recordTrust';
 import { EventoIcono } from '@/src/screens/activity/components/EventoIcono';
 import { PresionableEscala } from '@/src/components/PresionableEscala';
@@ -13,9 +12,11 @@ import { TrustMark } from '@/src/components/TrustMark';
 import { ActivityLine } from '@/src/components/ActivityLine';
 import { mismaPersona } from '@/src/store/identityAlias';
 import { PERSONAL_ACTIVITY_KEY, type ActivityKind } from '@/src/store/selectors';
-import { relativeTime, miParteDelGasto } from '@/src/screens/activity/utils/activityFormat';
+import { getTs, miParteDelGasto } from '@/src/screens/activity/utils/activityFormat';
 import { useColors } from '@/src/skins/useSkin';
 import { useContadorDeRenders } from '@/src/hooks/useContadorDeRenders';
+import { useFechaRelativa } from '@/src/screens/activity/hooks/useFechaRelativa';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Fila de evento. En el reskin todas las variantes comparten la MISMA caja
@@ -40,8 +41,10 @@ export const EventRow = React.memo(function EventRow({
   currentUserId: string;
   last?: boolean;
 }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
+  const hace = useFechaRelativa(getTs(event));
 
   // Por TIPO, no por fila individual (mismo criterio que `GroupRow`, T-215):
   // un feed largo no puede volcar una línea de log por movimiento.
@@ -128,7 +131,7 @@ export const EventRow = React.memo(function EventRow({
     return row({
       icono: { categoria: expense.category },
       onPress: () => router.push(`/expense/${expense.id}` as any),
-      body: <ActivityLine who={who} action={action} subject={`${expense.description} · ${nombreDeGrupo(groupName)}`} ts={relativeTime(expense.date)} />,
+      body: <ActivityLine who={who} action={action} subject={`${expense.description} · ${nombreDeGrupo(groupName)}`} ts={hace} />,
       right: (
         <View style={{ alignItems: 'flex-end', gap: 2 }}>
           <Text style={[Typography.amountS, { color: c.text }]}>
@@ -163,7 +166,7 @@ export const EventRow = React.memo(function EventRow({
             {t('activity.deleted_title', { desc: expense.description })}
           </Text>
           <Text style={[Typography.caption, { color: c.textTertiary, marginTop: 2 }]}>
-            {nombreDeGrupo(groupName)} · {relativeTime(expense.updatedAt || expense.date)}
+            {nombreDeGrupo(groupName)} · {hace}
           </Text>
         </>
       ),
@@ -191,7 +194,7 @@ export const EventRow = React.memo(function EventRow({
           who={restoredByName}
           action={t('activity.action_restored')}
           subject={`“${expense.description}” · ${nombreDeGrupo(groupName)}`}
-          ts={relativeTime(expense.updatedAt || expense.date)}
+          ts={hace}
         />
       ),
     });
@@ -206,7 +209,7 @@ export const EventRow = React.memo(function EventRow({
       icono: { categoria: isIncome ? 'income' : entry.category },
       // Sin `onPress`: a diferencia de un gasto de grupo, un `PersonalEntry`
       // no tiene pantalla de detalle propia — se edita desde la tab Personal.
-      body: <ActivityLine who={t('common.you')} action={t('activity.action_registered_own')} subject={entry.description} ts={relativeTime(entry.date)} />,
+      body: <ActivityLine who={t('common.you')} action={t('activity.action_registered_own')} subject={entry.description} ts={hace} />,
       right: (
         <Text style={[Typography.amountS, { color: isIncome ? c.semantic.positive : c.text }]}>
           {formatMoney(entry.amount, entry.currency)}
@@ -230,7 +233,7 @@ export const EventRow = React.memo(function EventRow({
           <Text> · {nombreDeGrupo(groupName)}</Text>
         </Text>
         <Text style={[Typography.caption, { color: c.textTertiary, marginTop: 2 }]}>
-          {relativeTime(payment.date)}
+          {hace}
         </Text>
       </>
     ),

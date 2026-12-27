@@ -4,10 +4,11 @@ import { useTranslation } from 'react-i18next';
 
 import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney, type CurrencyCode } from '@/src/constants/currencies';
+import { type CurrencyCode } from '@/src/constants/currencies';
 import { useColors } from '@/src/skins/useSkin';
 import type { MetricasDelMes } from '@/src/algorithms/metricasDelMes';
 import { BloqueMetricas } from '@/src/screens/activity/metricas/BloqueMetricas';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /** «En qué se fue»: barra apilada por categoría + leyenda con el monto. */
 export function BloqueCategorias({
@@ -16,6 +17,7 @@ export function BloqueCategorias({
   categorias: MetricasDelMes['categorias'];
   moneda: CurrencyCode;
 }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
   const paleta = [c.brand.primary, c.brand.accent, c.semantic.positive, c.semantic.negative, c.textTertiary, c.border];

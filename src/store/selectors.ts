@@ -13,6 +13,7 @@ import { usePaymentStore } from './paymentStore';
 import { useUserStore } from './userStore';
 import { useArchiveStore } from './archiveStore';
 import { usePersonalStore } from './personalStore';
+import { useAlDiaParaDeudas, useGruposParaDeudas } from '@/src/store/gruposParaDeudas';
 
 // ── Balance de un grupo específico para un usuario ───────────────────────────
 
@@ -31,6 +32,7 @@ export function useGroupBalance(groupId: string, userId: string): GroupBalanceEn
     const sucesor = g.supersededByGroupId ? s.groups.find(x => x.id === g.supersededByGroupId) : undefined;
     return sucesor ? [...familiaDeTraspaso(g, s.groups), sucesor] : familiaDeTraspaso(g, s.groups);
   }));
+  const familiaAlDia = useAlDiaParaDeudas(familia);
   // `useShallow` (PO 2026-09-22, rendimiento en gama baja): esto se llama UNA
   // VEZ POR FILA en una lista de grupos. Antes traía `s.expenses` ENTERO, así
   // que agregar un gasto en CUALQUIER grupo recalculaba
@@ -55,13 +57,13 @@ export function useGroupBalance(groupId: string, userId: string): GroupBalanceEn
 
   return useMemo(() => {
     if (!group) return [];
-    const libro = libroDeDeudas(group, { groups: familia, expenses, payments: allPayments });
+    const libro = libroDeDeudas(group, { groups: familiaAlDia, expenses, payments: allPayments });
     const balances = calculateBalancesByCurrency(libro.expenses, libro.payments, group.memberIds);
     // Los balances salen con el id canónico (T-048 · D-3), así que la búsqueda
     // también pregunta por el canónico: si no, quien enlazó cuentas no se
     // encontraría a sí mismo en el grupo que heredó.
     return balances.find(b => b.userId === idCanonico(userId))?.balances ?? [];
-  }, [group, familia, expenses, allPayments, userId]);
+  }, [group, familiaAlDia, expenses, allPayments, userId]);
 }
 
 // ── Conteo de gastos activos de un grupo (para subtítulo) ────────────────────
@@ -131,7 +133,7 @@ export interface GroupsNetBalance {
 }
 
 export function useGroupsNetBalanceFor(userId: string, groupIds: ReadonlySet<string>): GroupsNetBalance[] {
-  const groups   = useGroupStore(s => s.groups);
+  const groups   = useGruposParaDeudas();
   const expenses = useExpenseStore(s => s.expenses);
   const payments = usePaymentStore(s => s.payments);
 

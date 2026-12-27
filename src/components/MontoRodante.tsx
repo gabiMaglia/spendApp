@@ -5,14 +5,13 @@ import {
 import { NumberFlow } from 'number-flow-react-native';
 import { CURVA, DURACION } from '@/src/constants/movimiento';
 
-import {
-  formatMoney, getCurrency, getFormatLocale, minorFactor, type CurrencyCode,
-} from '@/src/constants/currencies';
+import { getCurrency, minorFactor, type CurrencyCode } from '@/src/constants/currencies';
 import {
   debeRodar, numeroSemilla, proximoRetrasoDeEntrada, registroDeMontosDeLaApp,
   type MontoRegistry,
 } from '@/src/utils/montoRodanteRegistry';
 import { useAnimacionesReducidas } from '@/src/hooks/useAnimacionesReducidas';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Timing más corto que el default de la librería (~900ms — ver
@@ -155,6 +154,7 @@ function MontoRodanteInterno({
   id, minor, code, prefix = '', style, testID, registry = registroDeMontosDeLaApp,
   pending = false, pendingAccessibilityLabel,
 }: MontoRodanteProps) {
+  const { formatMoney, locale: localeDeFormato } = useFormatos();
   // `null` = todavía no sabemos (la consulta de accesibilidad es async).
   // Arrancar en `false` por default causaba que la primera aparición SIEMPRE
   // aplicara una semilla antes de que la consulta real resolviera, incluso
@@ -356,7 +356,7 @@ function MontoRodanteInterno({
         key={mostrado.instancia}
         value={mostrado.value}
         format={mostrado.format}
-        locales={getFormatLocale()}
+        locales={localeDeFormato}
         prefix={mostrado.prefix}
         style={StyleSheet.flatten(style)}
         animated={reducido !== true}

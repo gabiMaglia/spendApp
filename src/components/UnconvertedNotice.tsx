@@ -5,9 +5,10 @@ import { useTranslation } from 'react-i18next';
 
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney, type CurrencyCode } from '@/src/constants/currencies';
+import { type CurrencyCode } from '@/src/constants/currencies';
 import type { Bucket } from '@/src/services/fxTotals';
 import { useColors } from '@/src/skins/useSkin';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Avisa que el total mostrado está incompleto, y CUÁNTO falta.
@@ -37,6 +38,7 @@ export function UnconvertedNotice({
   budget?: Bucket[];
   onClose: () => void;
 }) {
+  const { formatMoney } = useFormatos();
   const c = useColors();
   const { t } = useTranslation();
 

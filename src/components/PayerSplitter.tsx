@@ -5,11 +5,12 @@ import { useTranslation } from 'react-i18next';
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { UserAvatar } from './UserAvatar';
-import { formatMoney, minorFactor, parseMoney, type AppLang, type CurrencyCode } from '@/src/constants/currencies';
+import { minorFactor, parseMoney, type AppLang, type CurrencyCode } from '@/src/constants/currencies';
 import { validatePayers } from '@/src/algorithms/payers';
 import { MAX_MONTO_MENOR, sanitizeTypedAmount } from '@/src/hooks/sanitizeAmount';
 import type { Payer } from '@/src/types/models';
 import { useColors } from '@/src/skins/useSkin';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 export type PayerSplitterProps = {
   members: Array<{ id: string; name: string }>;
@@ -30,6 +31,7 @@ export type PayerSplitterProps = {
 export function PayerSplitter({
   members, value, totalAmount, currency, onChange,
 }: PayerSplitterProps) {
+  const { formatMoney } = useFormatos();
   const { t, i18n } = useTranslation();
   const lang: AppLang = i18n.language === 'en' || i18n.language === 'pt' ? i18n.language : 'es';
   const c = useColors();

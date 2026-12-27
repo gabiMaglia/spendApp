@@ -21,11 +21,9 @@ jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() }, useLocalSearchParams: () => ({ id: 'g0' }),
 }));
 // Con los parámetros a la vista: el texto del aviso viaja en `lineas`.
-const mockT = (k: string, o?: object) => (o ? `${k}:${JSON.stringify(o)}` : k);
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: mockT, i18n: { language: 'es' } }),
-  initReactI18next: { type: '3rdParty', init: () => {} },
-}));
+jest.mock('react-i18next', () => require('@/src/test-utils/mockDeI18n').mockDeI18n(
+  (k: string, o?: object) => (o ? `${k}:${JSON.stringify(o)}` : k),
+));
 
 const grupo = (memberIds: string[]) => ({
   id: 'g0', name: 'Casa', memberIds, currency: 'ARS', miembros: {},

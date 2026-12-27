@@ -6,8 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { Band, BandRow } from '@/src/components/Band';
 import { Typography } from '@/src/constants/typography';
 import { useColors, useSkinTokens } from '@/src/skins/useSkin';
-import { fechaCorta } from '@/src/utils/fechaCorta';
 import { estilos } from '@/src/screens/settle/components/estilos';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Grupo y fecha: filas de banda, no chips sueltos. T-223: salió de
@@ -23,6 +23,7 @@ export function FilasGrupoYFecha({
   /** La fila de fecha: de ahí sale la fila de cubos en Aero. */
   anclaFecha: React.RefObject<View | null>;
 }) {
+  const { fechaCorta } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
   const soft = useSkinTokens().flags.soft;

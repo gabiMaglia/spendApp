@@ -9,8 +9,9 @@ import { useSkinTokens } from '@/src/skins/useSkin';
 import { Band } from '@/src/components/Band';
 import { GlowMeter } from '@/src/components/skin/GlowMeter';
 import { MoneyText } from '@/src/components/MoneyText';
-import { formatMoney, type CurrencyCode } from '@/src/constants/currencies';
+import { type CurrencyCode } from '@/src/constants/currencies';
 import { hapticAbrir } from '@/src/utils/haptics';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /** Banda del medidor de presupuesto — con presupuesto configurado, o el estado vacío que ofrece configurarlo. */
 export function PersonalBudgetMeter({
@@ -32,6 +33,7 @@ export function PersonalBudgetMeter({
   sinCotizacion?: string;
   onOpenBudgetSheet: () => void;
 }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const skin = useSkinTokens();
   const c = skin.colors;

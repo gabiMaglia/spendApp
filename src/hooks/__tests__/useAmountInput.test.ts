@@ -5,12 +5,7 @@ import { act, renderHook } from '@testing-library/react-native';
 // poder variar el idioma activo por test — el hook depende de i18n.language
 // para decidir el separador decimal (F-16b.1).
 let mockLanguage = 'es';
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string) => key,
-    i18n: { language: mockLanguage, changeLanguage: jest.fn() },
-  }),
-}));
+jest.mock('react-i18next', () => require('@/src/test-utils/mockDeI18n').mockDeI18n(undefined, () => mockLanguage));
 
 import { useAmountInput } from '../useAmountInput';
 

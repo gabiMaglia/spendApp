@@ -8,10 +8,7 @@ import type { Expense, User } from '@/src/types/models';
 /** T-321 (EXP-8): la fecha del detalle sigue al idioma de la app. */
 
 let mockIdioma = 'es';
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (k: string) => k, i18n: { language: mockIdioma } }),
-  initReactI18next: { type: '3rdParty', init: jest.fn() },
-}));
+jest.mock('react-i18next', () => require('@/src/test-utils/mockDeI18n').mockDeI18n(undefined, () => mockIdioma));
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), push: jest.fn() },
