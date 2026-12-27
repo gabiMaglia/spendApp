@@ -103,10 +103,13 @@ export default function JoinGroupScreen() {
       if (adoptados.length > 0) {
         await drainNow(invite.groupId);
         if (!vivo.current) return;
-        hapticExito();
-        setEstado('entre');
         void startRelay(); // ahora sí, suscripción al grupo nuevo
-        return;
+        // Si la lectura falló no se dice que entró: se sigue esperando.
+        if (useGroupStore.getState().getById(invite.groupId)?.memberIds.some(esYo)) {
+          hapticExito();
+          setEstado('entre');
+          return;
+        }
       }
       await new Promise(r => setTimeout(r, REINTENTO_MS));
     }
