@@ -14,13 +14,9 @@ import type { Expense, Group, User } from '@/src/types/models';
 /** T-358: la tarjeta «Para:» dice a quién se le va a pagar de verdad. */
 
 // Con `count` a la vista: la clave sola no distingue «2 personas» de «3».
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (k: string, o?: { count?: number }) => (o?.count === undefined ? k : `${k}:${o.count}`),
-    i18n: { language: 'es' },
-  }),
-  initReactI18next: { type: '3rdParty', init: jest.fn() },
-}));
+jest.mock('react-i18next', () => require('@/src/test-utils/mockDeI18n').mockDeI18n(
+  (k: string, o?: { count?: unknown }) => (o?.count === undefined ? k : `${k}:${o.count}`),
+));
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), push: jest.fn() },

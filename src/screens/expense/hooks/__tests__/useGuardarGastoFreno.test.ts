@@ -8,7 +8,7 @@ import { useGroupStore } from '@/src/store/groupStore';
 import type { Expense, Group, User } from '@/src/types/models';
 
 jest.mock('expo-router', () => ({ router: { back: jest.fn() } }));
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
+jest.mock('react-i18next', () => require('@/src/test-utils/mockDeI18n').mockDeI18n());
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
 jest.mock('@/src/sync/motor/relayEngine', () => ({ schedulePublish: jest.fn(), startRelay: jest.fn(), deviceId: () => 'dev' }));
 jest.mock('@/src/utils/haptics', () => ({ hapticExito: jest.fn() }));

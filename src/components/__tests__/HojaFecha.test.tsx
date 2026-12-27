@@ -6,10 +6,7 @@ import { ASENTAR_MS } from '@/src/components/menu/AbanicoCubos';
 import { useSettingsStore } from '@/src/store/settingsStore';
 
 let mockIdioma = 'es';
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (k: string) => k, i18n: { language: mockIdioma, changeLanguage: jest.fn() } }),
-  initReactI18next: { type: '3rdParty', init: jest.fn() },
-}));
+jest.mock('react-i18next', () => require('@/src/test-utils/mockDeI18n').mockDeI18n(undefined, () => mockIdioma));
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 // eslint-disable-next-line @typescript-eslint/no-require-imports

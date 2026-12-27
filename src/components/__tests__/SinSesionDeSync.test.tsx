@@ -1,10 +1,7 @@
 import React from 'react';
 import { render, act, fireEvent } from '@testing-library/react-native';
 
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (k: string) => k }),
-  initReactI18next: { type: '3rdParty', init: () => {} },
-}));
+jest.mock('react-i18next', () => require('@/src/test-utils/mockDeI18n').mockDeI18n());
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));

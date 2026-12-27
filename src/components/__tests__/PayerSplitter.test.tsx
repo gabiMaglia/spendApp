@@ -5,13 +5,7 @@ import type { Payer } from '@/src/types/models';
 
 // El idioma activo varía por test: de él depende el separador de miles/decimal.
 let mockLanguage = 'es';
-jest.mock('react-i18next', () => ({
-  initReactI18next: { type: '3rdParty', init: jest.fn() },
-  useTranslation: () => ({
-    t: (key: string) => key,
-    i18n: { language: mockLanguage, changeLanguage: jest.fn() },
-  }),
-}));
+jest.mock('react-i18next', () => require('@/src/test-utils/mockDeI18n').mockDeI18n(undefined, () => mockLanguage));
 
 const members = [{ id: 'ua', name: 'Ana' }, { id: 'ub', name: 'Bob' }];
 
