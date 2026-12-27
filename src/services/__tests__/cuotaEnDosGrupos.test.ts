@@ -10,6 +10,9 @@ jest.mock('@/src/sync/motor/relayEngine', () => ({
 
 import { act, renderHook } from '@testing-library/react-native';
 import { applyDueRecurring } from '@/src/store/session';
+import { unirMovimientos } from '@/src/algorithms/unirMovimientos';
+import { purgarGrupoLocalmente } from '@/src/services/salirDelGrupo';
+import { usePersonalStore } from '@/src/store/personalStore';
 import { movimientosDerivados, derivadosDelGrupo } from '@/src/algorithms/movimientosDerivados';
 import { cuotaHeredada } from '@/src/algorithms/cuotasHeredadas';
 import { completarTraspasoCortado } from '@/src/services/recurrentesDelTraspaso';
@@ -296,3 +299,20 @@ describe('T-352: un corte en medio del guardado del traspaso', () => {
   });
 });
 
+
+it('O1b: salir del grupo nuevo no vuelve a contar la cuota vieja, ni salir después del viejo', () => {
+  const { a, b, nuevo } = escenario();
+  usar(enviar(b, a, ['g-viejo']));
+  const deFebrero = () => unirMovimientos(
+    usePersonalStore.getState().entries,
+    movimientosDerivados({
+      expenses: useExpenseStore.getState().expenses, payments: [],
+      groups: useGroupStore.getState().groups, me: 'a',
+    }),
+  ).filter(e => new Date(e.date).getUTCMonth() === 1).reduce((t, e) => t + e.amount, 0);
+  expect(deFebrero()).toBe(30000);
+  purgarGrupoLocalmente(nuevo);
+  expect(deFebrero()).toBe(30000);
+  purgarGrupoLocalmente('g-viejo');
+  expect(deFebrero()).toBe(30000);
+});
