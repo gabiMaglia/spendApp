@@ -817,7 +817,7 @@ export const COBERTURA_FUSION: Record<string, string> = {
   'sync/motor/pendingDrain': 'aparte · mergePendingDrain (pending_drain_v1: UNIÓN de las marcas de las dos cuentas). Unir es el lado seguro: heredar una marca de más cuesta un drenaje; perder una deja publicar un grupo heredado sin leer su buzón, que es el defecto de T-089. (T-206-A: mudanza)',
   'sync/motor/publicacionPendiente': 'aparte · mergePendingDrain con otra clave (pending_publish_v1 y pending_exit_v1: UNIÓN). Unir es el lado seguro: una marca de más cuesta una publicación redundante; perder una deja un cambio local sin publicar para siempre. (T-252)',
   'sync/contactos/contactPeers': 'aparte · mergeContactPeers (contact_peers_v1: unión por userId, el destino gana campo por campo). El secreto propio y el acuse de tarjeta NO se fusionan — ver el docblock de mergeContactPeers. (T-206-A: mudanza)',
-  'store/identityStore':  'aparte · mergeInvites/mergePendingJoins/mergeContactInvites/mergePendingContactClaims (invites_v1/pending_joins_v1/contact_invites_v1/contact_pending_claims_v1: unión por token, vencidas descartadas de los dos lados). Las privadas (identity_v1/owner_secret_v1/wrapkeys_v1) siguen siendo del APARATO y no pasan por writeScoped ni por ranura().',
+  'store/identityStore':  'aparte · mergeInvites/mergePendingJoins/mergeContactInvites/mergePendingContactClaims (invites_v1/pending_joins_v1/used_joins_v1/contact_invites_v1/contact_pending_claims_v1: unión por token, vencidas descartadas de los dos lados). Las privadas (identity_v1/owner_secret_v1/wrapkeys_v1) siguen siendo del APARATO y no pasan por writeScoped ni por ranura().',
 };
 
 /**
