@@ -1,6 +1,6 @@
 /**
- * T-369: un grupo que llega a 450 sólo con recurrentes se archiva solo; desde
- * ahí se tiene que poder traspasar, una sola vez.
+ * T-369: un grupo que llega a 450 con recurrentes queda como uno llenado a
+ * mano: no se archiva, se saldan y borran gastos, y se traspasa.
  */
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
@@ -13,6 +13,8 @@ import { useExpenseStore } from '@/src/store/expenseStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
+import { cierreDeGrupo, cierreParaTraspaso } from '@/src/services/grupoCerrado';
+import { traspasarGrupo } from '@/src/services/groupTraspaso';
 import type { Expense, Group, RecurringExpense, User } from '@/src/types/models';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
@@ -57,68 +59,93 @@ beforeEach(() => {
 afterEach(() => { jest.useRealTimers(); });
 
 const nuevos = () => useGroupStore.getState().groups.filter(g => g.id !== 'g1');
-const delGrupo = (id: string) => useExpenseStore.getState().expenses.filter(e => e.groupId === id);
-/** Lo que llega del teléfono que traspasó primero; su grupo nuevo todavía no. */
-const llegaElTraspaso = () => act(() => {
-  useGroupStore.setState({ groups: [grupo({ supersededByGroupId: 'g-del-otro', updatedAt: AHORA })] });
-});
+const delGrupo = (id: string) => useExpenseStore.getState().expenses.filter(e => e.groupId === id && !e.isDeleted);
+const cuotas = () => useExpenseStore.getState().expenses.filter(e => e.id.startsWith('rec_'));
+const irA = (cuando: number) => jest.setSystemTime(cuando);
+const traspasar = () => traspasarGrupo(useGroupStore.getState().groups.find(g => g.id === 'g1')!, 'traspaso', 'yo');
 
-it('el camino real lo deja archivado por límite, con 450 gastos y sin traspaso', () => {
-  expect(useArchiveStore.getState().archiveReason('g1')).toBe('limit');
+it('lleno por recurrentes: no se archiva, se puede saldar y borrar, y no genera más', () => {
   expect(delGrupo('g1')).toHaveLength(450);
-  expect(nuevos()).toHaveLength(0);
+  expect(cierreDeGrupo('g1', 'yo')).toBeNull();
+  irA(d(4, 20));
+  applyDueRecurring(d(4, 20));
+  expect(delGrupo('g1')).toHaveLength(450);
 });
 
-it('el detalle lo explica y ofrece traspasar; confirmar crea un solo grupo con el recurrente', () => {
+it('el detalle muestra el mismo aviso y botón que al llegar a mano', () => {
   const r = render(<GroupDetailScreen />);
   expect(r.getByTestId(BANNER)).toBeTruthy();
   expect(r.getByText('groups.limit_blocked_hint')).toBeTruthy();
-  expect(r.getByTestId('traspaso-manual-btn')).toBeTruthy();
 
   fireEvent.press(r.getByText('groups.limit_warning_action'));
   fireEvent.press(r.getByTestId('traspaso-confirmar-btn'));
 
   expect(nuevos()).toHaveLength(1);
-  const [nuevo] = nuevos();
-  expect(useGroupStore.getState().groups.find(g => g.id === 'g1')!.supersededByGroupId).toBe(nuevo!.id);
-  expect(delGrupo(nuevo!.id).filter(e => e.id.startsWith('tra_'))).toHaveLength(1);
-  expect(useRecurringStore.getState().recurring.filter(x => !x.isDeleted).map(x => x.groupId)).toEqual([nuevo!.id]);
 });
 
-it('la cuota siguiente cae en el grupo nuevo y el viejo no crece más', () => {
-  const r = render(<GroupDetailScreen />);
-  fireEvent.press(r.getByTestId('traspaso-manual-btn'));
-  fireEvent.press(r.getByTestId('traspaso-confirmar-btn'));
+it('las cuotas frenadas por el tope entran una sola vez, con su fecha, en el saldo que pasa', () => {
+  irA(d(4, 20));
+  applyDueRecurring(d(4, 20));
+  expect(cuotas()).toHaveLength(1);
 
-  act(() => { applyDueRecurring(d(3, 20)); });
+  const nuevo = traspasar();
 
-  expect(delGrupo('g1')).toHaveLength(450);
-  expect(delGrupo(nuevos()[0]!.id).filter(e => e.id.startsWith('rec_'))).toHaveLength(1);
-});
+  expect(cuotas().map(e => [e.groupId, e.date])).toEqual([['g1', d(2, 10)], ['g1', d(3, 10)], ['g1', d(4, 10)]]);
+  // 449 de 100 y tres alquileres de 15000 que debo, en un solo arrastre.
+  expect(delGrupo(nuevo.id).map(e => e.amount)).toEqual([449 * 100 + 3 * 15000]);
 
-it('antes de traspasar, el recurrente ya no suma en el grupo lleno', () => {
+  irA(d(5, 20));
   applyDueRecurring(d(5, 20));
-  expect(delGrupo('g1')).toHaveLength(450);
+  expect(cuotas().slice(3).map(e => [e.groupId, e.date])).toEqual([[nuevo.id, d(5, 10)]]);
 });
 
-it('si ya lo traspasó otro teléfono, no se ofrece', () => {
-  const r = render(<GroupDetailScreen />);
-  llegaElTraspaso();
-  expect(r.queryByTestId(BANNER)).toBeNull();
-  expect(r.queryByTestId('traspaso-manual-btn')).toBeNull();
+it('traspasar uno no pone al día a otro grupo lleno', () => {
+  useGroupStore.setState({ groups: [grupo(), grupo({ id: 'g2', name: 'Otro' })] });
+  useExpenseStore.setState({
+    expenses: [...useExpenseStore.getState().expenses,
+      ...Array.from({ length: 450 }, (_, i) => ({ ...gasto(i), id: `o${i}`, groupId: 'g2' }))],
+  });
+  useRecurringStore.setState({
+    recurring: [...useRecurringStore.getState().recurring, { ...alquiler, id: 'r2', groupId: 'g2' }],
+  });
+  irA(d(3, 20));
+
+  traspasar();
+
+  expect(delGrupo('g2')).toHaveLength(450);
 });
 
-it('con la hoja abierta y llega el traspaso ajeno, confirmar no crea otro', () => {
-  const r = render(<GroupDetailScreen />);
-  fireEvent.press(r.getByTestId('traspaso-manual-btn'));
-  llegaElTraspaso();
-  fireEvent.press(r.getByTestId('traspaso-confirmar-btn'));
-  expect(nuevos()).toHaveLength(0);
+it('las cuotas que genera otro teléfono no lo archivan ni lo traban, y no se duplican', () => {
+  const marzo = { ...cuotas()[0]!, id: `rec_r1_${d(3, 10)}`, date: d(3, 10), createdAt: d(3, 10), updatedAt: d(3, 10) };
+  useExpenseStore.getState().mergeExpenses([cuotas()[0]!, marzo]);
+  irA(d(3, 20));
+  applyDueRecurring(d(3, 20));
+  expect(delGrupo('g1')).toHaveLength(451);
+  expect(cierreDeGrupo('g1', 'yo')).toBeNull();
+
+  const nuevo = traspasar();
+
+  expect(cuotas().map(e => e.id)).toEqual([`rec_r1_${d(2, 10)}`, marzo.id]);
+  expect(delGrupo(nuevo.id).map(e => e.amount)).toEqual([449 * 100 + 2 * 15000]);
 });
 
-it('archivado a mano no ofrece traspaso', () => {
-  useArchiveStore.setState({ archivedIds: ['g1'], reasons: { g1: 'manual' } });
-  const r = render(<GroupDetailScreen />);
-  expect(r.queryByTestId(BANNER)).toBeNull();
-  expect(r.queryByTestId('traspaso-manual-btn')).toBeNull();
+describe('archivado por límite sin marca: puede estar ya traspasado desde 1.0.9', () => {
+  const trabado = (nombre: string, plantilla: Partial<RecurringExpense>) => {
+    useGroupStore.setState({ groups: [grupo({ name: nombre }), grupo({ id: 'g2', name: 'Casa (2)', createdAt: AHORA })] });
+    useRecurringStore.setState({ recurring: [{ ...alquiler, ...plantilla }] });
+    useArchiveStore.getState().setArchived('g1', true, 'limit');
+  };
+
+  it.each([
+    ['la plantilla se mudó (QA)', 'Casa', { groupId: 'g2' }],
+    ['renombrado y con la plantilla de vuelta', 'Depto', { isActive: false }],
+  ])('no se ofrece traspasar: %s', (_caso, nombre, plantilla) => {
+    trabado(nombre, plantilla);
+
+    const r = render(<GroupDetailScreen />);
+
+    expect(r.queryByTestId(BANNER)).toBeNull();
+    expect(r.queryByTestId('traspaso-manual-btn')).toBeNull();
+    expect(cierreParaTraspaso('g1', 'yo')).toBe('archivado');
+  });
 });

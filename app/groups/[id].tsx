@@ -7,8 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Typography } from '@/src/constants/typography';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
-import { useArchiveStore } from '@/src/store/archiveStore';
-import { llenoSinTraspaso, rechazaAltas } from '@/src/services/grupoCerrado';
+import { rechazaAltas } from '@/src/services/grupoCerrado';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useUserStore } from '@/src/store/userStore';
@@ -54,8 +53,6 @@ export default function GroupDetailScreen() {
   // segundo grupo nuevo duplicado. Tampoco tiene sentido el aviso del límite
   // acá dentro: no se puede cargar ni un gasto más (guard de `expense/new.tsx`).
   const grupoArchivado = useGrupoArchivado(group?.id);
-  // Salvo el que se llenó solo, con recurrentes: nadie lo traspasó (T-369).
-  const lleno = llenoSinTraspaso(group, useArchiveStore(s => s.reasons[id ?? '']));
   const allExpenses  = useExpenseStore(s => s.expenses);
   const allGroups    = useGroupStore(s => s.groups);
 
@@ -148,7 +145,6 @@ export default function GroupDetailScreen() {
           manifiestoIncompleto={manifiestoIncompleto}
           cantidadGastos={cantidadGastos}
           grupoArchivado={grupoArchivado}
-          llenoSinTraspaso={lleno}
           onTraspasar={() => setMostrarTraspaso(true)}
         />
 
@@ -173,7 +169,7 @@ export default function GroupDetailScreen() {
 
         {/* Salvo que el grupo YA esté archivado: re-traspasar uno ya
             traspasado pisaría su `supersededByGroupId` y crearía un duplicado. */}
-        {soyMiembro && (!grupoArchivado || lleno) && (
+        {soyMiembro && !grupoArchivado && (
           <TraspasoManual onPress={() => setMostrarTraspaso(true)} />
         )}
       </ScrollView>

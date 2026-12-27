@@ -39,8 +39,7 @@ const comentario = { id: 'c1', expenseId: 'e1', authorId: 'yo', text: 'a', creat
 const pago = { id: 'p1', groupId: 'g1', fromUserId: 'yo', toUserId: 'ana', amount: 100, currency: 'ARS', date: 0, createdAt: 0, createdById: 'yo', updatedAt: 5, isDeleted: false } as Payment;
 const plantilla = { id: 'r1', groupId: 'g1', description: 'Luz', createdById: 'yo', isActive: true, isDeleted: false, updatedAt: 0, rule: { startDate: Date.now() + 1e9 } } as unknown as RecurringExpense;
 
-// A mano: por límite y sin traspaso es la excepción que sí se traspasa (T-369).
-const archivar = () => act(() => { useArchiveStore.getState().setArchived('g1', true); });
+const archivar = () => act(() => { useArchiveStore.getState().setArchived('g1', true, 'limit'); });
 const meSacan = () => act(() => { useGroupStore.setState({ groups: [grupo({ memberIds: ['ana'] })] }); });
 const titulos = () => (Alert.alert as jest.Mock).mock.calls.map(c => c[0]);
 const boton = (texto: string) => {

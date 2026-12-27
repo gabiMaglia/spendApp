@@ -170,8 +170,7 @@ describe('T-362: el grupo se archiva con la pantalla abierta', () => {
     useExpenseStore.setState({ expenses: [gasto()] });
     const r = render(<GroupDetailScreen />);
     expect(r.getByTestId('traspaso-manual-btn')).toBeTruthy();
-    // A mano: por límite y sin traspaso es la excepción que sí se traspasa (T-369).
-    act(() => { useArchiveStore.getState().setArchived('g1', true); });
+    act(() => { useArchiveStore.getState().setArchived('g1', true, 'limit'); });
     expect(r.queryByTestId('traspaso-manual-btn')).toBeNull();
   });
 });

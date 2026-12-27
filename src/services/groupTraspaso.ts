@@ -85,7 +85,8 @@ export function traspasarGrupo(grupoViejo: Group, description: string, createdBy
   // cuotas de un grupo de las del otro (T-345).
   const ahora = syncedNow();
   try {
-    applyDueRecurring(ahora);
+    // Con el grupo lleno es la única vez que sus cuotas frenadas se generan.
+    applyDueRecurring(ahora, grupoViejo.id);
   } catch (e) {
     recordError({ message: `applyDueRecurring al traspasar: ${(e as Error)?.message ?? 'error'}`, fatal: false });
   }

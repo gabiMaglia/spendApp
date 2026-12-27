@@ -6,7 +6,7 @@ import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { SyncWarningBanner } from '@/src/components/SyncWarningBanner';
 import { claveDeFalloDeSync, type useGroupSyncFailure } from '@/src/hooks/useSyncFailure';
-import { debeAvisar } from '@/src/algorithms/groupExpenseLimit';
+import { debeAvisar, estaBloqueado } from '@/src/algorithms/groupExpenseLimit';
 import { useColors } from '@/src/skins/useSkin';
 
 /**
@@ -15,14 +15,12 @@ import { useColors } from '@/src/skins/useSkin';
  * aviso es un bloque del scroll. T-223: salió de `app/groups/[id].tsx`.
  */
 export function AvisosDeGrupo({
-  falloDeSync, manifiestoIncompleto, cantidadGastos, grupoArchivado, llenoSinTraspaso, onTraspasar,
+  falloDeSync, manifiestoIncompleto, cantidadGastos, grupoArchivado, onTraspasar,
 }: {
   falloDeSync: ReturnType<typeof useGroupSyncFailure>;
   manifiestoIncompleto: boolean;
   cantidadGastos: number;
   grupoArchivado: boolean;
-  /** Archivado por el tope sin traspaso (T-369). */
-  llenoSinTraspaso: boolean;
   onTraspasar: () => void;
 }) {
   const { t } = useTranslation();
@@ -44,10 +42,10 @@ export function AvisosDeGrupo({
         />
       )}
 
-      {(llenoSinTraspaso || (debeAvisar(cantidadGastos) && !grupoArchivado)) && (
+      {(debeAvisar(cantidadGastos) || estaBloqueado(cantidadGastos)) && !grupoArchivado && (
         <View testID="traspaso-banner" style={[styles.avisoTraspaso, { backgroundColor: c.semantic.warningSoft }]}>
           <Text style={[Typography.bodyS, { color: c.semantic.warning }]}>
-            {llenoSinTraspaso
+            {estaBloqueado(cantidadGastos)
               ? t('groups.limit_blocked_hint')
               : t('groups.limit_warning_body', { count: cantidadGastos })}
           </Text>

@@ -46,18 +46,34 @@ beforeEach(() => {
 });
 
 describe('applyDueRecurring — límite de gastos por grupo', () => {
-  it('si un recurrente empuja al grupo por encima del límite, el grupo se archiva con reason "limit"', () => {
+  it('la cuota que llega al límite se genera y el grupo NO se archiva (T-369)', () => {
     useGroupStore.setState({ groups: [grupo()] });
-    const yaHabia = Array.from({ length: LIMITE_GASTOS_GRUPO - 1 }, (_, i) => gastoViejo(`e${i}`));
-    useExpenseStore.setState({ expenses: yaHabia });
+    useExpenseStore.setState({ expenses: Array.from({ length: LIMITE_GASTOS_GRUPO - 1 }, (_, i) => gastoViejo(`e${i}`)) });
     useRecurringStore.setState({ recurring: [recurrenteSemanal()] });
 
-    // una semana después del último vencimiento materializado ⇒ exactamente 1 ocurrencia nueva
     applyDueRecurring(START + 7 * DAY_MS + 1);
 
     expect(useExpenseStore.getState().expenses).toHaveLength(LIMITE_GASTOS_GRUPO);
-    expect(useArchiveStore.getState().isArchived('g1')).toBe(true);
-    expect(useArchiveStore.getState().archiveReason('g1')).toBe('limit');
+    expect(useArchiveStore.getState().isArchived('g1')).toBe(false);
+  });
+
+  it('en un grupo lleno no genera ni avanza la plantilla; al bajar se pone al día', () => {
+    useGroupStore.setState({ groups: [grupo()] });
+    useExpenseStore.setState({ expenses: Array.from({ length: LIMITE_GASTOS_GRUPO }, (_, i) => gastoViejo(`e${i}`)) });
+    useRecurringStore.setState({ recurring: [recurrenteSemanal()] });
+
+    applyDueRecurring(START + 14 * DAY_MS + 1);
+
+    expect(useExpenseStore.getState().expenses).toHaveLength(LIMITE_GASTOS_GRUPO);
+    expect(useRecurringStore.getState().recurring[0]!.lastMaterializedAt).toBe(START);
+
+    useExpenseStore.setState({
+      expenses: useExpenseStore.getState().expenses.map((e, i) => (i < 5 ? { ...e, isDeleted: true } : e)),
+    });
+    applyDueRecurring(START + 14 * DAY_MS + 1);
+
+    expect(useExpenseStore.getState().expenses).toHaveLength(LIMITE_GASTOS_GRUPO + 2);
+    expect(useRecurringStore.getState().recurring[0]!.lastMaterializedAt).toBe(START + 14 * DAY_MS);
   });
 
   it('no archiva si el grupo queda por debajo del límite', () => {
@@ -70,16 +86,15 @@ describe('applyDueRecurring — límite de gastos por grupo', () => {
     expect(useArchiveStore.getState().isArchived('g1')).toBe(false);
   });
 
-  it('una carrera que salte varios gastos de una (452, 461, lo que sea) igual archiva, sin drama por el número exacto', () => {
+  it('una pasada con varias cuotas vencidas puede pasarse, y ahí frena', () => {
     useGroupStore.setState({ groups: [grupo()] });
-    const yaHabia = Array.from({ length: LIMITE_GASTOS_GRUPO + 10 }, (_, i) => gastoViejo(`e${i}`));
-    useExpenseStore.setState({ expenses: yaHabia });
+    useExpenseStore.setState({ expenses: Array.from({ length: LIMITE_GASTOS_GRUPO - 1 }, (_, i) => gastoViejo(`e${i}`)) });
     useRecurringStore.setState({ recurring: [recurrenteSemanal()] });
 
-    applyDueRecurring(START + 7 * DAY_MS + 1);
+    applyDueRecurring(START + 21 * DAY_MS + 1);
+    applyDueRecurring(START + 28 * DAY_MS + 1);
 
-    expect(useArchiveStore.getState().isArchived('g1')).toBe(true);
-    expect(useArchiveStore.getState().archiveReason('g1')).toBe('limit');
+    expect(useExpenseStore.getState().expenses).toHaveLength(LIMITE_GASTOS_GRUPO + 2);
   });
 
   it('no toca recurrentes personales (groupId vacío) al calcular el límite', () => {
