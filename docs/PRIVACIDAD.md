@@ -108,8 +108,7 @@ Sólo si tenés activadas las notificaciones, el servidor guarda el **registro d
 dirección de notificaciones (un token de Expo), las etiquetas de tus grupos —las mismas de los
 paquetes— y el idioma del aviso. No lleva tu mail ni tu identificador. Se borra al cerrar sesión o al
 borrar la cuenta, y si no se renueva vence solo a los 30 días. Para frenar repeticiones y abusos se
-anotan además la etiqueta del grupo, el dispositivo que publicó y la hora del último aviso (10
-minutos como máximo), un contador de altas por hora de tu cuenta (una hora) y el comprobante de
+anotan además la etiqueta del grupo, el dispositivo que publicó y la hora del último aviso (unos 15 minutos como máximo), un contador de altas por hora de tu cuenta (una hora) y el comprobante de
 entrega de cada aviso (24 horas).
 
 ---
@@ -129,7 +128,7 @@ quedan además en la cuenta del buzón (ver arriba). No los usamos para contacta
 |---|---|---|
 | **Cámara** | Escanear el QR de un contacto y sacarle la foto a un recibo | Sólo cuando tocás esas funciones |
 | **Fotos** | Elegir tu foto de perfil, con el selector del sistema (en Android no pide permiso de galería) | Sólo al elegirla |
-| **Notificaciones** | Avisarte de gastos nuevos, comentarios, pagos, restauraciones e invitaciones. Se generan en tu teléfono al sincronizar; con la app cerrada, el servidor manda un único aviso sin detalle («Hay novedades en tus grupos») | Si las aceptás |
+| **Notificaciones** | Avisarte de gastos nuevos, comentarios, pagos, restauraciones e invitaciones. Se generan en tu teléfono al sincronizar; con la app cerrada, el servidor manda un único aviso sin detalle («Hay novedades en uno de tus grupos») | Si las aceptás |
 | **Internet / estado de red** | Dejar y buscar paquetes en el buzón | Al sincronizar |
 
 **La app NO pide micrófono, NO pide Bluetooth y NO pide ubicación.**
@@ -156,16 +155,16 @@ Desde **Yo → Borrar cuenta** se borra, de tu teléfono:
 
 Y del buzón se sacan **los paquetes que dejó este teléfono**, su registro de avisos y **tu cuenta del
 buzón** (mail, identificador, clave pública y contadores; `supabase/012_borrar_mi_cuenta.sql`).
-Con conexión se hace en el momento; si no la hay, o se llegó al límite de envíos, la app sigue cuando la abras con conexión. Tu cuenta del buzón se borra al final.
+Con conexión suele hacerse en el momento. Si no hay conexión, o son demasiados envíos juntos, la app termina más tarde, cuando la abras. Tu cuenta del buzón se borra al final. Si la app te avisa que falta terminar, no la desinstales ni entres con otra cuenta: volvé a abrirla con conexión. Si no, la cuenta puede quedar sin borrar.
 
-En el buzón de cada grupo queda, cifrado, lo último que envía este teléfono: todos los datos de ese grupo que tenía (gastos, pagos, comentarios, integrantes) y tu perfil ya como «Cuenta borrada», sin tu nombre, tu mail ni tu foto. Si un contacto tuyo se sumó a un grupo en los últimos 30 días, también se le deja en su buzón la clave de ese grupo, cifrada. Todo eso caduca solo a los 30 días.
+Al borrar la cuenta, el teléfono deja en el buzón una última copia cifrada de cada grupo. Lleva los gastos (también los que se repiten), los pagos, los comentarios y los integrantes que tenía. Lleva tu perfil ya como «Cuenta borrada», sin tu nombre, tu mail ni tu foto. Si un contacto tuyo entró a un grupo en los últimos 30 días, también le deja la clave de ese grupo, cifrada. Todo eso se borra solo a los 30 días.
 
-Si el envío a tus grupos falla en 7 días distintos teniendo conexión (la espera por el límite de envíos no cuenta), la cuenta se borra igual, siempre que la app conserve tu sesión, y la app te avisa si pudo quedar algo sin limpiar. **Si volvés a entrar antes de que termine, el borrado se cancela** (lo ya borrado del
+Si la app no logra enviar esa copia en 7 días distintos, aun teniendo conexión, borra la cuenta igual y te dice si pudo quedar algo sin limpiar. Para eso necesita conservar tu sesión. La espera por demasiados envíos juntos no cuenta. **Si volvés a entrar antes de que termine, el borrado se cancela** (lo ya borrado del
 teléfono no vuelve). Si la sesión se perdió no podemos borrar la cuenta: la app te avisa, y se
 resuelve entrando de nuevo y borrándola otra vez. Si ya no tenés la app o no podés usarla, se pide por
 mail desde la cuenta y se borra a mano en un máximo de 30 días.
 
-Si en el teléfono queda otra cuenta o un invitado, se guarda en él durante 30 días una huella de la cuenta borrada (no su identificador ni tus datos), sólo para que tus grupos la sigan viendo como “Cuenta borrada”. Mientras el borrado no termina, el teléfono guarda el identificador de la cuenta y lo que falta enviar a tus grupos, cifrado. Si el borrado se cancela o se abandona, eso se sigue intentando enviar hasta 30 días después de que lo pediste, y ahí se descarta.
+Si en el teléfono queda otra cuenta o un invitado, se guarda en él durante 30 días una huella de la cuenta borrada (no su identificador ni tus datos), sólo para que tus grupos la sigan viendo como “Cuenta borrada”. Mientras el borrado no termina, tu teléfono guarda el identificador de la cuenta, tu sesión del buzón (con tu mail, si entraste con Google o Apple) y, cifrado, lo que falta enviar a tus grupos. Si el borrado se cancela o no se puede completar, la app sigue intentando ese envío cuando la abrís con una cuenta, hasta 30 días después de tu pedido. Después lo descarta.
 
 **Lo que ese botón no puede borrar, y hay que decirlo claro:**
 
@@ -182,6 +181,8 @@ Si en el teléfono queda otra cuenta o un invitado, se guarda en él durante 30 
 días** de haber llegado, se hayan leído o no, y no los podemos leer. Si la baja del registro de avisos
 no llegó al servidor, ese registro vence también a los 30 días; lo que se anota para no repetir avisos
 se borra en 24 horas como máximo.
+
+Si no se pudo borrar tu cuenta de Google o Apple del buzón, queda en el servidor hasta que la borres de nuevo o nos lo pidas por mail. La cuenta de un invitado no tiene mail ni nombre, y también puede quedar en el servidor.
 
 **Si tenías deudas abiertas**, borrar la cuenta no las cancela: los movimientos que las respaldan
 siguen en los teléfonos de tu grupo. No los podemos borrar y no los borramos — son la cuenta de

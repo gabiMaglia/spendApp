@@ -46,7 +46,7 @@
 </ol>
 <p class="destacado">
   Não é preciso nos escrever nem esperar por ninguém: <strong>o que está no seu telefone é apagado na
-hora</strong>, e o do servidor, assim que houver conexão.
+hora</strong>, e o do servidor, quando o app tem conexão.
 </p>
 
 <h2>O que é apagado</h2>
@@ -61,15 +61,15 @@ hora</strong>, e o do servidor, assim que houver conexão.
 Da caixa postal de sincronização são retirados os pacotes criptografados que aquele telefone deixou
 e o registro de avisos dele. No servidor da caixa é apagada <strong>sua conta</strong>: seu e-mail e
 seu identificador (se você entrou com Google ou Apple), a chave pública do seu dispositivo e os
-contadores de uso. Com conexão isso é feito na hora; sem ela, ou se o limite de envios foi atingido, o app continua quando você o abrir com conexão. Sua conta da caixa é apagada por último.
+contadores de uso. Com conexão isso costuma ser feito na hora. Se não houver conexão, ou se forem muitos envios juntos, o app termina mais tarde, quando você o abrir. Sua conta da caixa é apagada por último. Se o app avisar que falta terminar, não desinstale o app nem entre com outra conta: abra-o de novo com conexão. Caso contrário, a conta pode ficar sem ser apagada.
 </p>
-<p>Na caixa de cada grupo fica, criptografado, o último envio deste telefone: todos os dados desse grupo que ele tinha (despesas, pagamentos, comentários, integrantes) e seu perfil já como «Conta excluída», sem seu nome, seu e-mail nem sua foto. Se um contato seu entrou em um grupo nos últimos 30 dias, a chave desse grupo também é deixada na caixa dele, criptografada. Tudo isso expira sozinho em 30 dias.</p>
+<p>Ao excluir a conta, o telefone deixa na caixa uma última cópia criptografada de cada grupo. Ela leva as despesas (também as que se repetem), os pagamentos, os comentários e os integrantes que ele tinha. Leva seu perfil já como «Conta excluída», sem seu nome, seu e-mail nem sua foto. Se um contato seu entrou em um grupo nos últimos 30 dias, também deixa para ele a chave desse grupo, criptografada. Tudo isso é apagado sozinho em 30 dias.</p>
 <p>
-Se o envio aos seus grupos falhar em 7 dias diferentes com conexão (a espera pelo limite de envios não conta), a conta é apagada mesmo assim, desde que o app ainda tenha sua sessão, e o app avisa se algo pode ter ficado sem limpar. Se você entrar de novo antes de terminar, a exclusão é cancelada (o que já foi apagado do
+Se o app não conseguir enviar essa cópia em 7 dias diferentes, mesmo com conexão, ele apaga a conta mesmo assim e diz se algo pode ter ficado sem limpar. Para isso precisa ainda ter a sua sessão. A espera por muitos envios juntos não conta. Se você entrar de novo antes de terminar, a exclusão é cancelada (o que já foi apagado do
 telefone não volta). Se a sessão foi perdida não conseguimos apagá-la: o app avisa, e isso se resolve
 entrando de novo e apagando outra vez.
 </p>
-<p>Se no telefone ficar outra conta ou um convidado, fica guardada nele por 30 dias uma impressão da conta excluída (não o identificador nem seus dados), só para que seus grupos continuem vendo-a como “Conta excluída”. Enquanto a exclusão não termina, o telefone guarda o identificador da conta e o que falta enviar aos seus grupos, criptografado. Se a exclusão for cancelada ou abandonada, o app continua tentando enviar até 30 dias depois do seu pedido, e então descarta.</p>
+<p>Se no telefone ficar outra conta ou um convidado, fica guardada nele por 30 dias uma impressão da conta excluída (não o identificador nem seus dados), só para que seus grupos continuem vendo-a como “Conta excluída”. Enquanto a exclusão não termina, seu telefone guarda o identificador da conta, sua sessão da caixa (com seu e-mail, se você entrou com Google ou Apple) e, criptografado, o que falta enviar aos seus grupos. Se a exclusão for cancelada ou não puder ser concluída, o app continua tentando esse envio quando você o abre com uma conta, até 30 dias depois do seu pedido. Depois descarta.</p>
 
 <h2>O que NÃO é apagado, e por quê</h2>
 <p>
@@ -92,6 +92,8 @@ você reinstalou o app— <strong>são apagados sozinhos em 30 dias</strong>, as
 também vence em 30 dias, e o que o servidor anota para não repetir avisos é apagado em no máximo 24
 horas. Nada disso depende de alguém fazer algo.
 </p>
+
+<p>Se não foi possível apagar sua conta do Google ou Apple da caixa, ela fica no servidor até você apagá-la de novo ou nos pedir por e-mail. A conta de um convidado não tem e-mail nem nome, e também pode ficar no servidor.</p>
 
 <h2>Se você não tem mais o app ou não consegue usá-lo</h2>
 <p>

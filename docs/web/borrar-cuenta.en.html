@@ -46,7 +46,7 @@
 </ol>
 <p class="destacado">
   You don't need to write to us or wait for anyone: <strong>what's on your phone is deleted right
-away</strong>, and the server part as soon as there's a connection.
+away</strong>, and the server part when the app has a connection.
 </p>
 
 <h2>What is deleted</h2>
@@ -61,15 +61,15 @@ away</strong>, and the server part as soon as there's a connection.
 From the sync mailbox, the encrypted packets left there by that phone are removed, as is its alert
 registration. On the mailbox server <strong>your account</strong> is deleted: your email and
 identifier (if you signed in with Google or Apple), your device's public key and the usage counters.
-With a connection this happens right away; without one, or if the sending limit was reached, the app carries on when you open it online. Your mailbox account is deleted last.
+With a connection this usually happens right away. If there's no connection, or too many things are sent at once, the app finishes later, when you open it. Your mailbox account is deleted last. If the app tells you it still has to finish, don't uninstall it or sign in with another account: open it again while online. Otherwise the account may be left undeleted.
 </p>
-<p>In each group’s mailbox, the last thing this phone sends stays there, encrypted: all the data of that group it had (expenses, payments, comments, members) and your profile already as “Deleted account”, without your name, email or photo. If a contact of yours joined a group in the last 30 days, that group’s key is also left in their mailbox, encrypted. All of it expires on its own after 30 days.</p>
+<p>When you delete the account, the phone leaves one last encrypted copy of each group in the mailbox. It carries the expenses (repeating ones too), payments, comments and members it had. It carries your profile already as “Deleted account”, without your name, email or photo. If a contact of yours joined a group in the last 30 days, it also leaves them that group’s key, encrypted. All of it is deleted on its own after 30 days.</p>
 <p>
-If sending to your groups fails on 7 different days while you have a connection (waiting because of the sending limit doesn’t count), the account is deleted anyway, as long as the app still has your session, and the app tells you if something may have been left uncleaned. If you sign in again before it finishes, the deletion is cancelled (what was already deleted
+If the app can't send that copy on 7 different days, even with a connection, it deletes the account anyway and tells you if something may have been left uncleaned. To do that it needs to still have your session. Waiting because too many things were sent at once doesn't count. If you sign in again before it finishes, the deletion is cancelled (what was already deleted
 from the phone doesn't come back). If the session was lost we can't delete it: the app tells you, and
 you solve it by signing in and deleting it again.
 </p>
-<p>If another account or a guest remains on the phone, a fingerprint of the deleted account (not its identifier or your data) is kept on it for 30 days, only so your groups keep seeing it as “Deleted account”. Until deletion finishes, the phone keeps the account identifier and what still has to be sent to your groups, encrypted. If deletion is cancelled or given up, the app keeps trying to send it until 30 days after you asked, and then discards it.</p>
+<p>If another account or a guest remains on the phone, a fingerprint of the deleted account (not its identifier or your data) is kept on it for 30 days, only so your groups keep seeing it as “Deleted account”. Until deletion finishes, your phone keeps the account identifier, your mailbox session (with your email, if you signed in with Google or Apple) and, encrypted, what still has to be sent to your groups. If deletion is cancelled or can’t be completed, the app keeps trying to send it when you open it with an account, until 30 days after your request. Then it discards it.</p>
 
 <h2>What is NOT deleted, and why</h2>
 <p>
@@ -92,6 +92,8 @@ groups. If removing the alert registration didn't reach the server, that registr
 after 30 days, and what the server notes down to avoid repeating alerts is deleted within 24 hours.
 None of this depends on anyone doing anything.
 </p>
+
+<p>If your Google or Apple account couldn't be deleted from the mailbox, it stays on the server until you delete it again or ask us by email. A guest account has no email or name, and it may also stay on the server.</p>
 
 <h2>If you no longer have the app or can't use it</h2>
 <p>

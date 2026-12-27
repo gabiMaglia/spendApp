@@ -341,3 +341,46 @@ describe('privacidad y borrado: los textos públicos dicen lo que hace el códig
     expect(politica).toMatch(/Firebase Cloud Messaging/);
   });
 });
+
+/** T-379 (QA) · Lo que faltaba decir y los dos datos que no coincidían con el código. */
+describe('borrado y avisos: lo que QA ató al código', () => {
+  const leer = (ruta: string) => readFileSync(join(RAIZ, ...ruta.split('/')), 'utf8');
+  const plano = (ruta: string) => leer(ruta).replace(/<[^>]+>/g, ' ').replace(/\*\*/g, '').replace(/\s+/g, ' ');
+  const IDIOMAS = {
+    es: { sinTerminar: /no la desinstales ni entres con otra cuenta/, sesion: /tu sesión del buzón \(con tu mail/, sinPlazo: /queda en el servidor hasta que la borres de nuevo/ },
+    en: { sinTerminar: /don't uninstall it or sign in with another account/, sesion: /your mailbox session \(with your email/, sinPlazo: /stays on the server until you delete it again/ },
+    pt: { sinTerminar: /não desinstale o app nem entre com outra conta/, sesion: /sua sessão da caixa \(com seu e-mail/, sinPlazo: /fica no servidor até você apagá-la de novo/ },
+  } as const;
+  const documentos = (l: string) => [
+    `docs/web/privacidad.${l}.html`, `docs/web/borrar-cuenta.${l}.html`, ...(l === 'es' ? ['docs/PRIVACIDAD.md'] : []),
+  ];
+
+  it.each(Object.entries(IDIOMAS))('%s: dice cuándo la cuenta puede quedar sin borrar y qué guarda el teléfono', (l, p) => {
+    for (const d of documentos(l)) {
+      expect(plano(d)).toMatch(p.sinTerminar);
+      expect(plano(d)).toMatch(p.sesion);
+    }
+    expect(plano(`docs/web/borrar-cuenta.${l}.html`)).toMatch(p.sinPlazo);
+  });
+
+  it.each(Object.keys(IDIOMAS))('%s: el aviso con la app cerrada se cita como lo manda el servidor', l => {
+    const real = new RegExp(`${l}: \\{ title: '[^']*', body: '([^']*)' \\}`)
+      .exec(leer('supabase/functions/_shared/pushLogic.ts'))![1]!;
+    const citas = [`docs/web/privacidad.${l}.html`, ...(l === 'es' ? ['docs/PRIVACIDAD.md'] : [])];
+    for (const d of citas) {
+      expect(plano(d)).toContain(real);
+      expect(plano(d)).not.toMatch(/Hay novedades en tus grupos|something new in your groups|novidades nos seus grupos/);
+    }
+  });
+
+  it('el plazo del freno de avisos es el que da el SQL: antigüedad más cada cuánto se limpia', () => {
+    const sql = leer('supabase/013b_push_disparo.sql');
+    const edad = Number(/last_sent_at < now\(\) - interval '(\d+) minutes';/.exec(sql)![1]);
+    const cada = Number(/\*\/(\d+) \* \* \* \*/.exec(sql)![1]);
+    for (const l of Object.keys(IDIOMAS)) {
+      for (const d of [`docs/web/privacidad.${l}.html`, ...(l === 'es' ? ['docs/PRIVACIDAD.md'] : [])]) {
+        expect(plano(d)).toMatch(new RegExp(`${edad + cada} (minutos|minutes)`));
+      }
+    }
+  });
+});
