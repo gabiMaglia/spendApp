@@ -690,8 +690,10 @@
     "group_archived": "Grupo arquivado: nada é criado",
     "next": "Próxima: {{date}}",
     "cancel_title": "Parar de repetir “{{desc}}”?",
-    "cancel_body_personal": "Antes são lançadas as parcelas vencidas, se houver. Depois nenhuma despesa nova será criada. As já criadas não são apagadas.",
-    "cancel_body_group": "É cancelado para o grupo todo. Antes são lançadas as parcelas vencidas, se houver; depois nenhuma despesa nova será criada. As já criadas não são apagadas.",
+    "cancel_body_personal": "Antes são lançadas as parcelas vencidas. Depois nenhuma despesa nova será criada. As já criadas não são apagadas.",
+    "cancel_body_personal_al_dia": "Nenhuma despesa nova será criada. As já criadas não são apagadas.",
+    "cancel_body_group": "É cancelado para o grupo todo. Antes são lançadas as parcelas vencidas; depois nenhuma despesa nova será criada. As já criadas não são apagadas.",
+    "cancel_body_group_al_dia": "Cancela para o grupo todo: nenhuma despesa nova será criada. As já criadas não são apagadas.",
     "error_title": "Não foi possível salvar",
     "error_body": "Tente de novo daqui a pouco."
   },

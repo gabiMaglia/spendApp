@@ -6,6 +6,7 @@ import { rechazaCambios } from '@/src/services/grupoCerrado';
 import { cancelarRecurrente, pausarRecurrente, reanudarRecurrente } from '@/src/services/recurrentes';
 import { hapticDestructivo } from '@/src/utils/haptics';
 import { useAuthStore } from '@/src/store/authStore';
+import { cargariaVencidas } from '@/src/store/session';
 import type { RecurringExpense } from '@/src/types/models';
 
 export function useAccionesDeRecurrente() {
@@ -22,9 +23,14 @@ export function useAccionesDeRecurrente() {
 
   const cancelar = useCallback((plantilla: RecurringExpense) => {
     hapticDestructivo();
+    // Sólo se anuncian las vencidas si de verdad se van a cargar.
+    const vencidas = cargariaVencidas(plantilla);
+    const cuerpo = plantilla.groupId === ''
+      ? t(vencidas ? 'recurrentes.cancel_body_personal' : 'recurrentes.cancel_body_personal_al_dia')
+      : t(vencidas ? 'recurrentes.cancel_body_group' : 'recurrentes.cancel_body_group_al_dia');
     Alert.alert(
       t('recurrentes.cancel_title', { desc: plantilla.description }),
-      t(plantilla.groupId === '' ? 'recurrentes.cancel_body_personal' : 'recurrentes.cancel_body_group'),
+      cuerpo,
       [
         { text: t('common.go_back'), style: 'cancel' },
         { text: t('recurrentes.stop'), style: 'destructive', onPress: () => cancelarRecurrente(plantilla.id) },

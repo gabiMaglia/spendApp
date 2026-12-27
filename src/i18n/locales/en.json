@@ -691,7 +691,9 @@
     "next": "Next: {{date}}",
     "cancel_title": "Stop repeating “{{desc}}”?",
     "cancel_body_personal": "Any overdue expenses are added first. After that no more will be created. The ones already created are not deleted.",
+    "cancel_body_personal_al_dia": "No more expenses will be created. The ones already created are not deleted.",
     "cancel_body_group": "It stops for the whole group. Any overdue expenses are added first; after that no more will be created. The ones already created are not deleted.",
+    "cancel_body_group_al_dia": "This stops it for the whole group: no more expenses will be created. The ones already created are not deleted.",
     "error_title": "Couldn't save",
     "error_body": "Try again in a moment."
   },
