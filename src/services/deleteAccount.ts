@@ -2,7 +2,7 @@ import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
-import { readJournal, writeJournal, clearJournal, type DeleteJournal } from '@/src/store/deleteJournal';
+import { readJournal, readJournals, writeJournal, clearJournal, type DeleteJournal } from '@/src/store/deleteJournal';
 import { signOutOfDirectory } from '@/src/sync/sesion/directoryAuth';
 import { destruirIdentidadDelAparato } from '@/src/store/identityStore';
 import { clearErrors, recordError } from './errorLog';
@@ -212,15 +212,25 @@ export function resumePendingDeletion(opts: { timeoutMs?: number } = {}): Promis
   return (reanudando ??= reanudar(opts).finally(() => { reanudando = null; }));
 }
 
+/** Uno por vez; con algo para decirle a la persona se corta, y el resto va en la vuelta siguiente. */
 async function reanudar(opts: { timeoutMs?: number }): Promise<DeleteOutcome | null> {
-  const diario = readJournal();
+  let r: DeleteOutcome | null = null;
+  for (const { accountId } of readJournals()) {
+    r = (await reanudarUno(accountId, opts)) ?? r;
+    if (r?.aviso) break;
+  }
+  return r;
+}
+
+async function reanudarUno(cuenta: string, opts: { timeoutMs?: number }): Promise<DeleteOutcome | null> {
+  const diario = readJournal(cuenta);
   if (borrando || !diario) return null;
 
   // Seguir sería borrarle la cuenta que está usando.
   if (entroDeNuevo(diario)) {
     cancelar(diario);
     recordError({ message: 'borrado de cuenta: cancelado, la cuenta volvió a entrar', fatal: false });
-    try { clearJournal(); } catch { /* … */ }
+    try { clearJournal(diario.accountId); } catch { /* … */ }
     return { ...SIN_CUENTA, aviso: 'cancelado' };
   }
   if (purgaEnCurso(diario)) return null;
@@ -302,7 +312,7 @@ function salir(diario: DeleteJournal): void {
 
 function resultado(diario: DeleteJournal, prendaDestruida: boolean): DeleteOutcome {
   if (terminado(diario)) {
-    try { clearJournal(); } catch { /* … */ }
+    try { clearJournal(diario.accountId); } catch { /* … */ }
   }
   return {
     ok: true,
@@ -320,8 +330,13 @@ function resultado(diario: DeleteJournal, prendaDestruida: boolean): DeleteOutco
  * no se destruye.
  */
 function puedeDestruirIdentidad(diario: DeleteJournal): boolean {
-  return diario.ultimaCuenta && diario.pendientes.length === 0
-    && esLaUltimaCuenta(diario.accountId) && !hayOtraSesion(diario.accountId);
+  if (!diario.ultimaCuenta || diario.pendientes.length > 0) return false;
+  if (!esLaUltimaCuenta(diario.accountId) || hayOtraSesion(diario.accountId)) return false;
+  // A otra cuenta borrada le faltan sobres que sólo la prenda puede levantar:
+  // la destruye ella cuando termine.
+  const faltan = readJournals().filter(j => j.accountId !== diario.accountId && j.pendientes.length > 0);
+  for (const otra of faltan) writeJournal({ ...otra, ultimaCuenta: true });
+  return faltan.length === 0;
 }
 
 function hayOtraSesion(accountId: string): boolean {

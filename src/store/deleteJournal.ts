@@ -61,8 +61,11 @@ export type DeleteJournal = {
   intentosSinSesion?: number;
 };
 
-export function readJournal(): DeleteJournal | null {
-  const raw = storage.getString(KEY);
+/** Uno por cuenta (T-352): borrar otra con uno pendiente no lo puede pisar. */
+const claveDe = (accountId: string) => `${KEY}/${accountId}`;
+
+function leer(clave: string): DeleteJournal | null {
+  const raw = storage.getString(clave);
   if (!raw) return null;
   try {
     const j = JSON.parse(raw) as DeleteJournal;
@@ -74,10 +77,33 @@ export function readJournal(): DeleteJournal | null {
   }
 }
 
-export function writeJournal(j: DeleteJournal): void {
-  storage.set(KEY, JSON.stringify(j));
+/** Todos, incluido el de versiones anteriores, que vivía en `KEY` a secas. */
+export function readJournals(): DeleteJournal[] {
+  const propios = storage.getAllKeys()
+    .filter(k => k.startsWith(`${KEY}/`))
+    .map(leer)
+    .filter((j): j is DeleteJournal => !!j);
+  const anterior = leer(KEY);
+  return anterior && !propios.some(j => j.accountId === anterior.accountId) ? [anterior, ...propios] : propios;
 }
 
-export function clearJournal(): void {
-  storage.delete(KEY);
+/** El de una cuenta; sin ella, cualquiera (¿queda algo por hacer?). */
+export function readJournal(accountId?: string): DeleteJournal | null {
+  return readJournals().find(j => !accountId || j.accountId === accountId) ?? null;
+}
+
+export const hayCuentaPendienteEnServidor = (): boolean =>
+  readJournals().some(j => j.cuentaEnServidor === 'pendiente');
+
+export function writeJournal(j: DeleteJournal): void {
+  storage.set(claveDe(j.accountId), JSON.stringify(j));
+  if (leer(KEY)?.accountId === j.accountId) storage.delete(KEY);
+}
+
+/** Sin cuenta, se van todos. */
+export function clearJournal(accountId?: string): void {
+  for (const k of storage.getAllKeys()) {
+    if (k !== KEY && !k.startsWith(`${KEY}/`)) continue;
+    if (!accountId || leer(k)?.accountId === accountId) storage.delete(k);
+  }
 }

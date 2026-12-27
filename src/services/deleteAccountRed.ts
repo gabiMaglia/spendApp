@@ -123,7 +123,7 @@ function nadieMas(diario: DeleteJournal): boolean {
 /** Sólo si sigue siendo el diario vigente: cancelado o terminado, no revive. */
 export function guardar(diario: DeleteJournal): void {
   try {
-    const vigente = readJournal();
+    const vigente = readJournal(diario.accountId);
     if (vigente && claveDe(vigente) === claveDe(diario)) writeJournal(diario);
   } catch { /* … */ }
 }
