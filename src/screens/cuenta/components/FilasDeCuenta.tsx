@@ -21,6 +21,7 @@ export function ToggleRow({
         {sub ? <Text style={[Typography.caption, { color: c.textTertiary }]}>{sub}</Text> : null}
       </View>
       <Switch
+        accessibilityLabel={label}
         value={value}
         onValueChange={onChange}
         trackColor={{ false: c.hair, true: c.brand.primary }}

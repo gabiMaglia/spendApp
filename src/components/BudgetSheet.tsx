@@ -120,6 +120,8 @@ export function BudgetSheet({ visible, onClose }: { visible: boolean; onClose: (
       )}
 
       <Pressable
+        accessibilityRole="switch"
+        accessibilityState={{ checked: includeOwedToMe }}
         onPress={() => { hapticSeleccionar(); setIncludeOwedToMe(v => !v); }}
         style={[styles.toggleRow, { backgroundColor: c.bgGrouped, borderColor: c.hair }]}
       >

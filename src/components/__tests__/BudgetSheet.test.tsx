@@ -25,6 +25,14 @@ beforeEach(() => {
 });
 
 describe('BudgetSheet (T-313)', () => {
+  it('«incluir lo que me deben» se anuncia como interruptor, con su estado (T-381)', () => {
+    const r = abrir();
+    const interruptor = () => r.getByRole('switch', { name: /personal.include_owed/ });
+    expect(interruptor().props.accessibilityState).toEqual({ checked: false });
+    fireEvent.press(interruptor());
+    expect(interruptor().props.accessibilityState).toEqual({ checked: true });
+  });
+
   it('crea el presupuesto en la moneda de pantalla, sin decimales en CLP', () => {
     const r = abrir();
     expect(r.getByTestId('budget-symbol').props.children).toBe('$');
