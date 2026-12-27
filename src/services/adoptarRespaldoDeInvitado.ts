@@ -9,7 +9,7 @@ import { usePaymentStore } from '@/src/store/paymentStore';
 import { usePersonalStore, DEFAULT_BUDGET } from '@/src/store/personalStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { listPeers } from '@/src/sync/contactos/contactPeers';
-import { barrerScope } from '@/src/store/accountLink';
+import { barrerScope, olvidarFusionesDe } from '@/src/store/accountLink';
 
 /**
  * T-249 · un invitado recién creado restaura SU PROPIO respaldo.
@@ -65,6 +65,8 @@ export function adoptarRespaldoDeInvitado(backup: BackupFile, dueno: User): void
   const descartado = useAuthStore.getState().currentUser?.id;
 
   recordGuestAccount(dueno.id);
+  // Vuelve a estar en uso: la purga de 30 días del enlace ya no es para él (T-368).
+  olvidarFusionesDe(dueno.id);
   useEntryGateStore.getState().pedirVerificacion();
   useAuthStore.getState().setUser(dueno);
 

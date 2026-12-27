@@ -9,6 +9,7 @@ import * as adaptador from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit'
 import { syncedNow } from '@/src/utils/syncedClock';
 import { misIdentidades } from '@/src/store/identityAlias';
 import { useUserStore } from '@/src/store/userStore';
+import { borradasAcaEntre } from './cuentasBorradas';
 
 /**
  * El último sobre de cada grupo (T-314): todo lo que este teléfono tiene del
@@ -16,7 +17,8 @@ import { useUserStore } from '@/src/store/userStore';
  * la purga. Vence solo con el TTL de 30 días.
  *
  * Es el mismo `SyncDelta` de siempre, así que 1.0.7 y 1.0.9 lo entienden.
- * De perfiles van sólo los míos: los de los demás los publican ellos, y el
+ * De perfiles van sólo los míos (y los de cuentas que ya borré en este
+ * teléfono, T-352): los de los demás los publican ellos, y el
  * buzón no tiene por qué guardar sus nombres 30 días. Va también en los grupos
  * de los que acabo de salir — `armar` sólo manda perfiles de miembros.
  */
@@ -36,8 +38,9 @@ export async function estadosFinales(accountId: string, nombre: string): Promise
       // También mis ids viejos que figuren en el grupo: los demás guardan un
       // perfil con nombre por cada uno.
       const enElGrupo = (doc.groups![0] as Group).miembros ?? {};
-      doc.users = [accountId, ...misIdentidades().filter(id => id !== accountId && id in enElGrupo)]
-        .map(id => perfilAnonimo(id, nombre));
+      const mios = [accountId, ...misIdentidades().filter(id => id !== accountId && id in enElGrupo)];
+      const antes = await borradasAcaEntre(Object.keys(enElGrupo).filter(id => !mios.includes(id)));
+      doc.users = [...mios, ...antes].map(id => perfilAnonimo(id, nombre));
 
       const { privateKey } = ensureIdentity();
       finales[await deriveTopic(key, epoch)] = enPedazos(doc, accountId)
