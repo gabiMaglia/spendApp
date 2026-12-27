@@ -6,6 +6,8 @@ import { syncedNow } from '@/src/utils/syncedClock';
 import { monthLabel } from '@/src/utils/monthLabel';
 import { cerrarMeses } from '@/src/screens/personal/utils/arrastreMensual';
 import { ensureRates, readCache, type FxCache } from '@/src/services/fx';
+import { ponerRecurrentesAlDia } from '@/src/store/session';
+import { trasLaProximaLectura, ultimaLectura } from '@/src/sync/motor/lecturaTerminada';
 import type { PersonalEntry } from '@/src/types/models';
 
 /**
@@ -29,9 +31,21 @@ export function useMonthRollover(
   // al volver a primer plano, que es cuando suele haber vuelto la red.
   const [intento, setIntento] = useState(0);
   const userId = useAuthStore(s => s.currentUser?.id ?? '');
+  // T-387: no se cierra sin haber intentado leer el buzón, al abrir y al volver.
+  // `leidoPara` es la cuenta ya leída; `null` mientras se espera.
+  const [leidoPara, setLeidoPara] = useState<string | null>(() => (ultimaLectura() ? userId : null));
+  const volvio = useRef(false);
+  const leido = leidoPara === userId;
+  useEffect(() => {
+    if (leido) return;
+    if (!volvio.current && ultimaLectura()) { setLeidoPara(userId); return; }
+    return trasLaProximaLectura(() => setLeidoPara(userId));
+  }, [leido, userId]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', estado => {
       if (estado !== 'active') return;
+      volvio.current = true;
+      setLeidoPara(null);
       pidioRef.current = null;
       setIntento(n => n + 1);
     });
@@ -42,7 +56,9 @@ export function useMonthRollover(
     const thisMonth = currentMonthKey();
     // Se lee del store: la prop sólo dispara el efecto y puede venir atrasada.
     const { budget, lastSeenMonth: desde, addEntry, setLastSeenMonth } = usePersonalStore.getState();
-    if (!desde || desde >= thisMonth) return;
+    if (!desde || desde >= thisMonth || !leido) return;
+    // Las cuotas vencidas entran antes del cierre: se vuelve a correr con ellas.
+    if (ponerRecurrentesAlDia()) { setIntento(n => n + 1); return; }
 
     const { arrastres, visto, faltan } = cerrarMeses({
       entries: [...movimientosRef.current, ...usePersonalStore.getState().entries.filter(e => e.isDeleted)],
@@ -74,5 +90,5 @@ export function useMonthRollover(
       pidioRef.current = clave;
       void ensureRates([budget.currency, ...faltan], budget.currency).then(setFx);
     }
-  }, [lastSeenMonth, fx, intento, userId]);
+  }, [lastSeenMonth, fx, intento, userId, leido]);
 }

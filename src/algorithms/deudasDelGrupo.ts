@@ -1,6 +1,6 @@
 import type { CurrencyCode } from '@/src/constants/currencies';
-import type { Expense, Payment } from '@/src/types/models';
-import { convertMinorAmount } from '@/src/algorithms/calculateBalances';
+import type { BalanceByCurrency, Expense, Payment } from '@/src/types/models';
+import { calculateBalancesByCurrency, convertMinorAmount } from '@/src/algorithms/calculateBalances';
 import { expensePayers } from '@/src/algorithms/payers';
 import { netaEnElGasto } from '@/src/algorithms/marcaDeReparto';
 import { idCanonico } from '@/src/store/identityAlias';
@@ -135,6 +135,34 @@ export function deudaEntre(
   const a = canon(deudor);
   const b = canon(acreedor);
   return deudas.find(d => d.deudor === a && d.acreedor === b && d.currency === currency)?.monto ?? 0;
+}
+
+/** Lo que cada uno ve: lo que le deben menos lo que debe. Siempre suma 0 (T-386). */
+export function netosDeDeudas(deudas: DeudaPar[]): Map<CurrencyCode, Map<string, number>> {
+  const netos = new Map<CurrencyCode, Map<string, number>>();
+  for (const d of deudas) {
+    const porUsuario = netos.get(d.currency) ?? new Map<string, number>();
+    porUsuario.set(d.acreedor, (porUsuario.get(d.acreedor) ?? 0) + d.monto);
+    porUsuario.set(d.deudor, (porUsuario.get(d.deudor) ?? 0) - d.monto);
+    netos.set(d.currency, porUsuario);
+  }
+  return netos;
+}
+
+/**
+ * Lo que se traslada: el saldo que cada uno VE entre miembros vigentes (T-386).
+ * El neto del roster no sirve: si quien ya salió quedó con saldo no suma 0.
+ * Sin ese caso es idéntico al neto, y se conserva su orden (decide cómo caen
+ * los centavos).
+ */
+export function saldosVisibles(expenses: Expense[], payments: Payment[], miembros: string[]): BalanceByCurrency[] {
+  const netos = netosDeDeudas(deudasDelGrupo(expenses, payments, miembros));
+  return calculateBalancesByCurrency(expenses, payments, miembros).map(({ userId, balances }) => ({
+    userId,
+    balances: [...new Set([...balances.map(b => b.currency), ...netos.keys()])]
+      .map(currency => ({ currency, amount: netos.get(currency)?.get(userId) ?? 0 }))
+      .filter(b => b.amount !== 0),
+  }));
 }
 
 /** Te deben / Debés de una persona, por moneda, sin compensar. Sólo monedas con algo. */

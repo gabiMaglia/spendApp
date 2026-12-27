@@ -93,7 +93,8 @@ describe('pantalla Recurrentes', () => {
     expect(s.queryByText('recurrentes.pause')).toBeNull();
 
     fireEvent.press(s.getByText('recurrentes.cancel'));
-    expect(alerta.mock.calls[0]![1]).toBe('recurrentes.cancel_body_group');
+    // Pausada no carga nada al frenarla: el texto no anuncia vencidas (T-401).
+    expect(alerta.mock.calls[0]![1]).toBe('recurrentes.cancel_body_group_al_dia');
     expect(useRecurringStore.getState().recurring[0]!.isDeleted).toBe(false);
     confirmar();
     expect(useRecurringStore.getState().recurring[0]!.isDeleted).toBe(true);

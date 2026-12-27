@@ -21,7 +21,7 @@ import { subscribeInvites, subscribeContacts, crearOnInviteNews } from '@/src/sy
 import { vaciarCola } from './relayQueue';
 import { renovarSinRomper } from './renovacion';
 import { ejecutarGanchoPostSync } from './ganchoPostSync';
-import { avisarLectura, avisarInicioDeLectura, registrarRelectura } from './lecturaTerminada';
+import { avisarLectura, avisarInicioDeLectura, olvidarLecturas, registrarRelectura } from './lecturaTerminada';
 import { useNovedadesEnCamino } from '@/src/store/novedadesEnCamino';
 
 // ── API pública que sigue viviendo en esta ruta (13 importadores + 84 tests que la mockean) ──
@@ -227,6 +227,7 @@ export function reiniciarSyncPorCambioDeCuenta(): void {
   stopRelay();
   cancelPendingPublishes();
   vaciarCola();
+  olvidarLecturas();
   useNovedadesEnCamino.getState().reiniciar(); // T-309: no arrastrar la búsqueda de la cuenta anterior
   // T-314: se conserva sólo mientras no entre nadie; otra persona no la hereda.
   if (hayCuentaPendienteEnServidor() && !useAuthStore.getState().currentUser) return;

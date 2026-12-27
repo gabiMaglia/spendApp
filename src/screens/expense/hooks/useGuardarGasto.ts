@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import { hapticExito } from '@/src/utils/haptics';
 import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
+import { useAvisoDeSaldoSinCobrar } from '@/src/hooks/useAvisoDeSaldoSinCobrar';
 import { rechazaCambios } from '@/src/services/grupoCerrado';
 import { useRestoreExpense } from '@/src/screens/activity/hooks/useRestoreExpense';
 import { camposDePagador } from '@/src/screens/expense/pagadores';
@@ -78,6 +79,7 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
   const addRecurring = useRecurringStore(st => st.addRecurring);
   const restaurar = useRestoreExpense(f.currentUser);
   const confirmarRestaurar = useRef<() => void>(() => {});
+  const avisarSaldo = useAvisoDeSaldoSinCobrar();
 
   /** Desglose de pagadores listo para guardar (o el pagador único). */
   function payerFields(): { paidById: string; payers: Payer[] | undefined } {
@@ -221,6 +223,15 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
       Alert.alert(t('sync.record_too_big_title'), t(motivo));
       return false;
     }
+    const escribir = () => escribirEdicion(cambios, !!borrado);
+    // Si cambia el saldo de quien ya salió, se confirma antes (T-388).
+    const aviso = avisarSaldo(f.expenseId!, { ...cambios, ...(borrado ? { isDeleted: false } : {}) }, () => {
+      if (!cerrado() && escribir()) router.back();
+    });
+    return !aviso && escribir();
+  }
+
+  function escribirEdicion(cambios: Partial<Expense>, borrado: boolean): boolean {
     // Restaurar y guardar van en una sola escritura, por el camino de Actividad.
     const guardo = borrado ? restaurar(f.expenseId!, cambios) : updateExpense(f.expenseId!, cambios);
     // T-152 · D2: si el núcleo ya estaba firmado y no se pudo re-firmar esta

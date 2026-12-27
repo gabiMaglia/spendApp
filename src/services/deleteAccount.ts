@@ -4,6 +4,9 @@ import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { readJournal, readJournals, writeJournal, clearJournal, type DeleteJournal } from '@/src/store/deleteJournal';
+import { conservarFinales } from '@/src/store/estadoPorReponer';
+import { reponerEstado } from './reponerEstado';
+import { puedeDestruirIdentidad, esLaUltimaCuenta } from './identidadAlBorrar';
 import { signOutOfDirectory } from '@/src/sync/sesion/directoryAuth';
 import { destruirIdentidadDelAparato } from '@/src/store/identityStore';
 import { clearErrors, recordError } from './errorLog';
@@ -64,7 +67,7 @@ export type DeleteOutcome = {
   /** `true` si falta algo del servidor (buzón o cuenta): se reintenta solo. */
   pendiente: boolean;
   /** Lo que hay que decirle a la persona: nunca se descarta en silencio. */
-  aviso?: 'cancelado' | 'abandonado' | 'sin_almacen';
+  aviso?: 'cancelado' | 'abandonado' | 'sin_almacen' | 'sin_limpiar';
 };
 
 const SIN_CUENTA: DeleteOutcome = {
@@ -229,6 +232,8 @@ async function reanudar(opts: { timeoutMs?: number }): Promise<DeleteOutcome | n
     r = (await reanudarUno(accountId, opts)) ?? r;
     if (r?.aviso) break;
   }
+  // Con algo que decir no se demora: sale en la vuelta siguiente.
+  if (!r?.aviso && !borrando) await conTimeout(reponerEstado(), opts.timeoutMs ?? TIMEOUT_REANUDAR_MS);
   return r;
 }
 
@@ -240,6 +245,7 @@ async function reanudarUno(cuenta: string, opts: { timeoutMs?: number }): Promis
   // Seguir sería borrarle la cuenta que está usando.
   if (entroDeNuevo(diario)) {
     cancelar(diario);
+    intentar(() => conservarFinales(diario, true));
     void olvidarCuentasBorradas([diario.accountId, ...(diario.enlazadas ?? [])]).catch(() => {});
     recordError({ message: 'borrado de cuenta: cancelado, la cuenta volvió a entrar', fatal: false });
     try { clearJournal(diario.accountId); } catch { /* … */ }
@@ -279,7 +285,9 @@ async function reanudarUno(cuenta: string, opts: { timeoutMs?: number }): Promis
   const r = resultado(diario, puedeDestruir);
   // Un invitado sin sesión nunca tuvo cuenta en el servidor: no hay qué avisar.
   const habiaCuenta = !diario.invitado || !!diario.uidServidor || !!diario.huboAlta;
-  return diario.cuentaEnServidor === 'abandonada' && habiaCuenta ? { ...r, aviso: 'abandonado' } : r;
+  if (diario.cuentaEnServidor === 'abandonada' && habiaCuenta) return { ...r, aviso: 'abandonado' };
+  // Una sola vez: recién cuando el diario ya se soltó.
+  return diario.sinLimpiar && habiaCuenta && terminado(diario) ? { ...r, aviso: 'sin_limpiar' } : r;
 }
 
 /**
@@ -305,7 +313,7 @@ async function preparar(diario: DeleteJournal): Promise<void> {
     anonymizeSelf(nombre);
     // Se publica recién DESPUÉS de purgar (T-314): publicado antes, la purga se
     // lo llevaba y los demás seguían viendo nombre y foto.
-    diario.finales = await estadosFinales(accountId, nombre);
+    Object.assign(diario, await estadosFinales(accountId, nombre));
     // Sólo si queda alguien que pueda llegar a purgarlo (T-352).
     if (!diario.ultimaCuenta || invitadoDelAparato()) {
       await anotarCuentasBorradas([accountId, ...(diario.enlazadas ?? [])]);
@@ -344,27 +352,6 @@ function resultado(diario: DeleteJournal, prendaDestruida: boolean): DeleteOutco
 }
 
 /**
- * Una sola condición para los dos caminos. El `ultimaCuenta` del diario es de
- * cuando se empezó a borrar: desde entonces pudo entrar otra cuenta o un
- * invitado (que no figura en el índice) con la misma identidad. Ante la duda,
- * no se destruye.
- */
-function puedeDestruirIdentidad(diario: DeleteJournal): boolean {
-  if (!diario.ultimaCuenta || diario.pendientes.length > 0) return false;
-  if (!esLaUltimaCuenta(diario.accountId) || hayOtraSesion(diario.accountId)) return false;
-  // A otra cuenta borrada le faltan sobres que sólo la prenda puede levantar:
-  // la destruye ella cuando termine.
-  const faltan = readJournals().filter(j => j.accountId !== diario.accountId && j.pendientes.length > 0);
-  for (const otra of faltan) writeJournal({ ...otra, ultimaCuenta: true });
-  return faltan.length === 0;
-}
-
-function hayOtraSesion(accountId: string): boolean {
-  const u = useAuthStore.getState().currentUser;
-  return !!u && u.id !== accountId;
-}
-
-/**
  * Corta el sync de la cuenta que se borra (entrante y publicaciones). Sólo si
  * es la activa: al reanudar puede haber entrado otra y su sync no se toca.
  * Perezoso: `relayEngine` arrastra el motor.
@@ -378,16 +365,4 @@ function detenerSyncDe(accountId: string): void {
     eng.cancelPendingPublishes();
     vaciarCola();
   });
-}
-
-/** Las identidades enlazadas se borran con ella: no cuentan como otra cuenta. */
-function esLaUltimaCuenta(accountId: string, enlazadas: readonly string[] = []): boolean {
-  try {
-    const { known } = useAuthStore.getState().identitySnapshot();
-    return known.every(a => a.accountId === accountId || enlazadas.includes(a.accountId));
-  } catch {
-    // Ante la duda, NO es la última: conservar la prenda de más es basura;
-    // destruirla de menos es irreversible.
-    return false;
-  }
 }

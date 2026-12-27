@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAvisoDeSaldoSinCobrar } from '@/src/hooks/useAvisoDeSaldoSinCobrar';
 import { rechazaCambios } from '@/src/services/grupoCerrado';
 import { useCommentStore } from '@/src/store/commentStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
@@ -34,4 +35,14 @@ export function useRestoreExpense(
     }
     return restaurado;
   }, [currentUser, updateExpense, t]);
+}
+
+/** Restaurar desde Actividad, avisando si cambia el saldo de quien ya salió (T-388). */
+export function useRestaurarConAviso(currentUser: User | null): (expenseId: string) => void {
+  const restaurar = useRestoreExpense(currentUser);
+  const avisarSaldo = useAvisoDeSaldoSinCobrar();
+  return useCallback((expenseId: string) => {
+    const escribir = () => { restaurar(expenseId); };
+    if (!avisarSaldo(expenseId, { isDeleted: false }, escribir)) escribir();
+  }, [restaurar, avisarSaldo]);
 }

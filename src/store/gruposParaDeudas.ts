@@ -29,6 +29,15 @@ export function useAlDiaParaDeudas(groups: Group[]): Group[] {
   return copiaPara(groups, motivos, plantillas);
 }
 
+/** La de este instante, para revisar al confirmar un aviso (T-384). */
+export function gruposParaDeudasAhora(): Group[] {
+  return copiaPara(
+    useGroupStore.getState().groups,
+    useArchiveStore.getState().reasons,
+    useRecurringStore.getState().recurring,
+  );
+}
+
 export function useGruposParaDeudas(): Group[] {
   return useAlDiaParaDeudas(useGroupStore(s => s.groups));
 }
