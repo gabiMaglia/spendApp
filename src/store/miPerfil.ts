@@ -35,7 +35,7 @@ export function actualizarMiPerfil(cambios: Partial<User>): User | null {
   const actualizado = { ...yo, ...cambios, updatedAt: syncedNow() };
   useAuthStore.getState().setUser(actualizado);
   useUserStore.getState().addOrUpdateUser(actualizado);
-  ponerNombreAMisPerfilesViejos();
+  ponerNombreAMisPerfilesViejos({ renombre: cambios.name !== undefined && cambios.name !== yo.name });
   void anunciar();
 
   return actualizado;

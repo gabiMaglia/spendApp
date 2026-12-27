@@ -122,7 +122,7 @@ export function applyDelta(delta: SyncDelta, currentUserId: string): void {
    */
   const externalUsers = delta.users.filter(u => !mismaPersona(u.id, currentUserId));
   useUserStore.getState().mergeUsers(externalUsers);
-  ponerNombreAMisPerfilesViejos(delta.users);
+  ponerNombreAMisPerfilesViejos({ delBuzon: delta.users });
 
   // Las plantillas recurrentes viajan como cualquier otro registro (LWW).
   // Los deltas viejos no las traen: se toleran con ?? [] en vez de romper.
