@@ -36,6 +36,11 @@ export default function BorrarCuentaScreen() {
     const r = await deleteAccount({ nombreAnonimo: t('account_delete.anon_name') });
     setBorrando(false);
 
+    // No se empezó: la cuenta sigue y se queda acá para reintentar (T-372).
+    if (r.aviso === 'sin_almacen') {
+      Alert.alert(t('account_delete.title'), t('account_delete.sin_almacen'));
+      return;
+    }
     // Quedó algo del servidor sin hacer: se dice, no se disimula.
     if (r.pendiente) {
       Alert.alert(t('account_delete.title'), t('account_delete.partial'));

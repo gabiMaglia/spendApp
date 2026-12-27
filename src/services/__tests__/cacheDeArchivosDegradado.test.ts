@@ -119,7 +119,7 @@ describe('los otros borrados sin vuelta atrás', () => {
     writeJournal({ accountId: 'u1', pendientes: ['t'], purgados: 0, ultimaCuenta: false, startedAt: 1 });
     mockBucketRoto = 'expenses';
     await arrancar();
-    expect(await resumePendingDeletion()).toBeNull();
+    expect(await resumePendingDeletion()).toMatchObject({ aviso: 'sin_almacen' });
     expect(readJournal('u1')!.salio).toBeUndefined();
   });
 });

@@ -10,6 +10,7 @@ import { usePersonalStore, DEFAULT_BUDGET } from '@/src/store/personalStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { listPeers } from '@/src/sync/contactos/contactPeers';
 import { barrerScope, olvidarFusionesDe } from '@/src/store/accountLink';
+import { almacenDegradado } from '@/src/utils/secureStorage';
 
 /**
  * T-249 · un invitado recién creado restaura SU PROPIO respaldo.
@@ -28,6 +29,8 @@ import { barrerScope, olvidarFusionesDe } from '@/src/store/accountLink';
 export function respaldoDeInvitadoAdoptable(backup: BackupFile): User | null {
   const yo = useAuthStore.getState().currentUser;
   if (!yo || yo.authProvider !== 'guest') return null;
+  // Adoptar descarta al invitado actual: no se decide sobre datos sin leer (T-372).
+  if (almacenDegradado()) return null;
   if (backup.ownerId === undefined || esYo(backup.ownerId)) return null;
   if (tieneDatosPropios()) return null;
 
