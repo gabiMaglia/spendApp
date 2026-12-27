@@ -30,7 +30,7 @@ export function partirPorIdentidad(pago: Payment): Payment[] {
 
   const libro = libroDeDeudas(group, {
     groups, expenses: useExpenseStore.getState().expenses, payments: usePaymentStore.getState().payments,
-  }, tal);
+  });
   const deudas = deudasDelGrupo(libro.expenses, libro.payments, group.memberIds, tal);
   const lado = salgo ? 'fromUserId' : 'toUserId';
   const propia = mias.includes(pago[lado]) ? pago[lado] : miIdEnElGrupo(group.memberIds);
