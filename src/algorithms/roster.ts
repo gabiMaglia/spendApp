@@ -88,3 +88,9 @@ export function conAlta(g: Group, userId: string, at: number): Group {
 export function conBaja(g: Group, userId: string, at: number): Group {
   return conEstado(g, userId, 'out', at);
 }
+
+/** Si `mias` (las identidades de una persona) quedaron todas de baja en este roster; no figurar no es una baja. */
+export function quedeAfuera(miembros: Miembros | undefined, mias: readonly string[]): boolean {
+  const estados = mias.map(id => miembros?.[id]?.estado);
+  return estados.includes('out') && !estados.includes('in');
+}

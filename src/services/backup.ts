@@ -14,8 +14,8 @@ import { useSettingsStore, esMonedaSoportada, DEFAULT_DISPLAY_CURRENCY } from '@
 import { useLangStore } from '@/src/store/langStore';
 import { SUPPORTED_LANGUAGES, type SupportedLanguage } from '@/src/i18n';
 import { esSkinId, SKIN_INICIAL } from '@/src/skins/registry';
-import { conAlta, rosterDe } from '@/src/algorithms/roster';
-import { esYo, aliasPersistidos, restaurarAlias } from '@/src/store/identityAlias';
+import { conAlta, quedeAfuera, rosterDe } from '@/src/algorithms/roster';
+import { esYo, misIdentidades, aliasPersistidos, restaurarAlias } from '@/src/store/identityAlias';
 import { schedulePublish, anunciarMiTarjeta } from '@/src/sync/motor/relayEngine';
 import { conservarCopias } from '@/src/sync/contactos/llegadas';
 import { marcarConTopic } from '@/src/sync/motor/pendingDrain';
@@ -282,6 +282,9 @@ export function applyBackup(backup: BackupFile): void {
         if (!idsConClave.has(g.id)) continue;
         const local = useGroupStore.getState().getById(g.id);
         if (!local || rosterDe(local.miembros).includes(current!.id)) continue;
+        // T-408: si el respaldo me muestra afuera, me sacaron o me fui. El alta es
+        // para quien no figura; volver necesita que me sumen de nuevo.
+        if (quedeAfuera(local.miembros, [current!.id, ...misIdentidades(), ...(backup.aliases ?? [])])) continue;
 
         // `at` FRESCO (`ahora`, no el que traía el archivo): el borrado (T-187)
         // pudo haber publicado un `conBaja` más reciente que cualquier timestamp
