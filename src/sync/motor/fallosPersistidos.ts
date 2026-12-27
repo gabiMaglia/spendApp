@@ -65,8 +65,9 @@ export function olvidarFalla(topic: string, seq: number): void {
 
 /**
  * Otra versión de la app puede ser justo la que sabe leer lo abandonado, y el
- * cursor ya lo pasó. Devuelve desde dónde releer (`Infinity` si no hay nada) y
- * le da a lo anotado por la versión anterior un cupo nuevo.
+ * cursor ya lo pasó. Devuelve desde dónde releer (`Infinity` si no hay nada).
+ * Lo abandonado recibe un solo intento, para no volver a trabar el grupo; lo
+ * que todavía tenía cupo arranca de cero.
  */
 export function retomarLoAbandonado(topic: string, rebobinar: (seq: number) => void): number {
   const fallas = leer();
@@ -77,7 +78,11 @@ export function retomarLoAbandonado(topic: string, rebobinar: (seq: number) => v
   const desde = perdidas.length > 0 ? Math.min(...perdidas) - 1 : Infinity;
   // El cursor primero: si la app se corta, la anotación sigue ahí.
   if (desde !== Infinity) rebobinar(desde);
-  for (const [k] of viejas) delete fallas[k];
+  // Con la versión actual, para rebobinar una sola vez.
+  for (const [k, f] of viejas) {
+    if (f.perdida) fallas[k] = { n: DRAIN_MAX_REINTENTOS - 1, at: 0, v: APP_VERSION, perdida: false };
+    else delete fallas[k];
+  }
   guardar(fallas);
   return desde;
 }

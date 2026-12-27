@@ -29,10 +29,20 @@ it('deja rastro en el diagnóstico, no fatal, con topic recortado y seq', () => 
   expect(e!.message).toContain('intento=1');
   expect(e!.message).toContain('abcdef01');
   expect(e!.message).not.toContain('resto');           // el topic entero no se loguea
-  expect(e!.message).toContain('memberIds.filter');
+  expect(e!.message).toContain('Error');
+  expect(e!.message).not.toContain('memberIds.filter'); // T-404 O-5: puede citar un valor
 });
 
 it('un error que no es Error también se anota', () => {
   registrarFalloDeAplicacion('t1', 1, 'texto');
-  expect(listErrors()[0]!.message).toContain('texto');
+  expect(listErrors()[0]!.message).toContain('string');
+  expect(listErrors()[0]!.message).not.toContain('texto');
+});
+
+it('ni el mensaje ni el stack arrastran lo que dice la excepción, aunque tenga varias líneas', () => {
+  registrarFalloDeAplicacion('t1', 1, new RangeError('moneda inválida: SECRETO-1\n  Cena de SECRETO-2\n  at SECRETO-3'));
+  const [e] = listErrors();
+  expect(`${e!.message}\n${e!.stack}`).not.toContain('SECRETO');
+  expect(e!.message).toContain('RangeError');
+  expect(e!.stack).toContain('drainFailures.test');
 });

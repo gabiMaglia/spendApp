@@ -6,7 +6,7 @@ import { useAuthStore } from '@/src/store/authStore';
 import { observeAuthor, RECHAZAR_AUTORES_NO_VERIFICADOS } from '@/src/sync/confianza/authorHealth';
 import { refreshPendingAuthors } from '@/src/sync/confianza/authorKeys';
 import { digestOfJson, type SliceManifest } from '@/src/sync/nucleo/manifest';
-import { registrarFalloDeAplicacion, agotoReintentos } from '@/src/sync/nucleo/drainFailures';
+import { registrarFalloDeAplicacion, agotoReintentos, motivo } from '@/src/sync/nucleo/drainFailures';
 import { anotarFalla, olvidarFalla, retomarLoAbandonado } from './fallosPersistidos';
 import { cederHilo } from '@/src/sync/nucleo/cederHilo';
 import * as adaptador from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
@@ -171,12 +171,12 @@ export async function drainGroup(
         // clave del TOPIC — nunca acotan qué viene adentro.
         const descartes = await aplicarDeltaAcotado(groupId, currentUserId, delta);
         applied++;
-        olvidarFalla(topic, seq);
 
         if (descartes.porDependencia > 0) {
           retenidasPorDependencia.push({ seq, ckey, sender, delta, senderKey, json });
-        } else if (ckey) {
-          aplicadas.anotar(sender, ckey, { digest: await digestOfJson(json), seq, senderKey });
+        } else {
+          olvidarFalla(topic, seq); // retenida sigue sumando: la reaplicación puede lanzar
+          if (ckey) aplicadas.anotar(sender, ckey, { digest: await digestOfJson(json), seq, senderKey });
         }
       } catch (e) {
         // TEC-01: con presupuesto, el cursor vuelve justo ANTES de esta rebanada.
@@ -213,12 +213,11 @@ export async function drainGroup(
     try {
       const descartes = await aplicarDeltaAcotado(groupId, currentUserId, delta);
       if (descartes.porDependencia === 0) {
-        if (ckey) {
-          aplicadas.anotar(sender, ckey, { digest: await digestOfJson(json), seq, senderKey });
-        }
+        olvidarFalla(topic, seq);
+        if (ckey) aplicadas.anotar(sender, ckey, { digest: await digestOfJson(json), seq, senderKey });
       } else {
         siguePendiente = true;
-        if (debeCobrarCupo) registrarFalloDeAplicacion(topic, seq, new Error('dependencia_pendiente'));
+        if (debeCobrarCupo) registrarFalloDeAplicacion(topic, seq, motivo('dependencia_pendiente'));
       }
     } catch (e) {
       perdida = anotarFalla(topic, seq, e);
