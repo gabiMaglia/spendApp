@@ -46,6 +46,7 @@ export default function GroupsScreen() {
   } = useGroupsList();
   const {
     cur, owedToYou, youOwe, sinConvertirAFavor, sinConvertirEnContra, cargandoCotizaciones,
+    saldoPendiente,
   } = useGroupsBalances(currentUser?.id ?? '');
 
   useContadorDeRenders('Grupos', { visiblesCount: visibles.length, tabActual, owedToYou, youOwe });
@@ -96,6 +97,7 @@ export default function GroupsScreen() {
                 owedToYou={owedToYou}
                 youOwe={youOwe}
                 cur={cur}
+                pendiente={saldoPendiente}
               />
               <GroupsTabSelector value={tabActual} onChange={setTab} />
             </>

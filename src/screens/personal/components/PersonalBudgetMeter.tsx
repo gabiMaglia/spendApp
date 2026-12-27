@@ -15,7 +15,7 @@ import { hapticAbrir } from '@/src/utils/haptics';
 /** Banda del medidor de presupuesto — con presupuesto configurado, o el estado vacío que ofrece configurarlo. */
 export function PersonalBudgetMeter({
   hasBudget, totalSpent, remaining, pct, effectiveBudget, cur,
-  personalPending, owedInBudget, sinCotizacion, onOpenBudgetSheet,
+  gastadoPendiente, disponiblePendiente, owedInBudget, sinCotizacion, onOpenBudgetSheet,
 }: {
   hasBudget: boolean;
   totalSpent: number;
@@ -23,7 +23,9 @@ export function PersonalBudgetMeter({
   pct: number;
   effectiveBudget: number;
   cur: CurrencyCode;
-  personalPending: boolean;
+  gastadoPendiente: boolean;
+  /** Disponible, barra y leyenda: dependen de más cotizaciones que lo gastado. */
+  disponiblePendiente: boolean;
   /** Lo que me deben que ya está sumado al presupuesto efectivo (0 = nada). */
   owedInBudget: number;
   /** El presupuesto no se puede convertir: su texto en la moneda original. */
@@ -67,20 +69,20 @@ export function PersonalBudgetMeter({
               minor={totalSpent}
               code={cur}
               rollId="personal.gastado"
-              pending={personalPending}
+              pending={gastadoPendiente}
               pendingAccessibilityLabel={pendingCalculando}
               style={[Typography.amountM, { color: c.text }]}
             />
           </View>
           <View style={{ alignItems: 'flex-end', flexShrink: 0, marginLeft: 16 }}>
             <Text style={[Typography.label, styles.upper, { color: c.textTertiary }]}>
-              {remaining >= 0 || sinCotizacion ? t('personal.available') : t('personal.exceeded')}
+              {remaining >= 0 || sinCotizacion || disponiblePendiente ? t('personal.available') : t('personal.exceeded')}
             </Text>
             <MoneyText
               minor={Math.abs(remaining)}
               code={cur}
               rollId="personal.disponible"
-              pending={personalPending || !!sinCotizacion}
+              pending={disponiblePendiente || !!sinCotizacion}
               pendingAccessibilityLabel={pendingCalculando}
               style={[Typography.amountM, { color: remaining >= 0 ? c.semantic.positive : c.semantic.negative }]}
             />
@@ -88,16 +90,22 @@ export function PersonalBudgetMeter({
         </View>
 
         <View style={{ marginTop: 14, marginBottom: 10 }}>
-          <GlowMeter pct={pct} color={barColor} />
+          <GlowMeter pct={disponiblePendiente ? 0 : pct} color={barColor} />
         </View>
 
-        <Text style={[Typography.caption, { color: c.textTertiary, textAlign: 'center' }]}>
-          {sinCotizacion
-            ? t('personal.budget_no_rate', { amount: sinCotizacion })
-            : t('personal.budget_progress', { pct: Math.round(pct * 100), amount: formatMoney(effectiveBudget, cur) })}
-          {!sinCotizacion && owedInBudget > 0
-            ? t('personal.budget_includes_owed', { amount: formatMoney(owedInBudget, cur) })
-            : ''}
+        <Text
+          testID="budget-caption"
+          accessibilityLabel={disponiblePendiente ? pendingCalculando : undefined}
+          style={[Typography.caption, { color: c.textTertiary, textAlign: 'center' }]}
+        >
+          {disponiblePendiente ? '--' : <>
+            {sinCotizacion
+              ? t('personal.budget_no_rate', { amount: sinCotizacion })
+              : t('personal.budget_progress', { pct: Math.round(pct * 100), amount: formatMoney(effectiveBudget, cur) })}
+            {!sinCotizacion && owedInBudget > 0
+              ? t('personal.budget_includes_owed', { amount: formatMoney(owedInBudget, cur) })
+              : ''}
+          </>}
         </Text>
       </View>
     </Band>

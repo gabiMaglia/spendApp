@@ -27,6 +27,7 @@ export type FxCache = {
 };
 
 const ENDPOINT = 'https://open.er-api.com/v6/latest/USD';
+const ESPERA_MAXIMA_MS = 10_000;
 const KEY = 'rates_v1';
 /** Sólo si la API no mandó `time_next_update_unix`. */
 const TTL_FALLBACK_MS = 12 * 60 * 60 * 1000;
@@ -133,8 +134,12 @@ function writeCache(c: FxCache): void {
  * no poder bajarla es un bug.
  */
 export async function refreshRates(now: number = Date.now()): Promise<FxCache | null> {
+  // Android no corta solo un pedido colgado, y la pantalla espera a este para
+  // decidir si avisa que el total está incompleto (T-351).
+  const corte = new AbortController();
+  const reloj = setTimeout(() => corte.abort(), ESPERA_MAXIMA_MS);
   try {
-    const res = await fetch(ENDPOINT);
+    const res = await fetch(ENDPOINT, { signal: corte.signal });
     if (!res.ok) return readCache();
     const json = await res.json() as {
       result?: string;
@@ -163,6 +168,8 @@ export async function refreshRates(now: number = Date.now()): Promise<FxCache | 
     return cache;
   } catch {
     return readCache();
+  } finally {
+    clearTimeout(reloj);
   }
 }
 

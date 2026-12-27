@@ -33,8 +33,7 @@ export type StatItem = {
   code?: CurrencyCode;
   /**
    * T-109: hay una conversión de moneda en curso para ESTE monto — se
-   * muestra `--` en vez de animar hacia un total parcial. Sólo tiene efecto
-   * junto con `id`. Ver `MontoRodante.pending`.
+   * muestra `--` en vez de un total parcial. Con `id`, ver `MontoRodante.pending`.
    */
   pending?: boolean;
   /** Texto ya traducido (`t('fx.calculating')`) para el placeholder de `pending`. */
@@ -91,7 +90,12 @@ export function SplitStat({
                   pendingAccessibilityLabel={it.pendingLabel}
                 />
               ) : (
-                <Text style={[Typography.amountM, { color: it.color ?? c.text }]}>{it.value}</Text>
+                <Text
+                  style={[Typography.amountM, { color: it.color ?? c.text }]}
+                  accessibilityLabel={it.pending ? it.pendingLabel : undefined}
+                >
+                  {it.pending ? '--' : it.value}
+                </Text>
               )}
             </View>
           </React.Fragment>
@@ -220,8 +224,9 @@ export function StatLead({
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={0.75}
+        accessibilityLabel={it.pending ? it.pendingLabel : undefined}
       >
-        {it.value}
+        {it.pending ? '--' : it.value}
       </Text>
     </Tocable>
   );

@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { Group } from '@/src/types/models';
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
 import { buildCarryOverExpenses } from '@/src/algorithms/groupCarryOver';
+import { cierreParaTraspaso } from '@/src/services/grupoCerrado';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
@@ -77,6 +78,7 @@ function candidatoTruncado(base: string, n: number): string {
  * `app/groups/[id].tsx`), así que un nombre largo la hacía crecer sin tope.
  */
 export function traspasarGrupo(grupoViejo: Group, description: string, createdById: string): Group {
+  if (cierreParaTraspaso(grupoViejo.id, createdById)) throw new Error('traspaso de un grupo cerrado');
   const descripcionAcotada = truncar(description, MAX_TEXTO_CORTO);
   // Lo ya vencido entra en el saldo que se traslada; la plantilla nueva sigue
   // desde ahí. Mismo reloj que el alta del grupo nuevo: esa fecha separa las

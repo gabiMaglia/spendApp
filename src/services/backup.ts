@@ -82,6 +82,8 @@ export const EXCLUIDOS_BACKUP: Record<string, string> = {
     'Claves de grupo que este aparato todavía debe entregar y las wraps ya vistas (T-356): pendientes de ESTE teléfono, atados a invitaciones que el backup tampoco lleva.',
   'store/identityStore':
     'La parte de este módulo que pasa por `writeScoped` es invitaciones/joins EN CURSO de este aparato (`invites_v1`/`pending_joins_v1`/`contact_invites_v1`/`contact_pending_claims_v1`), no data durable de la cuenta — se reconstruye re-emitiendo o re-aceptando la invitación. Las claves privadas del dispositivo (`identity_v1`/`owner_secret_v1`/`wrapkeys_v1`) son harina de otro costal: no pasan por `writeScoped` (por eso ni siquiera están en `COBERTURA_FUSION`/`EXCLUIDOS_FUSION`) y un teléfono nuevo genera las suyas — nunca se exportan.',
+  'store/misPerfilesViejos':
+    'Qué grupos ya revisé y qué vi llegar de mis perfiles viejos (T-338): se rearma al leer el buzón entero. En un teléfono nuevo tiene que empezar vacío, para que cada grupo se revise ahí.',
   'store/userScope':
     'No es data: es el mecanismo de scoping mismo (`writeScoped` está acá porque este módulo lo DEFINE). Mismo motivo que en `EXCLUIDOS_FUSION`.',
   'services/recurrentesDelTraspaso':

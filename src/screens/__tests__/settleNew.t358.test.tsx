@@ -1,6 +1,7 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { fireEvent, render, within } from '@testing-library/react-native';
 import SettleNewScreen from '@/app/settle/new';
+import { SheetOptionAvatar } from '@/src/components/Sheet';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useUserStore } from '@/src/store/userStore';
@@ -96,5 +97,41 @@ describe.each(['aero', 'default'] as const)('tarjeta de Saldar (skin %s)', skin 
     fireEvent.press(p.r.getAllByText('Beto').at(-1)!);
     expect(p.r.getByLabelText('settle.to_label: Beto')).toBeTruthy();
     expect(p.r.queryByText('settle.people_count:2')).toBeNull();
+  });
+});
+
+describe.each(['aero', 'default'] as const)('deuda y marca de «Para:» (skin %s)', skin => {
+  function abrir() {
+    useSettingsStore.setState({ skin });
+    const r = render(<SettleNewScreen />);
+    fireEvent.press(r.getByTestId('settle-mode-all'));
+    return r;
+  }
+  const deuda = (r: ReturnType<typeof abrir>) => within(r.getByTestId('settle-outstanding'));
+  const marcados = (r: ReturnType<typeof abrir>, tarjeta: string) => {
+    fireEvent.press(r.getByLabelText(tarjeta));
+    return r.UNSAFE_getAllByType(SheetOptionAvatar).filter(o => o.props.selected).map(o => o.props.userId);
+  };
+
+  it('en «todo» la deuda pendiente es la de todos los de la tarjeta, y no se marca a uno solo', () => {
+    const r = abrir();
+    expect(deuda(r).getByText(/900/)).toBeTruthy();
+    expect(marcados(r, VARIOS)).toEqual([]);
+  });
+
+  it('con un solo destinatario, deuda y marca son de esa persona', () => {
+    const r = abrir();
+    fireEvent.changeText(r.getByDisplayValue(/^900(,00)?$/), '0,01');
+    expect(deuda(r).getByText(/600/)).toBeTruthy();
+    expect(marcados(r, 'settle.to_label: Beto')).toEqual(['beto']);
+  });
+
+  it('MAX con un solo destinatario pone la deuda que se ve, y sigue siendo para esa persona', () => {
+    const r = abrir();
+    fireEvent.changeText(r.getByDisplayValue(/^900(,00)?$/), '0,01');
+    fireEvent.press(r.getByTestId('settle-max'));
+    expect(r.getByDisplayValue(/^600(,00)?$/)).toBeTruthy();
+    expect(r.getByLabelText('settle.to_label: Beto')).toBeTruthy();
+    expect(deuda(r).getByText(/600/)).toBeTruthy();
   });
 });
