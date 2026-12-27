@@ -166,6 +166,10 @@
     "unnamed_group": "a group"
   },
   "group_detail": {
+    "stranded_recurring_title": "A recurring expense stayed in the previous group",
+    "stranded_recurring_by": "created by {{name}}",
+    "stranded_recurring_payer": "paid by {{name}}",
+    "stranded_recurring_action": "Move to this group",
     "pending_balance_title": "Pending balance from {{group}}",
     "leave_superseded_title": "This group was transferred",
     "leave_superseded_body": "Your balances live in “{{group}}”. Leave from there.",

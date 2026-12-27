@@ -21,6 +21,19 @@ export const MARGEN_DE_CUOTA_MS = 48 * 60 * 60 * 1000;
 const storage = createSecureStorage('groups');
 const DIARIO = 'traspaso_en_curso_v1';
 type Diario = { viejo: string; nuevo: string; plantillas: string[] };
+const PROPIOS = 'traspasos_propios_v1';
+export type TraspasoPropio = { viejo: string; nuevo: string };
+
+/**
+ * Los traspasos que hizo ESTE teléfono (T-396). La marca del grupo viaja sin
+ * firma, así que no sirve para saber de dónde ofrecer plantillas.
+ */
+export function traspasosPropios(): TraspasoPropio[] {
+  try {
+    const lista: unknown = JSON.parse(readScoped(storage, PROPIOS) ?? '[]');
+    return Array.isArray(lista) ? lista as TraspasoPropio[] : [];
+  } catch { return []; }
+}
 
 const vivasDe = (groupId: string): RecurringExpense[] =>
   useRecurringStore.getState().recurring.filter(r => r.groupId === groupId && !r.isDeleted);
@@ -32,6 +45,7 @@ const vivasDe = (groupId: string): RecurringExpense[] =>
 export function anotarTraspaso(viejo: string, nuevo: string): void {
   const diario: Diario = { viejo, nuevo, plantillas: vivasDe(viejo).map(r => r.id) };
   writeScoped(storage, DIARIO, JSON.stringify(diario));
+  writeScoped(storage, PROPIOS, JSON.stringify([...traspasosPropios(), { viejo, nuevo }]));
 }
 
 /** Las que el traspaso va a cargar antes de cortar y todavía no están. */
@@ -63,7 +77,8 @@ export function cuotasGeneradas(viejoId: string, hasta: number): OrigenRecurrent
  * nuevo: mover la plantilla no llegaba a los demás teléfonos.
  */
 export function recrearRecurrentes(
-  viejoId: string, nuevoId: string, createdById: string, generadas: OrigenRecurrente[], solo?: string[],
+  viejoId: string, nuevoId: string, createdById: string, generadas: OrigenRecurrente[],
+  { solo, desde }: { solo?: string[]; desde?: (t: RecurringExpense) => number } = {},
 ): void {
   const { addRecurring, removeRecurring } = useRecurringStore.getState();
   const ahora = syncedNow();
@@ -76,7 +91,7 @@ export function recrearRecurrentes(
       const { k: _k, s: _s, rev: _rev, ...datos } = vieja;
       // Una cuota que otro creó con el reloj adelantado ya se trasladó: no se repite.
       const yaGeneradas = generadas.filter(c => c.templateId === vieja.id).map(c => c.vencimiento);
-      const lastMaterializedAt = yaGeneradas.length > 0
+      const lastMaterializedAt = desde ? desde(vieja) : yaGeneradas.length > 0
         ? Math.max(vieja.lastMaterializedAt ?? 0, ...yaGeneradas)
         : vieja.lastMaterializedAt;
       addRecurring({
@@ -105,7 +120,7 @@ export function completarTraspasoCortado(): void {
   if (grupoNuevo) {
     // Sólo las que había al traspasar: una que llegó después se queda en el viejo.
     const generadas = cuotasGeneradas(viejo, grupoNuevo.createdAt);
-    recrearRecurrentes(viejo, nuevo, grupoNuevo.createdById, generadas, plantillas);
+    recrearRecurrentes(viejo, nuevo, grupoNuevo.createdById, generadas, { solo: plantillas });
   } else {
     const { recurring, updateRecurring, removeRecurring } = useRecurringStore.getState();
     for (const r of recurring) {
