@@ -8,7 +8,6 @@ import type { CurrencyCode } from '@/src/constants/currencies';
 import { BottomSheet, SheetActions, SheetButton, SheetOptionAvatar } from '@/src/components/Sheet';
 import { PayerSplitter } from '@/src/components/PayerSplitter';
 import { OPCIONES_REPETIR, type RecurrenceValue } from '@/src/components/RecurrencePicker';
-import { useUserStore } from '@/src/store/userStore';
 import { AbanicoCubos } from '@/src/components/menu/AbanicoCubos';
 import type { OpcionCubo } from '@/src/components/menu/tipos';
 import { useColors, useSkin } from '@/src/skins/useSkin';
@@ -16,6 +15,7 @@ import type { Payer } from '@/src/types/models';
 import type { useRepartoDeGasto } from '@/src/screens/expense/hooks/useRepartoDeGasto';
 import { BloqueReparto } from '@/src/screens/expense/components/BloqueReparto';
 import type { HojaAbierta } from '@/src/screens/expense/components/HojasDeGasto';
+import { useNombres } from '@/src/store/selectors';
 
 /**
  * Hojas del alta estilo Splitwise (feat/reskin, B4): lo que en Clásico está
@@ -48,7 +48,7 @@ export function HojasSplitwise({
   const { t } = useTranslation();
   const c = useColors();
   const { skin } = useSkin();
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
   const opcionesRepetir: OpcionCubo<RecurrenceValue>[] = OPCIONES_REPETIR.map(o => ({
     valor: o.value, icono: o.icon, tinte: skin.colors.brand.primary, etiqueta: t(o.labelKey),
   }));

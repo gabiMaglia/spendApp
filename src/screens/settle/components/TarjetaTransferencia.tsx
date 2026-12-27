@@ -7,10 +7,10 @@ import { Band } from '@/src/components/Band';
 import { UserAvatar, UserAvatarStack } from '@/src/components/UserAvatar';
 import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { useUserStore } from '@/src/store/userStore';
 import { esYo } from '@/src/store/identityAlias';
 import { useColors, useSkinTokens } from '@/src/skins/useSkin';
 import { estilos } from '@/src/screens/settle/components/estilos';
+import { useNombres } from '@/src/store/selectors';
 
 /**
  * Quién le paga a quién. T-223: salió de `app/settle/new.tsx`; los dos lados
@@ -28,7 +28,7 @@ export function TarjetaTransferencia({
   const { t } = useTranslation();
   const c = useColors();
   const soft = useSkinTokens().flags.soft;
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
   const toId = toIds[0] ?? '';
 
   return (
@@ -68,7 +68,7 @@ function LadoTransferencia({
   onPress: (() => void) | undefined;
 }) {
   const c = useColors();
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
   const userId = userIds[0] ?? '';
 
   return (

@@ -46,7 +46,7 @@ describe('nombres al día en el detalle del grupo', () => {
     const r = render(<GroupDetailScreen />);
     expect(r.queryAllByText(/^Beto/).length).toBeGreaterThan(0);
     act(() => { useUserStore.getState().addOrUpdateUser(persona('beto', 'Roberto')); });
-    expect(r.queryAllByText(/^Beto/)).toEqual([]);
+    expect(r.queryAllByText(/^Beto/).length).toBe(0);
     expect(r.queryAllByText(/Roberto ·/).length).toBeGreaterThan(0);
   });
 });

@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { CurrencyCode } from '@/src/constants/currencies';
-import type { Expense, Payment, PersonalEntry } from '@/src/types/models';
+import type { Expense, Payment, PersonalEntry, User } from '@/src/types/models';
 import { calculateBalancesByCurrency } from '@/src/algorithms/calculateBalances';
 import { familiaDeTraspaso, libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { contactosConHistorial } from '@/src/algorithms/historialConContacto';
@@ -74,6 +74,30 @@ export function useGroupExpenseCount(groupId: string): number {
 // Se suscribe al dato y no a `isArchived`: archivarse con la pantalla abierta la repinta.
 export function useGrupoArchivado(groupId: string | undefined): boolean {
   return useArchiveStore(s => !!groupId && s.isArchived(groupId));
+}
+
+// ── Nombres al día ─────────────────────────────────────────────────────────
+
+const firmasDeNombres = new WeakMap<User[], string>();
+
+// Una vez por lista de usuarios: zustand corre el selector en cada render.
+function firmaDeNombres(users: User[]): string {
+  let firma = firmasDeNombres.get(users);
+  if (firma === undefined) {
+    firma = JSON.stringify(users.map(u => [u.id, u.deletedAt ? null : u.name]));
+    firmasDeNombres.set(users, firma);
+  }
+  return firma;
+}
+
+/**
+ * `getUserName` que cambia de identidad cuando cambia algún nombre, y sólo
+ * entonces: la del store es siempre la misma y ni las filas memoizadas ni el
+ * compilador de React se enteraban de un renombre (T-364).
+ */
+export function useNombres(): (id: string) => string {
+  const firma = useUserStore(s => firmaDeNombres(s.users));
+  return useCallback((id: string) => useUserStore.getState().getUserName(id), [firma]);
 }
 
 // ── Te deben / Debés, deuda direccional y balances por persona ────────────────
@@ -181,7 +205,7 @@ export function useActivityFeed(currentUserId: string): ActivityKind[] {
   const expenses      = useExpenseStore(s => s.expenses);
   const payments      = usePaymentStore(s => s.payments);
   const personalEntries = usePersonalStore(s => s.entries);
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
 
   return useMemo(() => {
     // Solo grupos donde participa el usuario
@@ -260,5 +284,5 @@ export function useActivityFeed(currentUserId: string): ActivityKind[] {
     return events
       .sort((a, b) => b._ts - a._ts)
       .map(({ _ts: _ignored, ...rest }) => rest as ActivityKind);
-  }, [groups, expenses, payments, personalEntries, currentUserId]);
+  }, [groups, expenses, payments, personalEntries, currentUserId, getUserName]);
 }
