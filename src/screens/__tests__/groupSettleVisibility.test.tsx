@@ -1,11 +1,12 @@
 import React from 'react';
-import { render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 import GroupDetailScreen from '@/app/groups/[id]';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useUserStore } from '@/src/store/userStore';
 import { useAuthStore } from '@/src/store/authStore';
+import { useArchiveStore } from '@/src/store/archiveStore';
 import type { Expense, Group, Payment, User } from '@/src/types/models';
 
 /**
@@ -159,5 +160,17 @@ describe('visibilidad de "saldar deuda" (T-104: deuda viva, no solo gastos)', ()
     useExpenseStore.setState({ expenses: [] });
     const { getByTestId } = render(<GroupDetailScreen />);
     expect(getByTestId('add-expense')).toBeTruthy();
+  });
+});
+
+describe('T-362: el grupo se archiva con la pantalla abierta', () => {
+  afterEach(() => { useArchiveStore.setState({ archivedIds: [], reasons: {} }); });
+
+  it('deja de ofrecer el traspaso', () => {
+    useExpenseStore.setState({ expenses: [gasto()] });
+    const r = render(<GroupDetailScreen />);
+    expect(r.getByTestId('traspaso-manual-btn')).toBeTruthy();
+    act(() => { useArchiveStore.getState().setArchived('g1', true, 'limit'); });
+    expect(r.queryByTestId('traspaso-manual-btn')).toBeNull();
   });
 });

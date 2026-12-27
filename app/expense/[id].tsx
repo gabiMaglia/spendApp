@@ -9,7 +9,7 @@ import { useComentarioSobreTeclado } from '@/src/screens/expense/hooks/useComent
 import { DetailHeader, useRellenoDetailHeader } from '@/src/components/CollapsibleHeader';
 import { Typography } from '@/src/constants/typography';
 import { useGroupStore } from '@/src/store/groupStore';
-import { useArchiveStore } from '@/src/store/archiveStore';
+import { useGrupoArchivado } from '@/src/store/selectors';
 import { useAuthStore } from '@/src/store/authStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { useUserStore } from '@/src/store/userStore';
@@ -64,11 +64,10 @@ export default function ExpenseDetailScreen() {
    * return: uno después de un return condicional rompe el orden entre renders.
    */
   const marcaDeGasto = useRecordTrust('expense', expense ? [expense] : [])[expense?.id ?? ''];
-  const isArchivedFn = useArchiveStore(s => s.isArchived);
 
   // Se resuelven antes del early return porque las acciones (un hook) los usan.
   const grupoDelGasto = expense ? groups.find(g => g.id === expense.groupId) : undefined;
-  const grupoArchivado = grupoDelGasto ? isArchivedFn(grupoDelGasto.id) : false;
+  const grupoArchivado = useGrupoArchivado(grupoDelGasto?.id);
   const { handleAddComment, handleRequestDelete } = useAccionesDeGasto({
     id, expense, currentUser, grupoArchivado, addComment, removeCommentsForExpense,
   });

@@ -15,7 +15,7 @@ import type { CurrencyCode } from '@/src/constants/currencies';
 import { useAmountInput } from '@/src/hooks/useAmountInput';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
-import { useArchiveStore } from '@/src/store/archiveStore';
+import { useGrupoArchivado } from '@/src/store/selectors';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { registrarPago } from '@/src/services/registrarPago';
 import { useExpenseStore } from '@/src/store/expenseStore';
@@ -129,8 +129,7 @@ function SaldarEnGrupo() {
   const anclaFecha = useRef<View>(null);
 
   const group    = groups.find(g => g.id === groupId);
-  const isArchivedFn  = useArchiveStore(s => s.isArchived);
-  const grupoArchivado = group ? isArchivedFn(group.id) : false;
+  const grupoArchivado = useGrupoArchivado(group?.id);
   const members  = group?.memberIds ?? [];
   const currency = currencyForAmount;
   const toOptions = members.filter(uid => uid !== fromId);
