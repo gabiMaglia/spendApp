@@ -8,6 +8,7 @@ import { readScoped, writeScoped, activeUserId } from '@/src/store/userScope';
 import { esYo } from '@/src/store/identityAlias';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
+import { miBajaEn } from '@/src/sync/invitaciones/miBaja';
 import { claveLocalVinoDeContacto, olvidarOfertas } from '@/src/sync/invitaciones/groupKeyOffers';
 import { marcarConTopic, limpiarPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
@@ -43,6 +44,8 @@ type Llegada = {
    * sumaron. Leído hasta el final y sigo afuera, no se baja más.
    */
   porMiCuenta?: boolean;
+  /** T-394: mi baja cuando se anotó. Una posterior anula la llegada. */
+  baja?: number;
 };
 
 export type GrupoLlegado = { groupId: string; avisar: boolean };
@@ -64,11 +67,14 @@ function guardar(groupId: string, llegada: Llegada | undefined): void {
   writeScoped(storage, K_LLEGADAS, JSON.stringify(lista));
 }
 
-const nueva = (copia: boolean, avisar: boolean): Llegada => ({ copia, avisar, proximo: 0, espera: 0 });
+const bajaDe = (groupId: string) => miBajaEn(useGroupStore.getState().getById(groupId));
+
+const nueva = (groupId: string, copia: boolean, avisar: boolean): Llegada =>
+  ({ copia, avisar, proximo: 0, espera: 0, baja: bajaDe(groupId) });
 
 /** Claves recién adoptadas. Se anotan antes de bajar, por si la app se cierra. */
 export function anotarLlegadas(groupIds: string[]): void {
-  for (const id of groupIds) guardar(id, nueva(Boolean(useGroupStore.getState().getById(id)), true));
+  for (const id of groupIds) guardar(id, nueva(id, Boolean(useGroupStore.getState().getById(id)), true));
 }
 
 /**
@@ -82,10 +88,10 @@ export function anotarReenvios(groupIds: string[]): void {
     if (previa) {
       guardar(id, {
         ...previa, proximo: 0, espera: 0, vacio: undefined, ultima: undefined, abandonada: false,
-        porMiCuenta: false,
+        porMiCuenta: false, baja: bajaDe(id),
       });
     } else if (meFui(id) && !saliendo.includes(id)) {
-      guardar(id, { ...nueva(true, true), releer: true });
+      guardar(id, { ...nueva(id, true, true), releer: true });
     }
   }
 }
@@ -96,7 +102,7 @@ export function anotarReenvios(groupIds: string[]): void {
  */
 export async function anotarEntradaPorLink(groupId: string): Promise<void> {
   const copia = Boolean(useGroupStore.getState().getById(groupId));
-  guardar(groupId, { ...nueva(copia, false), releer: copia });
+  guardar(groupId, { ...nueva(groupId, copia, false), releer: copia });
   // Ya, y no sólo al reintentar: quien llama baja el grupo enseguida.
   if (copia) await marcarConTopic([groupId]);
 }
@@ -131,7 +137,7 @@ function anotarSueltas(): void {
   const lista = leer();
   for (const { groupId } of useGroupKeyStore.getState().keys) {
     if (lista[groupId] || useGroupStore.getState().getById(groupId)) continue;
-    guardar(groupId, nueva(false, claveLocalVinoDeContacto(groupId)));
+    guardar(groupId, nueva(groupId, false, claveLocalVinoDeContacto(groupId)));
   }
 }
 
@@ -195,7 +201,9 @@ async function recibir(cuenta: string | null, groupId: string, llegada: Llegada)
     return !grupo.isDeleted;
   }
   if (!leido) return false;
-  if (llegada.porMiCuenta) {
+  // Con el buzón leído entero, una baja nueva no tiene ningún alta que la siga.
+  const expulsadoOtraVez = llegada.copia && llegada.baja !== undefined && bajaDe(groupId) > llegada.baja;
+  if (llegada.porMiCuenta || expulsadoOtraVez) {
     guardar(groupId, undefined);
     return false;
   }
