@@ -19,8 +19,8 @@ import { useGruposParaDeudas, gruposParaDeudasAhora } from '@/src/store/gruposPa
 import { useFormatos } from '@/src/hooks/useFormatos';
 
 /** Lo que hace que dos tandas de pagos sean la misma escritura. */
-const huella = (pagos: PagoConAmigo[]) => pagos
-  .map(p => `${p.groupId}|${p.toUserId}|${p.currency}|${p.amount}`)
+const huella = (pagador: string, pagos: PagoConAmigo[]) => pagos
+  .map(p => `${pagador}|${p.groupId}|${p.toUserId}|${p.currency}|${p.amount}`)
   .sort()
   .join(';');
 
@@ -66,10 +66,10 @@ export function useSaldoConAmigo(amigoId: string) {
   }
 
   /** Se escribe exactamente lo que se mostró, o no se escribe (T-384). */
-  function escribir(mostrados: PagoConAmigo[]): boolean {
+  function escribir(mostrados: PagoConAmigo[], pagador: string): boolean {
     if (!currentUser || mostrados.some(p => rechazaCambios(p.groupId, currentUser.id, t))) return false;
     const ahora = pagosDeAhora();
-    if (huella(ahora) !== huella(mostrados)) {
+    if (huella(currentUser.id, ahora) !== huella(pagador, mostrados)) {
       if (ahora.length === 0) Alert.alert(t('settle.friend_nothing'));
       else preguntar(ahora, t('settle.friend_confirm_changed'));
       return false;
@@ -104,6 +104,7 @@ export function useSaldoConAmigo(amigoId: string) {
   }
 
   function preguntar(aPagar: PagoConAmigo[], cambio?: string) {
+    const pagador = currentUser!.id;
     const detalle = aPagar
       .map(p => t('settle.friend_confirm_line', { group: p.groupName, amount: formatMoney(p.amount, p.currency) }))
       .join('\n');
@@ -113,7 +114,7 @@ export function useSaldoConAmigo(amigoId: string) {
       cambio ? `${cambio}\n\n${cuerpo}` : cuerpo,
       [
         { text: t('common.cancel'), style: 'cancel' },
-        { text: t('settle.friend_confirm_ok'), onPress: () => guardar(aPagar) },
+        { text: t('settle.friend_confirm_ok'), onPress: () => guardar(aPagar, pagador) },
       ],
     );
   }

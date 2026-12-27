@@ -6,6 +6,7 @@ import type { TFunction } from 'i18next';
 import { clearGuestAccount, declineGuestMerge, pendingGuestAccountId, useAuthStore } from '@/src/store/authStore';
 import { mergeAccounts } from '@/src/store/accountLink';
 import { rehidratarTrasFusion } from '@/src/store/session';
+import { readJournal } from '@/src/store/deleteJournal';
 import { almacenDegradado } from '@/src/utils/secureStorage';
 
 /**
@@ -19,6 +20,8 @@ export function ofrecerFusionDeInvitado(t: TFunction, accountId: string, label: 
   if (!guestId || guestId === accountId) return;
   // Sin poder leer se fusionaría a medias y la oferta se daría por resuelta (T-372).
   if (almacenDegradado()) return;
+  // Una cuenta a medio borrar no recibe datos.
+  if (readJournal(accountId)) return;
 
   Alert.alert(
     t('auth.guest_merge_title'),
@@ -28,6 +31,9 @@ export function ofrecerFusionDeInvitado(t: TFunction, accountId: string, label: 
       {
         text: t('auth.guest_merge_yes'),
         onPress: () => {
+          // Con el aviso abierto el borrado pudo seguir y cerrar la sesión: la
+          // oferta queda pendiente.
+          if (useAuthStore.getState().currentUser?.id !== accountId || readJournal(accountId)) return;
           mergeAccounts(guestId, accountId);
           clearGuestAccount();
           // T-253: el cartel no bloquea, la cuenta ya está hidratada (vacía).

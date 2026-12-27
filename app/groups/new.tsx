@@ -61,6 +61,11 @@ export default function NewGroupScreen() {
     [users, currentUser],
   );
 
+  // Un contacto elegido puede borrarse por sync con la pantalla abierta.
+  const elegidos = selectedIds.filter(
+    id => id === currentUser?.id || contacts.some(u => u.id === id),
+  );
+
   // Sin contactos también se crea (PO, 2026-10-12): quien entra solo —el
   // revisor de Apple, alguien que todavía no escaneó a nadie— no tenía cómo
   // armar un grupo. Adentro se suma gente con «Agregar persona» o por link.
@@ -71,7 +76,7 @@ export default function NewGroupScreen() {
     // de MAX_MIEMBROS — con ≥100 contactos, crearlo sin este tope daba un
     // grupo de 101 que `excesoDe` excluye de toda publicación en silencio.
     // Mismo aviso que ya usa "agregar miembro" en `[id].tsx`.
-    if (!selectedIds.includes(id) && !admiteUnMiembroMas(selectedIds)) {
+    if (!elegidos.includes(id) && !admiteUnMiembroMas(elegidos)) {
       Alert.alert(t('group_detail.member_limit_title'), t('group_detail.member_limit_body', { max: MAX_MIEMBROS }));
       return;
     }
@@ -87,9 +92,9 @@ export default function NewGroupScreen() {
   function crear(): boolean {
     if (!canSave || !currentUser) return false;
 
-    const memberIdsSeleccionados = selectedIds.includes(currentUser.id)
-      ? selectedIds
-      : [currentUser.id, ...selectedIds];
+    const memberIdsSeleccionados = elegidos.includes(currentUser.id)
+      ? elegidos
+      : [currentUser.id, ...elegidos];
 
     const id = uuidv4();
     const ahora = syncedNow();
@@ -229,7 +234,7 @@ export default function NewGroupScreen() {
                 key={u.id}
                 id={u.id}
                 name={u.name}
-                selected={selectedIds.includes(u.id)}
+                selected={elegidos.includes(u.id)}
                 locked={false}
                 onToggle={() => toggleContact(u.id)}
               />

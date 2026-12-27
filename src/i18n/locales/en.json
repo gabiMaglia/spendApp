@@ -651,6 +651,7 @@
     "remove_title": "Remove contact",
     "remove_body": "Remove {{name}}? If they have expenses in active groups, the history is kept.",
     "remove_body_with_balance": "Remove {{name}}? You have an outstanding balance with {{name}} in a group: removing them does not settle it, and the history is kept.",
+    "remove_changed": "The balance changed while this message was open.",
     "owes_you": "Owes you ",
     "you_owe_them": "You owe ",
     "settle": "Settle",
@@ -683,8 +684,8 @@
     "group_archived": "Archived group: nothing is created",
     "next": "Next: {{date}}",
     "cancel_title": "Stop repeating “{{desc}}”?",
-    "cancel_body_personal": "No more expenses will be created. The ones already created are not deleted.",
-    "cancel_body_group": "This stops it for the whole group: no more expenses will be created. The ones already created are not deleted.",
+    "cancel_body_personal": "Any overdue expenses are added first. After that no more will be created. The ones already created are not deleted.",
+    "cancel_body_group": "It stops for the whole group. Any overdue expenses are added first; after that no more will be created. The ones already created are not deleted.",
     "error_title": "Couldn't save",
     "error_body": "Try again in a moment."
   },
