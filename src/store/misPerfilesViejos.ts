@@ -37,6 +37,8 @@ type Estado = {
   baja?: boolean;
   /** Por identidad, el `updatedAt` del relleno más nuevo que llegó del buzón. */
   relleno: Record<string, number>;
+  /** Ídem del nombre elegido más nuevo: otro aparato mío ya lo puso. */
+  elegido: Record<string, number>;
   /** Grupos cuyo buzón ya se leyó entero y se revisó. */
   revisados: string[];
 };
@@ -44,9 +46,9 @@ type Estado = {
 function leer(): Estado {
   try {
     const v = JSON.parse(readScoped(storage, KEY) ?? '{}') as Partial<Estado>;
-    return { baja: v.baja, relleno: v.relleno ?? {}, revisados: v.revisados ?? [] };
+    return { baja: v.baja, relleno: v.relleno ?? {}, elegido: v.elegido ?? {}, revisados: v.revisados ?? [] };
   } catch {
-    return { relleno: {}, revisados: [] };
+    return { relleno: {}, elegido: {}, revisados: [] };
   }
 }
 const anotar = (e: Estado) => writeScoped(storage, KEY, JSON.stringify(e));
@@ -62,8 +64,9 @@ export function anotarLoQueLlegaDeMisPerfiles(llegados: readonly User[]): void {
   for (const u of mios) {
     if (u.deletedAt) e.baja = true;
     // Un `updatedAt` imposible ya lo descarta el merge de los demás (T-137).
-    else if (DE_RELLENO.includes(u.name) && u.updatedAt <= syncedNow() + TOLERANCIA_RELOJ_MS) {
-      e.relleno[u.id] = Math.max(e.relleno[u.id] ?? 0, u.updatedAt);
+    else if (u.updatedAt <= syncedNow() + TOLERANCIA_RELOJ_MS) {
+      const vistos = DE_RELLENO.includes(u.name) ? e.relleno : e.elegido;
+      vistos[u.id] = Math.max(vistos[u.id] ?? 0, u.updatedAt);
     }
   }
   anotar(e);
@@ -81,12 +84,18 @@ export function ponerNombreAMisPerfilesViejos({ renombre = false }: { renombre?:
 export function revisarMisPerfilesViejos(groupId: string): void {
   if (misIdentidades().length < 2) return;   // sin enlazar no hay qué revisar
   const e = leer();
-  if (e.revisados.includes(groupId)) return;
+  const grupo = useGroupStore.getState().getById(groupId);
+  if (!grupo || e.revisados.includes(groupId)) return;
   anotar({ ...e, revisados: [...e.revisados, groupId] });
-  // Sólo los de ESTE grupo: la baja de otro puede estar en un buzón sin leer.
-  const miembros = useGroupStore.getState().getById(groupId)?.memberIds ?? [];
-  reescribir(perfil => miembros.includes(perfil.id)
-    && (DE_RELLENO.includes(perfil.name) || (e.relleno[perfil.id] ?? 0) >= perfil.updatedAt));
+  reescribir(perfil => {
+    // Sólo los de ESTE grupo: la baja de otro puede estar en un buzón sin leer.
+    if (!grupo.memberIds.includes(perfil.id)) return false;
+    const llegado = e.relleno[perfil.id] ?? 0;
+    const relleno = DE_RELLENO.includes(perfil.name) ? Math.max(llegado, perfil.updatedAt) : llegado;
+    // Lo último es un nombre que elegí en otro aparato: el mío puede ser el viejo.
+    if ((e.elegido[perfil.id] ?? 0) > relleno) return false;
+    return relleno >= perfil.updatedAt;
+  });
 }
 
 function reescribir(hayQuePisar: (perfil: User) => boolean): void {

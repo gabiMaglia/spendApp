@@ -40,7 +40,7 @@ jest.mock('@/src/sync/motor/relayEngine', () => ({
 /** Lo que la app tiene programado publicar (el motor real lo agrupa por grupo). */
 export const mockAgenda = new Set<string>();
 jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
-  const buzon = { red: true, sobres: new Map<string, { seq: number; payload: string }[]>(), seq: 0 };
+  const buzon = { red: true, sobres: new Map<string, { seq: number; payload: string }[]>(), seq: 0, cortarTras: null as number | null };
   return {
     __buzon: buzon,
     MAX_PAYLOAD_BYTES: 1_048_576,
@@ -54,14 +54,21 @@ jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
     },
     fetchSince: async (topic: string, desde: number) => {
       const envelopes = (buzon.sobres.get(topic) ?? []).filter(s => s.seq > desde);
+      if (buzon.cortarTras !== null) {
+        if (buzon.cortarTras-- <= 0) return { ok: false, reason: 'network' };
+        return { ok: true, envelopes: envelopes.slice(0, 1), cursor: envelopes[0]?.seq ?? desde, more: true };
+      }
       return { ok: true, envelopes, cursor: envelopes.at(-1)?.seq ?? desde };
     },
   };
 });
 
 const buzon = (jest.requireMock('@/src/sync/adaptadores/supabase/relay') as {
-  __buzon: { red: boolean; sobres: Map<string, { seq: number; payload: string }[]>; seq: number };
+  __buzon: { red: boolean; sobres: Map<string, { seq: number; payload: string }[]>; seq: number; cortarTras: number | null };
 }).__buzon;
+
+/** La próxima lectura trae un sobre por tanda y se corta la red tras `tandas`; `null`, normal. */
+export function cortarLecturaTras(tandas: number | null): void { buzon.cortarTras = tandas; }
 
 // ── Dos teléfonos: se intercambia el contenido de los buckets y se rehidrata ──
 type Telefono = Map<string, [string, string][]>;
@@ -161,6 +168,7 @@ export function reiniciarTelefonos(): void {
   mockAgenda.clear();
   buzon.sobres.clear();
   buzon.red = true;
+  buzon.cortarTras = null;
   enMano = 'inv';
   tomar('ana');
   entrar(ANA);

@@ -3,7 +3,7 @@
  * cuenta no se pisen sin fin ni deshagan un borrado.
  */
 import {
-  reiniciarTelefonos, mockAgenda, INVITADO, GOOGLE, tomar, clonarAparato, enlazar, publicar, comoLoVeAna, invitadoAdentro,
+  reiniciarTelefonos, mockAgenda, INVITADO, GOOGLE, tomar, clonarAparato, enlazar, publicar, comoLoVeAna, invitadoAdentro, cortarLecturaTras,
   type Aparato,
 } from '@/src/test-utils/telefonosDeInvitado';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
@@ -191,6 +191,34 @@ describe('quien ya venía enlazado se arregla al leer el buzón, una sola vez (T
     ponerEnElViejo({ name: 'Invitado' });
     expect(await leerElBuzon()).toBe(0);
     expect(perfilViejo().name).toBe('Invitado');
+  });
+
+  it('el nombre nuevo que puso el otro aparato no se pisa con el viejo de la cuenta (O-7)', async () => {
+    await enlazadoYPublicado();
+    clonarAparato();
+    tomar('inv2');
+    volverA109();
+    tomar('inv');
+    actualizarMiPerfil({ name: 'Roberto' });
+    await publicarLoProgramado();
+    await turno('ana');
+    tomar('inv2');
+    expect(useAuthStore.getState().currentUser!.name).toBe('Beto');
+    await abrir();
+    expect(await leerElBuzon()).toBe(0);
+    await turno('ana');
+    expect(comoLoVeAna(INVITADO.id)).toBe('Roberto');
+  });
+
+  it('una lectura cortada a la mitad no reescribe ni gasta la vez (O-6)', async () => {
+    await enlazadoYPublicado();
+    volverA109();
+    cortarLecturaTras(1);
+    expect(await leerElBuzon()).toBe(0);
+    expect(perfilViejo().name).toBe('Invitado');
+    cortarLecturaTras(null);
+    expect(await leerElBuzon()).toBe(1);
+    expect(perfilViejo().name).toBe('Beto');
   });
 
   it('un nombre elegido por la persona no se pisa solo, pero sí al renombrarse', async () => {
