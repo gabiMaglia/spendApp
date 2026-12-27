@@ -66,6 +66,10 @@ describe('nadie vuelve a filtrar los pagos a mano', () => {
       'el delta del RELAY a lo que pertenece a `groupId` (aislamiento entre ' +
       'grupos), no a lo que cuenta para el balance — un pago borrado tiene ' +
       'que seguir aplicándose vía LWW o el tombstone nunca llega al otro lado',
+    [join('src', 'test-utils', 'restaurarRespaldo.ts')]:
+      'ayudante de pruebas (T-346), no va en la app: saca la foto de TODO lo ' +
+      'que el teléfono tiene de un grupo, con los borrados, para comparar antes ' +
+      'y después de restaurar. Los saldos de esas pruebas salen de libroDeDeudas',
   };
 
   function archivos(dir: string, out: string[] = []): string[] {
