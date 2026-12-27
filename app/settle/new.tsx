@@ -153,12 +153,18 @@ function SaldarEnGrupo() {
     groupId, fromId, toId, currency, date, addPayment,
   });
 
+  // Al salir de «todo» el total no es pagable a una sola persona, y si el par no
+  // cambia nadie repone su monto: se repone acá. Fuera de «todo» queda el que hay.
+  function salirDeTodo() {
+    setAmountMinor(modoTodo ? deudaTotal : amount);
+    setModoTodo(false);
+  }
+
   function handleGroupChange(id: string) {
     hapticSeleccionar();
     const g = groups.find(x => x.id === id);
     const mems = g?.memberIds ?? [];
     setGroupId(id);
-    setModoTodo(false);
     if (!isPrefilled) {
       const newFrom = mems.some(esYo) ? miIdEnElGrupo(mems) : (mems[0] ?? '');
       const newTo   = mems.filter(uid => uid !== newFrom)[0] ?? '';
@@ -167,7 +173,7 @@ function SaldarEnGrupo() {
     }
     // Re-normaliza el texto del input a las reglas de decimales de la nueva
     // moneda (p.ej. si el nuevo grupo es CLP/PYG, sin decimales).
-    setAmountMinor(amount);
+    salirDeTodo();
     setShowGroup(false);
   }
 
@@ -176,16 +182,15 @@ function SaldarEnGrupo() {
   function handleToChange(id: string) {
     hapticSeleccionar();
     setToId(id);
-    // Con la misma persona el par no cambia y nadie repondría su monto.
-    if (modoTodo && id === toId) setAmountMinor(deudaTotal);
-    setModoTodo(false);
+    if (id === toId) salirDeTodo();
+    else setModoTodo(false);
     setShowTo(false);
   }
 
   function handleFromChange(id: string) {
     hapticSeleccionar();
     setFromId(id);
-    setModoTodo(false);
+    salirDeTodo();
     if (toId === id) setToId(members.filter(uid => uid !== id)[0] ?? '');
     setShowFrom(false);
   }

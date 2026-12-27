@@ -2,6 +2,7 @@ import { act, fireEvent } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import { useGroupStore } from '@/src/store/groupStore';
+import { useArchiveStore } from '@/src/store/archiveStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { useCommentStore } from '@/src/store/commentStore';
 import * as topes from '@/src/services/topeDeRegistro';
@@ -101,6 +102,26 @@ describe.each(['aero', 'default'] as const)('editar un gasto (skin %s)', skin =>
       rechazo.mockRestore();
       expect(useExpenseStore.getState().expenses[0]!.isDeleted).toBe(true);
       expect(useCommentStore.getState().comments[0]!.isDeleted).toBe(true);
+    });
+
+    it.each([
+      ['se archiva', 'groups.archived_readonly_title', () => useArchiveStore.getState().setArchived('g1', true, 'limit')],
+      ['ya no está', 'expense.group_unavailable_title', () => useGroupStore.setState({ groups: [] })],
+    ])('con el aviso abierto el grupo %s: lo dice y no restaura', (_n, titulo, pasa) => {
+      (router.back as jest.Mock).mockClear();
+      useArchiveStore.setState({ archivedIds: [], reasons: {} });
+      const p = abrir(gasto(), ['ua', 'ub'], skin);
+      p.describir();
+      borradoPorOtro();
+      p.guardar();
+      const restaurar = botones().find(b => b.text === 'expense.restore_and_save')!.onPress!;
+      act(() => { pasa(); });
+      (Alert.alert as jest.Mock).mockClear();
+      act(() => { restaurar(); });
+      expect((Alert.alert as jest.Mock).mock.calls.map(x => x[0])).toEqual([titulo]);
+      expect(useExpenseStore.getState().expenses[0]!.isDeleted).toBe(true);
+      expect(router.back).not.toHaveBeenCalled();
+      expect(p.r.getByDisplayValue('Cena con postre')).toBeTruthy();
     });
 
     it('el sumado que sale del grupo antes de guardar no entra, y la pantalla lo muestra', () => {

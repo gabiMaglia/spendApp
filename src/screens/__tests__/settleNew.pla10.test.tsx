@@ -136,4 +136,21 @@ describe('Saldar «Todo» con «De:» en otra persona', () => {
     p.guardar();
     expect(pagos().map(x => [x.toUserId, x.amount])).toEqual([['ana', 60000]]);
   });
+
+  it('T-362: re-elegir «De:» desde «todo» deja un monto que se puede registrar', () => {
+    const p = abrir();
+    p.todo();
+    p.deMi();
+    p.guardar();
+    expect(pagos().map(x => [x.toUserId, x.amount])).toEqual([['ana', 60000]]);
+  });
+
+  it('T-362: re-elegir el mismo grupo desde «todo», también', () => {
+    const p = abrir();
+    p.todo();
+    fireEvent.press(p.r.getByText('Viaje'));
+    fireEvent.press(p.r.getAllByText('Viaje').at(-1)!);
+    p.guardar();
+    expect(pagos().map(x => [x.toUserId, x.amount])).toEqual([['ana', 60000]]);
+  });
 });

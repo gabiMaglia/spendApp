@@ -15,7 +15,6 @@ export function useLimitesDeGasto(
   const requiresRewardedAd = useTierStore(s => s.requiresRewardedAd);
   const superoElTope = useTierStore(s => s.superoElTope);
   const getDailyCount = useTierStore(s => s.getDailyCount);
-  const isArchivedFn = useArchiveStore(s => s.isArchived);
   const hasGroup = groupId !== '';
   // T-058 (PO 2026-09-20): grupo que llegó a 450 gastos no acepta uno más.
   const cantidadGastosDelGrupo = useGroupExpenseCount(hasGroup ? groupId : '');
@@ -28,7 +27,8 @@ export function useLimitesDeGasto(
   const pasoElTope = !isEditMode && currentUser ? superoElTope(currentUser.id, isPro) : false;
   const needsAd    = !isEditMode && currentUser ? requiresRewardedAd(currentUser.id, isPro) : false;
   // PO 2026-09-20: un grupo archivado (cualquier razón) es de solo lectura.
-  const grupoArchivado = hasGroup && isArchivedFn(groupId);
+  // Se suscribe al dato y no a la función: archivarse con la pantalla abierta la repinta.
+  const grupoArchivado = useArchiveStore(s => hasGroup && s.isArchived(groupId));
   // `!isEditMode` importa: editar uno de los 450 no hace crecer el conteo.
   const grupoBloqueadoPorLimite = hasGroup && !isEditMode && estaBloqueado(cantidadGastosDelGrupo);
   return { dailyCount, pasoElTope, needsAd, grupoArchivado, grupoBloqueadoPorLimite };

@@ -56,6 +56,8 @@ export type FormularioDeGasto = {
   recurrence: RecurrenceValue;
   needsAd: boolean;
   canSave: boolean;
+  /** Por qué no se puede guardar, para explicarlo si cambia con un aviso abierto. */
+  freno: { grupoArchivado: boolean; grupoBloqueadoPorLimite: boolean; percentError: boolean; avisoPagadores?: string };
 };
 
 /**
@@ -292,10 +294,22 @@ export function useGuardarGasto(f: FormularioDeGasto): () => void {
     return guardo;
   }
 
+  // Sin restaurar: se queda en la edición diciendo por qué no se guardó.
+  function explicarFreno() {
+    const { grupoArchivado, grupoBloqueadoPorLimite, percentError, avisoPagadores } = f.freno;
+    if (grupoArchivado) Alert.alert(t('groups.archived_readonly_title'), t('groups.archived_readonly_hint'));
+    else if (grupoBloqueadoPorLimite) Alert.alert(t('groups.limit_blocked_hint'));
+    else if (percentError) Alert.alert(t('expense.percent_over_100'));
+    else if (avisoPagadores) Alert.alert(avisoPagadores);
+    // Lo que queda con un aviso abierto: el grupo dejó de estar (sin miembros).
+    else Alert.alert(t('expense.group_unavailable_title'), t('expense.group_unavailable_body'));
+  }
+
   // El aviso queda abierto mientras llega la sync: al confirmar se guarda lo que
   // la pantalla muestra en ese momento (p. ej. sin quien salió del grupo).
   confirmarRestaurar.current = () => {
-    if (f.canSave && guardarEdicion(partesAGuardar(), true)) router.back();
+    if (!f.canSave) { explicarFreno(); return; }
+    if (guardarEdicion(partesAGuardar(), true)) router.back();
   };
 
   return useUnaSolaVez(guardar);
