@@ -1,5 +1,5 @@
 import { AppState, type AppStateStatus } from 'react-native';
-import { flushScopedWrites } from './userScope';
+import { intentarVaciado } from './userScope';
 
 /**
  * Vacía YA toda escritura diferida (T-156) cuando la app deja el primer
@@ -12,7 +12,7 @@ import { flushScopedWrites } from './userScope';
  */
 export function registrarVaciadoEnBackground(): () => void {
   const sub = AppState.addEventListener('change', (estado: AppStateStatus) => {
-    if (estado === 'background' || estado === 'inactive') flushScopedWrites();
+    if (estado === 'background' || estado === 'inactive') intentarVaciado();
   });
   return () => sub.remove();
 }

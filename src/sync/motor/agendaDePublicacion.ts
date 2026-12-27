@@ -118,7 +118,9 @@ export async function publishNow(
   enVuelo.add(groupId);
   let result: PublishResult;
   try {
-    result = await publishToGroup(groupId, userId, deviceId(), { notificar: opts.notificar ?? !esSilenciosa(groupId) });
+    result = await publishToGroup(groupId, userId, deviceId(), {
+      notificar: opts.notificar ?? !esSilenciosa(groupId), forzar: opts.forzar,
+    });
   } catch (e) {
     result = { ok: false, reason: 'network', detail: String(e) };
   } finally {

@@ -38,7 +38,7 @@ import { useCommentStore } from '@/src/store/commentStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { ensureIdentity } from '@/src/store/identityStore';
 import { flushScopedWrites, discardScopedWrites } from '@/src/store/userScope';
-import { fetchSince } from '@/src/sync/adaptadores/supabase/relay';
+import { fetchSince, sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
 import { publishToGroup, drainGroup } from '@/src/sync/motor/relaySync';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 import { releerFaltantes } from '@/src/sync/motor/relectura';
@@ -47,7 +47,7 @@ import { readCursor, readCursorDeContactos } from '@/src/sync/motor/cursor';
 import { limpiarPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { drainContacts, announceContact, ensureContactSecret, deriveContactTopic } from '@/src/sync/contactos/contactChannel';
 import { drainContactsNow } from '@/src/sync/contactos/motorDeContactos';
-import { fetchAvatarIfMissing } from '@/src/sync/adaptadores/hushsplit/avatarTopic';
+import { fetchAvatarIfMissing, publishAvatarIfOwn } from '@/src/sync/adaptadores/hushsplit/avatarTopic';
 import { deriveTopic, sealEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
 import { signEnvelope } from '@/src/sync/nucleo/envelopeSign';
 import { abrirSobre } from '@/src/sync/nucleo/abrirSobre';
@@ -191,6 +191,48 @@ describe('T-343 · la cuenta cambia en medio del drenaje', () => {
     flushScopedWrites();
 
     expect(enDisco('users', 'OTRA')).not.toContain('"Z"');
+  });
+});
+
+describe('T-343 · publicar', () => {
+  const foto = 'data:image/png;base64,AAAA';
+  const registroDeOtra = () => createStorage('sync-relay-core').getAllKeys().filter(k => k.endsWith('::u:OTRA'));
+  const conFotoPropia = async () => {
+    await entrarAlGrupo('A');
+    useUserStore.getState().addOrUpdateUser({ ...user('A'), avatar: foto, createdAt: t0, updatedAt: t0, isDeleted: false });
+  };
+
+  it('cambiada la cuenta mientras esperaba su turno, no arma ni manda nada', async () => {
+    await entrarAlGrupo('A');
+    jest.mocked(sendEnvelope).mockClear();
+
+    const enCola = publishToGroup(G, 'A', 'dev_A');
+    login('OTRA');
+
+    expect(await enCola).toEqual({ ok: false, reason: 'network', detail: 'cambio_de_cuenta' });
+    expect(sendEnvelope).not.toHaveBeenCalled();
+  });
+
+  it('la foto propia enviada por una cuenta no queda registrada en la otra', async () => {
+    await conFotoPropia();
+    const normal = jest.mocked(sendEnvelope).getMockImplementation()!;
+    jest.mocked(sendEnvelope).mockImplementationOnce((...args) => { login('OTRA'); return normal(...args); });
+
+    await publishAvatarIfOwn(G, 'A', 'dev_A');
+
+    expect(registroDeOtra()).toEqual([]);
+  });
+
+  it('cambiada la cuenta antes de mandar la foto, no la manda', async () => {
+    await conFotoPropia();
+    jest.mocked(sendEnvelope).mockClear();
+
+    const enCurso = publishAvatarIfOwn(G, 'A', 'dev_A');
+    login('OTRA');
+    await enCurso;
+
+    expect(sendEnvelope).not.toHaveBeenCalled();
+    expect(registroDeOtra()).toEqual([]);
   });
 });
 

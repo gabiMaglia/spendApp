@@ -228,6 +228,13 @@ describe('persistencia y límites', () => {
     expect(cachedVerdict('expense', { ...firmado, id: 'e-100' } as never)).toBe('valida');
   });
 
+  it('un historial de 2.100 registros entra entero: la segunda pasada no verifica nada (T-320)', () => {
+    const ids = Array.from({ length: 2_100 }, (_, i) => `h-${i}`);
+    for (const id of ids) rememberVerdict('expense', { ...firmado, id } as never, 'valida');
+    const faltan = ids.filter(id => !cachedVerdict('expense', { ...firmado, id } as never));
+    expect(faltan).toHaveLength(0);
+  });
+
   it('está scopeada por cuenta: lo de una no lo lee la otra', () => {
     verifiedCore('expense', firmado as never, [PUB]);
 

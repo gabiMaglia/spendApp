@@ -40,3 +40,13 @@ it('el guard detecta las formas que tenía el bug', () => {
 it.each(['expenseStore', 'paymentStore', 'recurringStore'])('%s escribe con los ids del roster', store => {
   expect(readFileSync(join(RAIZ, 'src/store', `${store}.ts`), 'utf8')).toContain('conIdsDelGrupo(');
 });
+
+/** T-344: un pago cargado por el usuario entra por `registrarPago`, que lo reparte entre mis identidades. */
+it('ninguna pantalla guarda un pago directo en el store', () => {
+  const DIRECTO = /usePaymentStore[^;\n]*\.addPayment|\{[^}]*\baddPayments?\b[^}]*\}\s*=\s*usePaymentStore/;
+  const culpables = ['app', 'src/screens', 'src/components']
+    .flatMap(c => archivos(join(RAIZ, c)))
+    .filter(f => !f.includes('screens/debug') && DIRECTO.test(readFileSync(f, 'utf8')));
+  expect(culpables.map(f => relative(RAIZ, f))).toEqual([]);
+  expect(DIRECTO.test('const addPayment = usePaymentStore(s => s.addPayment);')).toBe(true);
+});

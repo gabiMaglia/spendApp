@@ -14,7 +14,11 @@
  */
 import { existsSync } from 'fs';
 import { join } from 'path';
-import { generateGroupKey } from '@/src/sync/nucleo/envelopeCrypto';
+import { generateGroupKey, sealEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
+import { signEnvelope } from '@/src/sync/nucleo/envelopeSign';
+import { generateIdentity } from '@/src/sync/invitaciones/groupInvite';
+import { digestOfJson } from '@/src/sync/nucleo/manifest';
+import { fromHex } from '@/src/sync/nucleo/hexBytes';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useUserStore } from '@/src/store/userStore';
 import { useAuthStore } from '@/src/store/authStore';
@@ -166,6 +170,58 @@ describe('fetchAvatarIfMissing — caché negativa de reintentos en memoria (D12
     } finally {
       ahora.mockRestore();
     }
+  });
+});
+
+describe('T-333 · una foto rechazada no se vuelve a pedir', () => {
+  const G = 'g-t333';
+  const fotoBuena = 'data:image/jpeg;base64,ZXN0YWJsZQ==';
+  const url = 'https://tercero.example/rastreador.png';
+
+  /** Deja en el buzón de fotos lo que publicó la otra persona. */
+  function enElBuzon(foto: string) {
+    const clave = fromHex(useGroupKeyStore.getState().getKey(G)!.key);
+    const payload = signEnvelope(sealEnvelope(clave, foto), generateIdentity().privateKey);
+    relayMock.fetchSince.mockResolvedValue({ ok: true, envelopes: [{ seq: 1, payload }] });
+  }
+
+  let ahora = 1_000_000;
+  beforeEach(() => {
+    relayMock.fetchSince.mockClear();
+    jest.spyOn(Date, 'now').mockImplementation(() => ahora);
+    useAuthStore.setState({ currentUser: { id: 'yo' } } as never);
+    useGroupKeyStore.setState({ keys: [] });
+    useGroupKeyStore.getState().ensureKey(G);
+    useUserStore.setState({ users: [] });
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  const perfil = (id: string) => useUserStore.getState().addOrUpdateUser({
+    id, name: 'Otra', email: '', authProvider: 'google', createdAt: 1, updatedAt: 1, isDeleted: false,
+  } as never);
+
+  it('rechazada una vez, ni pasada la ventana se vuelve a pedir', async () => {
+    perfil('mala');
+    enElBuzon(url);
+    const digest = await digestOfJson(url);
+
+    await fetchAvatarIfMissing(G, 'mala', digest);
+    ahora += 60 * 60 * 1000;
+    await fetchAvatarIfMissing(G, 'mala', digest);
+
+    expect(relayMock.fetchSince).toHaveBeenCalledTimes(1);
+    expect(useUserStore.getState().getUserById('mala')?.avatar).toBeUndefined();
+  });
+
+  it('si después sube una foto buena, llega', async () => {
+    perfil('corrige');
+    enElBuzon(url);
+    await fetchAvatarIfMissing(G, 'corrige', await digestOfJson(url));
+
+    enElBuzon(fotoBuena);
+    await fetchAvatarIfMissing(G, 'corrige', await digestOfJson(fotoBuena));
+
+    expect(useUserStore.getState().getUserById('corrige')?.avatar).toBe(fotoBuena);
   });
 });
 

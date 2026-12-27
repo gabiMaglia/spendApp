@@ -32,6 +32,24 @@ export type DeleteJournal = {
   ultimaCuenta: boolean;
   startedAt: number;
   /**
+   * T-314: por topic de grupo, el estado final anonimizado que se publica
+   * DESPUÉS de purgarlo. Ya sellado y firmado: el diario no guarda nada legible,
+   * y el reintento puede publicarlo sin las claves que el borrado destruyó.
+   */
+  finales?: Record<string, string[]>;
+  /** `sender` con el que salen los `finales`. */
+  emisor?: string;
+  /** Uid del servidor de quien pidió el borrado. Ausente en diarios de 1.0.9. */
+  uidServidor?: string;
+  /** Con `uidServidor` vacío dice que no hubo cuenta en el servidor. */
+  invitado?: boolean;
+  /** `false` hasta que las salidas, el perfil anónimo y los `finales` están. */
+  preparado?: boolean;
+  /** Para rehacer la preparación si la app muere antes de terminarla. */
+  nombreAnonimo?: string;
+  /** Lo local ya se barrió y se cerró sesión: si la cuenta vuelve, entró de nuevo. */
+  salio?: boolean;
+  /**
    * La cuenta en el servidor (auditoría pre-tiendas, B-1). `'pendiente'` = no
    * se pudo borrar (sin red): la sesión del buzón se conserva y se reintenta al
    * arrancar. Ausente en diarios anteriores: se trata como ya resuelta.
