@@ -44,6 +44,7 @@ function armar(over: Partial<DepsRegistroPush> = {}) {
     pasar,
     async contestar(r: ResultadoRpc = OK, cual = 0) { enVuelo.splice(cual, 1)[0]!(r); await pasar(); },
     marca: () => marca,
+    apagarEnServidor: () => { enServidor = false; },
     enServidor: () => enServidor,
   };
 }
@@ -126,8 +127,10 @@ describe('una cadena trabada', () => {
 
     let termino = false;
     void t.reg.darDeBaja().then(() => { termino = true; });
+    await t.pasar();
+    await t.contestar(); // la baja no espera al paso trabado
+    expect(t.enServidor()).toBe(false);
     await t.pasar(20_000);
-    await t.contestar();
 
     expect(t.pedidos).toEqual(['alta', 'baja']);
     expect(termino).toBe(true);
@@ -150,6 +153,25 @@ describe('una cadena trabada', () => {
     expect(t.pedidos).toEqual(['alta', 'baja']);
     expect(t.enServidor()).toBe(false);
     expect(t.marca()).toBe(false);
+  });
+
+  it('una baja vencida que contesta con el alta nueva en vuelo también la re-declara', async () => {
+    const t = armar();
+    await registrado(t);
+    void t.reg.darDeBaja();
+    await t.pasar(15_000 + 400);
+    await t.contestar(OK, 1);
+    void t.reg.sincronizar(); // el alta de la otra cuenta queda en vuelo
+    await t.pasar();
+
+    await t.contestar(); // la baja vieja: el servidor la aplica después del alta…
+    await t.contestar(); // …que contesta que salió bien
+    t.apagarEnServidor();
+    await t.pasar(2_100);
+    await t.contestar();
+
+    expect(t.pedidos).toEqual(['alta', 'baja', 'baja', 'alta', 'alta']);
+    expect(t.enServidor()).toBe(true);
   });
 
   it('una baja que contesta tarde, después del alta nueva, hace re-declarar', async () => {

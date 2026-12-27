@@ -75,6 +75,9 @@ export function crearRegistradorPush(deps: DepsRegistroPush) {
   let timerTope: ReturnType<typeof setTimeout> | null = null;
   let timerBaja: ReturnType<typeof setTimeout> | null = null;
   let reintentosBaja = 0;
+  /** Altas que el servidor confirmó, y respuestas que llegaron ya vencidas. */
+  let altasOk = 0;
+  let tardias = 0;
 
   const limpiarTimers = () => {
     for (const t of [timerDebounce, timerReintento, timerTope, timerBaja]) if (t) clearTimeout(t);
@@ -88,6 +91,7 @@ export function crearRegistradorPush(deps: DepsRegistroPush) {
   function llegoTarde(op: 'alta' | 'baja', r: ResultadoRpc): void {
     if (!r.ok) return;
     if (op === 'alta') deps.hayRegistro.escribir(true);
+    tardias++;
     ultimaFirma = null;
     registrador.pedir();
   }
@@ -182,13 +186,17 @@ export function crearRegistradorPush(deps: DepsRegistroPush) {
     }
     altas.push(ahora);
 
+    const tardiasAntes = tardias;
     const r = await registrar({ secreto, token, topics, lang });
     // Quedó en el servidor aunque la época haya cambiado: la baja que espera
     // turno tiene que verlo.
-    if (r.ok) deps.hayRegistro.escribir(true);
+    if (r.ok) { altasOk++; deps.hayRegistro.escribir(true); }
     if (mi !== epoca) return;
     if (r.ok) {
-      ultimaFirma = firma; ultimoOk = deps.ahora(); reintentos = 0;
+      reintentos = 0;
+      // Si mientras tanto entró una respuesta vencida, pudo aplicarse encima
+      // de ésta: no se da por declarado.
+      if (tardias === tardiasAntes) { ultimaFirma = firma; ultimoOk = deps.ahora(); }
       return;
     }
     // 22023: el servidor no acepta ESTE estado; repetirlo es un loop.
@@ -217,9 +225,10 @@ export function crearRegistradorPush(deps: DepsRegistroPush) {
     },
 
     /**
-     * Baja explícita (logout, borrar cuenta). Va en la misma fila que las altas
-     * para que ninguna respuesta atrasada pise a la otra. Quien llama pone su
-     * propio tope de espera: si vence, la baja sale igual cuando le toque.
+     * Baja explícita (logout, borrar cuenta). Sale ya, sin esperar turno: sin
+     * el SQL 015 sólo entra con la sesión del buzón viva, y quien llama la
+     * cierra a los pocos segundos. Si había un alta en vuelo se repite detrás
+     * de ella en la fila.
      */
     darDeBaja(): Promise<void> {
       epoca++;
@@ -227,7 +236,12 @@ export function crearRegistradorPush(deps: DepsRegistroPush) {
       ultimaFirma = null; firmaRechazada = null; reintentos = 0; reintentosBaja = 0;
       // Se mira al PEDIR: al llegar el turno puede haber entrado otra cuenta.
       const habiaUsuario = deps.haySesionDeApp();
-      cadena = cadena.then(() => bajaExplicita(habiaUsuario)).catch(() => undefined);
+      const altasAntes = altasOk;
+      const ya = bajaExplicita(habiaUsuario).catch(() => undefined);
+      cadena = cadena
+        .then(() => ya)
+        .then(() => (altasOk === altasAntes ? undefined : bajaExplicita(habiaUsuario)))
+        .catch(() => undefined);
       return cadena;
     },
 
