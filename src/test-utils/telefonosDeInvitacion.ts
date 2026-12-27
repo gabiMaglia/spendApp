@@ -34,7 +34,7 @@ export function grupo(memberIds: string[]): Group {
 
 // T-098 scoped storage: invites/pending_joins are stored under scoped keys like invites_v1::u:u-ana
 // while identity/wrapkeys/device_id are per-device (unscoped)
-const CLAVES_APARATO = ['identity_v1', 'wrapkeys_v1', 'device_id'];   // dispositivo, sin scope
+const CLAVES_APARATO = ['identity_v1', 'wrapkeys_v1', 'device_id', 'clock_offset_v1'];   // dispositivo, sin scope
 const CLAVES_CUENTA   = ['invites_v1', 'pending_joins_v1', 'used_joins_v1', 'entregas_v1'];            // por cuenta, con scope (T-098 · SEC L-4)
 
 type Estado = {
