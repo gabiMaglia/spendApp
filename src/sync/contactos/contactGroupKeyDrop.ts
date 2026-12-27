@@ -1,4 +1,5 @@
 import { mismaPersona } from '@/src/store/identityAlias';
+import { loDejo } from './buzonesViejos';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { sealEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
 import { toHex, fromHex } from '@/src/sync/nucleo/hexBytes';
@@ -155,6 +156,7 @@ export function registrarDropComoOferta(drop: GroupKeyDrop, myUserId: string): b
   // explícita la intención y corta antes de gastar una operación de curva.
   // T-353: «mío» incluye las identidades que este teléfono enlazó.
   if (!mismaPersona(drop.forUserId, myUserId) || mismaPersona(drop.fromUserId, myUserId)) return false;
+  if (drop.forUserId !== myUserId && loDejo(drop.forUserId, drop.groupId)) return false;
 
   const peer = getPeer(drop.fromUserId);
   if (!peer?.identityPublicKey || peer.identityPublicKey !== drop.senderIdentity) return false;

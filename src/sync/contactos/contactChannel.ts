@@ -339,7 +339,11 @@ export async function drainContacts(
     conflictedGroups.map(groupId => [groupId, conOfertaNueva.get(groupId) ?? '']),
   );
 
-  for (const secreto of responder) await announceContact(secreto, deviceId);
+  for (const secreto of responder) {
+    // La tarjeta se arma al mandarla: con otra cuenta activa saldría la suya.
+    if (useAuthStore.getState().currentUser?.id !== me.id) return sinNovedades(sinceSeq);
+    await announceContact(secreto, deviceId);
+  }
 
   return { added, joinedGroups, conflictedGroups, nombresDeDrop, cursor: r.cursor };
 }

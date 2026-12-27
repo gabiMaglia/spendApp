@@ -230,19 +230,25 @@ export async function drainContactsNow(startRelay: () => Promise<void>): Promise
   const secret = ensureContactSecret();
   if (!secret) return 0;
 
+  // Los buzones son de ESTA cuenta: si cambia a mitad, no se sigue leyendo.
+  const cuenta = activeUserId();
   const viejos = secretosViejos();
   const identidades = misIdentidades().slice(1);
-  let novedades = await drenarBuzon(secret, [], startRelay);
-  for (const viejo of viejos) novedades += await drenarBuzon(viejo, identidades, startRelay);
+  let novedades = await drenarBuzon(cuenta, secret, [], startRelay);
+  for (const viejo of viejos) {
+    if (activeUserId() !== cuenta) break;
+    novedades += await drenarBuzon(cuenta, viejo, identidades, startRelay);
+  }
   return novedades;
 }
 
 async function drenarBuzon(
-  secret: string, identidadesViejas: string[], startRelay: () => Promise<void>,
+  cuenta: string | null, secret: string, identidadesViejas: string[], startRelay: () => Promise<void>,
 ): Promise<number> {
   try {
     const topic = await deriveContactTopic(secret);
-    const cuenta = activeUserId();
+    // Se mira después de cada espera y antes de escribir o mandar nada.
+    if (activeUserId() !== cuenta) return 0;
     const r = await drainContacts(secret, deviceId(), readCursorDeContactos(topic, identidadesViejas));
     if (activeUserId() !== cuenta) return 0; // T-315: el cursor es de la cuenta que leyó
     flushScopedWrites();
@@ -251,10 +257,14 @@ async function drenarBuzon(
     // T-136: va ANTES del drainNow/joined-groups — ese bloque puede tirar y
     // se comería el aviso de un conflicto de clave ya persistido.
     await avisarConflictosDelDrenaje(r);
+    if (activeUserId() !== cuenta) return 0;
 
     // Llegó la clave de un grupo nuevo: bajar su contenido y quedarse escuchando.
     if (r.joinedGroups.length > 0) {
-      for (const groupId of r.joinedGroups) await drainNow(groupId);
+      for (const groupId of r.joinedGroups) {
+        await drainNow(groupId);
+        if (activeUserId() !== cuenta) return 0;
+      }
       void startRelay();
 
       // T-010: va DESPUÉS de drenar — recién ahí el grupo tiene nombre.

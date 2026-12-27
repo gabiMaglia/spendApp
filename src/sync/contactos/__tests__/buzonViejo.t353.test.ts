@@ -22,7 +22,12 @@ import { createSecureStorage, SECURE_IDS } from '@/src/utils/secureStorage';
 import type { User } from '@/src/types/models';
 
 import { useExpenseStore } from '@/src/store/expenseStore';
-import { sendGroupKey, ensureContactSecret, deriveContactTopic } from '@/src/sync/contactos/contactChannel';
+import {
+  sendGroupKey, ensureContactSecret, deriveContactTopic, announceContact, announceCardResultado, listPeers,
+} from '@/src/sync/contactos/contactChannel';
+import { useUserStore } from '@/src/store/userStore';
+import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
+import { salirDelGrupo } from '@/src/services/salirDelGrupo';
 import { drainContactsNow } from '@/src/sync/contactos/motorDeContactos';
 import { subscribeContacts } from '@/src/sync/invitaciones/suscripciones';
 import { purgeMergedScopes, barrerScope } from '@/src/store/accountLink';
@@ -40,9 +45,12 @@ jest.mock('@/src/sync/motor/relayEngine', () => ({
   startRelay: async () => {},
   reiniciarSyncPorCambioDeCuenta: () => {},
   schedulePublish: () => {},
+  publishNow: async () => ({ ok: true }),
 }));
 jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
-  const buzon = { escuchados: [] as string[], red: true, sobres: new Map<string, { seq: number; payload: string }[]>(), seq: 0 };
+  const buzon = {
+    alLeer: undefined as undefined | (() => void), alEnviar: undefined as undefined | (() => void),
+    escuchados: [] as string[], red: true, sobres: new Map<string, { seq: number; payload: string }[]>(), seq: 0 };
   return {
     __buzon: buzon,
     MAX_PAYLOAD_BYTES: 1_048_576,
@@ -52,9 +60,11 @@ jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
       if (!buzon.red) return { ok: false, reason: 'network' };
       const seq = ++buzon.seq;
       buzon.sobres.set(topic, [...(buzon.sobres.get(topic) ?? []), { seq, payload }]);
+      buzon.alEnviar?.();
       return { ok: true, seq };
     },
     fetchSince: async (topic: string, desde: number) => {
+      buzon.alLeer?.();
       const envelopes = (buzon.sobres.get(topic) ?? []).filter(s => s.seq > desde);
       return { ok: true, envelopes, cursor: envelopes.at(-1)?.seq ?? desde };
     },
@@ -62,7 +72,7 @@ jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
 });
 
 const buzon = (jest.requireMock('@/src/sync/adaptadores/supabase/relay') as {
-  __buzon: { escuchados: string[]; red: boolean; sobres: Map<string, { seq: number; payload: string }[]>; seq: number };
+  __buzon: { alLeer?: () => void; alEnviar?: () => void; escuchados: string[]; red: boolean; sobres: Map<string, { seq: number; payload: string }[]>; seq: number };
 }).__buzon;
 
 // ── Dos teléfonos: se intercambia el contenido de los buckets y se rehidrata ──
@@ -140,6 +150,8 @@ beforeEach(() => {
   telefonos.inv.clear();
   buzon.sobres.clear();
   buzon.red = true;
+  buzon.alLeer = undefined;
+  buzon.alEnviar = undefined;
   enMano = 'inv';
   tomar('ana');
   entrar(ANA);
@@ -155,6 +167,21 @@ async function quedanDeContactos(): Promise<string> {
   return ensureContactSecret()!;
 }
 
+/** `adoptKeys` marca el grupo sin esperar. */
+const asentarMarcas = () => new Promise(r => setTimeout(r, 50));
+
+/** Cambia de cuenta en el teléfono que está en la mano, una sola vez. */
+function cambiarA(u: User): () => void {
+  return () => {
+    buzon.alLeer = undefined;
+    buzon.alEnviar = undefined;
+    useAuthStore.getState().signOut();
+    entrar(u);
+  };
+}
+
+const sobresEnElBuzon = () => [...buzon.sobres.values()].flat().length;
+
 /** Ana arma un grupo nuevo con el contacto «invitado» y le manda la clave. */
 async function anaLoSumaAUnGrupo(a = INVITADO.id): Promise<void> {
   tomar('ana');
@@ -164,6 +191,8 @@ async function anaLoSumaAUnGrupo(a = INVITADO.id): Promise<void> {
     currency: 'ARS', createdById: ANA.id, createdAt: 1, updatedAt: 1, isDeleted: false,
   } as never);
   useGroupKeyStore.getState().adoptKeys([{ groupId: 'grupo-2', key: CLAVE, epoch: 1 }]);
+  await asentarMarcas();
+  await drainNow('grupo-2');
   await publishToGroup('grupo-2', ANA.id, 'd-ana');
   expect(await sendGroupKey(a, useGroupStore.getState().getById('grupo-2')!, 'd-ana')).toBe(true);
 }
@@ -190,6 +219,8 @@ describe('el grupo al que lo suman con el contacto de invitado', () => {
       splitMode: 'equal', category: 'food', date: 1, createdAt: 1, createdById: GOOGLE.id,
       updatedAt: 1, isDeleted: false,
     } as never);
+    await asentarMarcas();
+    await drainNow('grupo-2');
     await publishToGroup('grupo-2', GOOGLE.id, 'd-inv');
     tomar('ana');
     await drainGroup('grupo-2', ANA.id, 'd-ana', 0);
@@ -248,6 +279,70 @@ describe('el grupo al que lo suman con el contacto de invitado', () => {
     enlazar(GOOGLE);
     await betoAbreLaApp();
     expect(tieneElGrupo()).toBe(false);
+  });
+});
+
+describe('cambio de cuenta mientras se lee', () => {
+  it('la otra cuenta no lee el buzón de invitado ni manda su tarjeta', async () => {
+    const viejo = await quedanDeContactos();
+    enlazar(GOOGLE);
+    tomar('ana');
+    expect(await announceContact(viejo, 'd-ana')).toBe(true);
+    tomar('inv');
+    const antes = sobresEnElBuzon();
+    buzon.alLeer = cambiarA(OTRO);
+    await drainContactsNow(async () => {});
+    expect(useAuthStore.getState().currentUser?.id).toBe(OTRO.id);
+    expect(listPeers()).toEqual({});
+    expect(useUserStore.getState().getUserById(ANA.id)).toBeUndefined();
+    expect(sobresEnElBuzon()).toBe(antes);
+  });
+
+  it('si cambia mientras se contesta una tarjeta, no sale ninguna más', async () => {
+    const viejo = await quedanDeContactos();
+    enlazar(GOOGLE);
+    for (const [userId, name] of [['dina', 'Dina'], ['eva', 'Eva']]) {
+      await announceCardResultado({
+        kind: 'contact', userId: userId!, name: name!, contactSecret: 'cd'.repeat(32),
+        wrapPublicKey: 'ef'.repeat(32), identityPublicKey: 'aa'.repeat(32), sentAt: 1,
+      }, viejo, 'd-x');
+    }
+    const antes = sobresEnElBuzon();
+    buzon.alEnviar = cambiarA(OTRO);
+    await drainContactsNow(async () => {});
+    expect(sobresEnElBuzon()).toBe(antes + 1);
+  });
+});
+
+describe('un grupo que dejó siendo invitado', () => {
+  it('no vuelve al enlazar, aunque le hayan reenviado la clave sin que la leyera', async () => {
+    await quedanDeContactos();
+    await anaLoSumaAUnGrupo();
+    await betoAbreLaApp();
+    expect(tieneElGrupo()).toBe(true);
+    // Ana todavía no sabe que se fue y le reenvía la clave.
+    tomar('ana');
+    await sendGroupKey(INVITADO.id, useGroupStore.getState().getById('grupo-2')!, 'd-ana');
+    tomar('inv');
+    await salirDelGrupo('grupo-2', INVITADO.id);
+    expect(tieneElGrupo()).toBe(false);
+    enlazar(GOOGLE);
+    await betoAbreLaApp();
+    expect(tieneElGrupo()).toBe(false);
+  });
+});
+
+describe('enlazado hace más de 30 días sin abrir la app', () => {
+  it('el secreto se copia antes de purgar al invitado', async () => {
+    await quedanDeContactos();
+    enlazar(GOOGLE);
+    const despues = Date.now() + 31 * DIA;
+    const reloj = jest.spyOn(Date, 'now').mockReturnValue(despues);
+    rehydrateForActiveUser();
+    reloj.mockRestore();
+    await anaLoSumaAUnGrupo();
+    await betoAbreLaApp();
+    expect(tieneElGrupo()).toBe(true);
   });
 });
 
