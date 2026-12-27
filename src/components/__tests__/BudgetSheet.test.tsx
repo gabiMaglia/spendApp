@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { BudgetSheet } from '@/src/components/BudgetSheet';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { useSettingsStore } from '@/src/store/settingsStore';
@@ -7,16 +7,18 @@ import type { FxCache } from '@/src/services/fx';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => null) }));
 let mockCache: FxCache | null = null;
+let mockPedido: Promise<FxCache | null> | null = null;
 jest.mock('@/src/services/fx', () => ({
   ...jest.requireActual('@/src/services/fx'),
   readCache: () => mockCache,
-  ensureRates: () => Promise.resolve(mockCache),
+  ensureRates: () => mockPedido ?? Promise.resolve(mockCache),
 }));
 
 const budget = () => usePersonalStore.getState().budget;
 const abrir = () => render(<BudgetSheet visible onClose={jest.fn()} />);
 
 beforeEach(() => {
+  mockPedido = null;
   mockCache = { base: 'USD', rates: { USD: 1, ARS: 1000, CLP: 900 }, fetchedAt: 1, nextUpdateAt: 0 };
   useSettingsStore.setState({ displayCurrency: 'CLP' });
   usePersonalStore.setState({ budget: { currency: 'ARS', monthlyAmount: 0, includeOwedToMe: false } });
@@ -70,6 +72,31 @@ describe('BudgetSheet (T-313)', () => {
     fireEvent.changeText(r.getByTestId('budget-input'), '901');
     fireEvent.press(r.getByTestId('budget-save'));
     expect(budget()).toMatchObject({ currency: 'CLP', monthlyAmount: 901 });
+  });
+
+  it('T-351: sin cotización, escribir y borrar el monto sí cambia lo guardado', () => {
+    mockCache = null;
+    usePersonalStore.setState({ budget: { currency: 'ARS', monthlyAmount: 100_000, includeOwedToMe: false } });
+    const r = abrir();
+    fireEvent.changeText(r.getByTestId('budget-input'), '5');
+    fireEvent.changeText(r.getByTestId('budget-input'), '');
+    fireEvent.press(r.getByTestId('budget-save'));
+    expect(budget()).toMatchObject({ currency: 'CLP', monthlyAmount: 0 });
+  });
+
+  it('T-351: con la cotización llegada tarde, volver al propuesto conserva lo guardado', async () => {
+    const cache = mockCache;
+    mockCache = null;
+    let llega!: () => void;
+    mockPedido = new Promise(res => { llega = () => res(cache); });
+    usePersonalStore.setState({ budget: { currency: 'ARS', monthlyAmount: 100_000, includeOwedToMe: false } });
+    const r = abrir();
+    await act(async () => { llega(); });
+    expect(r.getByTestId('budget-input').props.value).toBe('900');
+    fireEvent.changeText(r.getByTestId('budget-input'), '9000');
+    fireEvent.changeText(r.getByTestId('budget-input'), '900');
+    fireEvent.press(r.getByTestId('budget-save'));
+    expect(budget()).toMatchObject({ currency: 'ARS', monthlyAmount: 100_000 });
   });
 
   it('al reabrir muestra lo guardado, no el borrador anterior', () => {

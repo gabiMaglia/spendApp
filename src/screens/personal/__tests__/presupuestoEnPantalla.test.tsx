@@ -13,7 +13,8 @@ jest.mock('@/src/services/fx', () => ({
 }));
 
 const fx: FxCache = { base: 'USD', rates: { USD: 1, ARS: 1000 }, fetchedAt: 1, nextUpdateAt: 0 };
-const base = { totalIncome: 0, positiveCarryover: 0, totalSpent: 0, owedToMe: 0, youOwe: 0, esMesActual: true };
+const base = { totalIncome: 0, positiveCarryover: 0, totalSpent: 0, owedToMe: 0, youOwe: 0, esMesActual: true,
+  pendiente: { gastado: false, aFavor: false, meDeben: false, deudas: false } };
 
 beforeEach(() => {
   mockCache = fx;

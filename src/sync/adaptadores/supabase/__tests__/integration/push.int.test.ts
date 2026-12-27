@@ -25,6 +25,8 @@ const SERVICE = env.SUPA_INT_SERVICE!;
 const CAPTCHA = 'XXXX.DUMMY.TOKEN.XXXX';
 const DB = 'supabase_db_splitp2p-int';
 const SQL_013 = ['013a_push_tablas.sql', '013b_push_disparo.sql'].map((f) => join(__dirname, '../../../../../../supabase', f));
+// 013a vuelve a negarle la baja a `anon`: cada vez que se repega hay que repegar 015.
+const SQL_015 = join(__dirname, '../../../../../../supabase/015_baja_push_sin_sesion.sql');
 
 const sinSesion = () => createClient(URL, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
 const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -44,7 +46,7 @@ async function conCuenta(): Promise<SupabaseClient> {
 const psql = (sql: string): string =>
   execFileSync('docker', ['exec', DB, 'psql', '-U', 'postgres', '-d', 'postgres', '-Atc', sql], { encoding: 'utf8' }).trim();
 const aplicar013 = () =>
-  SQL_013.forEach((f) =>
+  [...SQL_013, SQL_015].forEach((f) =>
     execFileSync('docker', ['exec', '-i', DB, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres', '-q'], {
       input: readFileSync(f),
       encoding: 'utf8',
@@ -114,8 +116,7 @@ soloEn013('013 · push', () => {
       expect(filas(`topic = '${nuevo}'`)).toBe(1);
     });
 
-    it('anon no ejecuta unregister_push ni push_receipts_tick; authenticated tampoco el tick', async () => {
-      expect((await sinSesion().rpc('unregister_push', { p_reg_secret: secreto() })).error).not.toBeNull();
+    it('anon no ejecuta push_receipts_tick; authenticated tampoco', async () => {
       expect((await sinSesion().rpc('push_receipts_tick')).error).not.toBeNull();
       expect((await (await conCuenta()).rpc('push_receipts_tick')).error).not.toBeNull();
     });
@@ -190,6 +191,19 @@ soloEn013('013 · push', () => {
       expect(filas(`topic = '${t}'`)).toBe(2);
       expect((await c.rpc('unregister_push', { p_reg_secret: s1 })).error).toBeNull();
       expect(filas(`topic = '${t}'`)).toBe(1);
+    });
+
+    it('sin sesión la baja funciona y sólo con el secreto propio (015)', async () => {
+      const c = await conCuenta();
+      const [s1, t] = [secreto(), topic()];
+      await c.rpc('register_push', { p_reg_secret: s1, p_token: tokenExpo(), p_topics: [t], p_lang: 'es' });
+      await c.rpc('register_push', { p_reg_secret: secreto(), p_token: tokenExpo(), p_topics: [t], p_lang: 'en' });
+
+      expect((await sinSesion().rpc('unregister_push', { p_reg_secret: secreto() })).error).toBeNull();
+      expect(filas(`topic = '${t}'`)).toBe(2);
+      expect((await sinSesion().rpc('unregister_push', { p_reg_secret: s1 })).error).toBeNull();
+      expect(filas(`topic = '${t}'`)).toBe(1);
+      expect(filas(`topic = '${t}' and lang = 'en'`)).toBe(1);
     });
 
     it('purge_push borra vencidos, compuertas viejas y tickets viejos', () => {

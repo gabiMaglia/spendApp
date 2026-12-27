@@ -12,13 +12,15 @@ import { SaldoNeto } from '@/src/components/SaldoNeto';
  * con Te deben / Debés como dos números iguales).
  */
 export function GroupsSummaryStats({
-  activeGroupCount, expenseCount, owedToYou, youOwe, cur,
+  activeGroupCount, expenseCount, owedToYou, youOwe, cur, pendiente,
 }: {
   activeGroupCount: number;
   expenseCount: number;
   owedToYou: number;
   youOwe: number;
   cur: CurrencyCode;
+  /** Falta una cotización y está en camino: los montos muestran `--`. */
+  pendiente: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -36,6 +38,8 @@ export function GroupsSummaryStats({
         owedToYou={owedToYou}
         youOwe={youOwe}
         code={cur}
+        pending={pendiente}
+        pendingLabel={t('fx.calculating')}
         ids={{ neto: 'groups.neto', owedToYou: 'groups.owedToYou', youOwe: 'groups.youOwe' }}
       />
     </>

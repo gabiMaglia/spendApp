@@ -158,3 +158,19 @@ describe('refreshRates — lo que se escribe en cache (T-124 · SEC L-C)', () =>
     expect(r!.rates.BOB).toBeUndefined();
   });
 });
+
+describe('refreshRates — una red que no contesta (T-351)', () => {
+  it('corta el pedido solo, para que la pantalla no quede esperando siempre', async () => {
+    jest.useFakeTimers();
+    global.fetch = jest.fn((_url, opts?: RequestInit) => new Promise((_res, rechaza) => {
+      opts?.signal?.addEventListener('abort', () => rechaza(new Error('aborted')));
+    })) as unknown as typeof fetch;
+    let termino = false;
+    void refreshRates(1_788_048_151_000).then(() => { termino = true; });
+
+    await jest.advanceTimersByTimeAsync(15_000);
+
+    expect(termino).toBe(true);
+    jest.useRealTimers();
+  });
+});
