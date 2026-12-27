@@ -127,7 +127,8 @@ describe('useMonthRollover: un arrastre por mes (T-326)', () => {
       ...gastoUsd, id: `carry_${currentMonthKey()}`, kind: 'carryover', date: Date.now(), isDeleted: true,
     } as PersonalEntry;
     usePersonalStore.setState({ entries: [gastoUsd, borrado] });
-    renderHook(() => useMonthRollover(prevKey, [gastoUsd, borrado]));
+    // Como en la app: los movimientos que recibe el hook no traen borrados.
+    renderHook(() => useMonthRollover(prevKey, [gastoUsd]));
     await act(async () => {});
     expect(carryovers()).toEqual([borrado]);
   });

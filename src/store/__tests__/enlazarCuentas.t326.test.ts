@@ -116,6 +116,15 @@ describe('arrastre del mes (O-3 de T-313)', () => {
     expect(vivos()).toEqual([300]);
   });
 
+  it('el mes sale del id, aunque la fecha se lea en otro huso como el mes anterior', () => {
+    entrar(cuenta);
+    guardar(arrastre('carry_2026-10', 300, { date: new Date('2026-10-01T12:00:00').getTime() }));
+    usePersonalStore.getState().mergeEntries([
+      arrastre('carry_2026-11', 700, { date: new Date('2026-10-31T23:00:00').getTime() }),
+    ]);
+    expect(vivos()).toEqual([300, 700]);
+  });
+
   it('los que ya estaban repetidos no se borran solos', () => {
     entrar(cuenta);
     guardar(arrastre('azar-a', 300), arrastre('azar-b', 700));

@@ -1,5 +1,5 @@
 import { mergeByIdLWW } from './lww';
-import { toMonthKey } from '@/src/utils/toMonthKey';
+import { mesDeArrastre } from '@/src/utils/toMonthKey';
 import type { PersonalEntry } from '@/src/types/models';
 
 /**
@@ -36,7 +36,7 @@ export function mergePersonalPure(current: PersonalEntry[], incoming: PersonalEn
   const meses = mesesConArrastre(current);
   const ids = new Set(current.map(e => e.id));
   const entrantes = incoming.filter(e =>
-    e.kind !== 'carryover' || ids.has(e.id) || !meses.has(toMonthKey(e.date)));
+    e.kind !== 'carryover' || ids.has(e.id) || !meses.has(mesDeArrastre(e)));
   return mergeByIdLWW(current, entrantes, now, { agregarNuevosEnvenenados: true });
 }
 
@@ -50,10 +50,10 @@ export function fusionarPersonalesDeCuenta(
 ): PersonalEntry[] {
   const meses = mesesConArrastre(current);
   return mergePersonalPure(
-    current, incoming.filter(e => e.kind !== 'carryover' || !meses.has(toMonthKey(e.date))), now,
+    current, incoming.filter(e => e.kind !== 'carryover' || !meses.has(mesDeArrastre(e))), now,
   );
 }
 
 function mesesConArrastre(entries: readonly PersonalEntry[]): Set<string> {
-  return new Set(entries.filter(e => e.kind === 'carryover').map(e => toMonthKey(e.date)));
+  return new Set(entries.filter(e => e.kind === 'carryover').map(e => mesDeArrastre(e)));
 }
