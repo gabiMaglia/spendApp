@@ -20,6 +20,13 @@ function publicarDelGasto(expenseId: string): void {
 import type { ExpenseComment } from '@/src/types/models';
 import { syncedNow } from '@/src/utils/syncedClock';
 
+/**
+ * Cuánto pueden separarse el sello del gasto borrado y el de un comentario que
+ * cayó con él (el mismo gesto, milisegundos). Un borrado a propósito exige otro
+ * toque y una confirmación: queda afuera.
+ */
+const MISMO_BORRADO_MS = 1_000;
+
 const storage = createSecureStorage('comments');
 const KEY = 'data_v1';
 
@@ -31,6 +38,8 @@ interface CommentStoreState {
   addComment: (comment: ExpenseComment) => void;
   /** Tombstonea todos los comentarios de un gasto (cascada al borrarlo). */
   removeForExpense: (expenseId: string) => void;
+  /** Revive los comentarios que se borraron junto con el gasto (`borradoEn` = su `updatedAt`). */
+  restoreForExpense: (expenseId: string, borradoEn: number) => void;
   removeComment: (id: string) => void;
   mergeComments: (incoming: ExpenseComment[], now?: number) => void;
   hydrate: () => void;
@@ -68,6 +77,25 @@ export const useCommentStore = create<CommentStoreState>((set, get) => ({
     const comments = get().comments.map(c =>
       c.expenseId === expenseId && !c.isDeleted
         ? { ...c, isDeleted: true, updatedAt: siguienteUpdatedAt(c.updatedAt, ahora) }
+        : c,
+    );
+    persist(comments);
+    set({ comments });
+
+    publicarDelGasto(expenseId);
+  },
+
+  // El modelo no guarda por qué se borró un comentario: se deduce del sello,
+  // así también vale para lo que borró un teléfono con una versión anterior.
+  restoreForExpense: (expenseId, borradoEn) => {
+    const cayoConElGasto = (c: ExpenseComment) => c.expenseId === expenseId && c.isDeleted
+      && Math.abs(c.updatedAt - borradoEn) <= MISMO_BORRADO_MS;
+    if (!get().comments.some(cayoConElGasto)) return;
+
+    const ahora = syncedNow();
+    const comments = get().comments.map(c =>
+      cayoConElGasto(c)
+        ? { ...c, isDeleted: false, updatedAt: siguienteUpdatedAt(c.updatedAt, ahora) }
         : c,
     );
     persist(comments);

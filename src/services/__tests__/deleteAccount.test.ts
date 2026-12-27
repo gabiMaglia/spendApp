@@ -101,17 +101,13 @@ beforeEach(() => {
 });
 
 describe('el orden, que es lo que no se puede equivocar', () => {
-  it('el aviso a los grupos sale ANTES de purgar el buzón', async () => {
-    // Al revés, publicar volvería a llenar el buzón recién vaciado.
-    useUserStore.setState({ users: [YO] });
+  it('nada se publica antes de purgar: el aviso sale por el diario (T-314)', async () => {
+    // Publicado antes, la purga se lo llevaba. El orden con el estado final se
+    // prueba contra un buzón real en `borrarCuentaBuzon.test.ts`.
     await deleteAccount({ timeoutMs: 200 });
 
-    const primerBorrado = mockLlamadas.findIndex(l => l.startsWith('delete:'));
-    const publicaciones = mockLlamadas.filter(l => l.startsWith('publish:')).length;
-    if (publicaciones > 0) {
-      expect(mockLlamadas.findIndex(l => l.startsWith('publish:'))).toBeLessThan(primerBorrado);
-    }
-    expect(primerBorrado).toBeGreaterThanOrEqual(0);
+    expect(mockLlamadas.filter(l => l.startsWith('publish:'))).toEqual([]);
+    expect(mockLlamadas.filter(l => l.startsWith('delete:'))).toHaveLength(3);
   });
 
   it('el diario se escribe ANTES de la primera llamada al buzón', async () => {
@@ -543,7 +539,7 @@ describe('T-299 · el push se da de baja ANTES de borrar la cuenta del servidor'
   it('también en el reintento al arrancar, antes de borrar la cuenta', async () => {
     writeJournal({
       accountId: 'u1', pendientes: [], purgados: 0, ultimaCuenta: false, startedAt: 1,
-      cuentaEnServidor: 'pendiente',
+      cuentaEnServidor: 'pendiente', preparado: false,
     });
     await resumePendingDeletion();
     expect(mockLlamadas.indexOf('baja-push')).toBeGreaterThanOrEqual(0);
@@ -651,7 +647,7 @@ describe('T-265 · el scope barrido no resucita durante la espera (QA D3)', () =
   });
 
   it('resumePendingDeletion: ídem, con el sync de la cuenta detenido antes del barrido', async () => {
-    writeJournal({ accountId: 'u1', pendientes: ['t_grupo'], purgados: 0, ultimaCuenta: false, startedAt: 1 });
+    writeJournal({ accountId: 'u1', pendientes: ['t_grupo'], purgados: 0, ultimaCuenta: false, startedAt: 1, preparado: false });
     mockRespuesta = () => { escrituraDuranteLaEspera(); return { ok: true, deleted: 1 }; };
     await resumePendingDeletion();
     expect(clavesDelScope('u1')).toEqual([]);

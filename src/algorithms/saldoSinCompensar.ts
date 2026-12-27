@@ -2,7 +2,7 @@ import type { CurrencyCode } from '@/src/constants/currencies';
 import type { Expense, Group, Payment } from '@/src/types/models';
 import { deudasDelGrupo, type DeudaPar } from '@/src/algorithms/deudasDelGrupo';
 import type { Acreedor } from '@/src/algorithms/repartoSaldo';
-import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
+import { libroDeDeudas } from '@/src/algorithms/libroDeDeudas';
 import { idCanonico } from '@/src/store/identityAlias';
 import { gruposQueCuentan } from '@/src/algorithms/gruposQueCuentan';
 
@@ -59,9 +59,8 @@ export function pagosParaSaldarConAmigo({
     const toUserId = group.memberIds.find(m => idCanonico(m) === acreedor);
     if (!toUserId) continue;
 
-    const deudas = deudasDelGrupo(
-      expenses.filter(e => e.groupId === group.id), pagosQueCuentan(payments, group), group.memberIds,
-    );
+    const libro = libroDeDeudas(group, { groups, expenses, payments });
+    const deudas = deudasDelGrupo(libro.expenses, libro.payments, group.memberIds);
     for (const d of deudas) {
       if (d.deudor !== deudor || d.acreedor !== acreedor || d.monto <= 0) continue;
       out.push({ groupId: group.id, groupName: group.name, toUserId, currency: d.currency, amount: d.monto });

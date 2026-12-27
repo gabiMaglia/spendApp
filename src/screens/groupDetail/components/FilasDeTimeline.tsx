@@ -6,14 +6,14 @@ import { useTranslation } from 'react-i18next';
 
 import { Radius } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney } from '@/src/constants/currencies';
 import { BandRow } from '@/src/components/Band';
 import { TrustMark } from '@/src/components/TrustMark';
 import { isMarked, type TrustState } from '@/src/algorithms/recordTrust';
 import { mismaPersona } from '@/src/store/identityAlias';
-import i18n from '@/src/i18n';
+import { puestoPor } from '@/src/algorithms/payers';
 import { useColors } from '@/src/skins/useSkin';
 import type { Expense, Payment } from '@/src/types/models';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /** Filas del historial del grupo. T-223: salieron de `app/groups/[id].tsx`. */
 
@@ -26,14 +26,16 @@ export function ExpenseRow({
   trust?: TrustState;
   last?: boolean;
 }) {
+  const { formatMoney, formatDate } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
 
   const myShare   = expense.splits.find(s => mismaPersona(s.userId, currentUserId));
-  const isPayer   = mismaPersona(expense.paidById, currentUserId);
-  const dateLabel = new Date(expense.date).toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' });
-  const netForMe  = isPayer
-    ? expense.amount - (myShare?.amount ?? 0)
+  // T-322: con varios pagadores, mi neto sale de lo que puse yo, no del total.
+  const puse      = puestoPor(expense, id => mismaPersona(id, currentUserId));
+  const dateLabel = formatDate(expense.date, { day: 'numeric', month: 'short' });
+  const netForMe  = puse > 0
+    ? puse - (myShare?.amount ?? 0)
     : -(myShare?.amount ?? 0);
 
   return (
@@ -74,12 +76,13 @@ export function PaymentRow({
   trust?: TrustState;
   last?: boolean;
 }) {
+  const { formatMoney, formatDate } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
 
   const fromName  = mismaPersona(payment.fromUserId, currentUserId) ? t('common.you') : getUserName(payment.fromUserId);
   const toName    = mismaPersona(payment.toUserId, currentUserId)   ? t('common.you') : getUserName(payment.toUserId);
-  const dateLabel = new Date(payment.date).toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' });
+  const dateLabel = formatDate(payment.date, { day: 'numeric', month: 'short' });
 
   // T-186: sin acuse, un saldado declarado cuenta al instante.
   return (

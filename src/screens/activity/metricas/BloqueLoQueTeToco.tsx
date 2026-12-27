@@ -3,9 +3,10 @@ import { StyleSheet, Text } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Typography } from '@/src/constants/typography';
-import { formatMoney, type CurrencyCode } from '@/src/constants/currencies';
+import { type CurrencyCode } from '@/src/constants/currencies';
 import { useColors } from '@/src/skins/useSkin';
 import { BloqueMetricas } from '@/src/screens/activity/metricas/BloqueMetricas';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * «Lo que te tocó»: mi parte de los gastos de grupo + mis gastos personales.
@@ -22,6 +23,7 @@ export function BloqueLoQueTeToco({
   nombreMes: string;
   nombreMesActual?: string;
 }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
   const variacion = mesAnterior > 0 ? Math.round(((monto - mesAnterior) / mesAnterior) * 100) : 0;

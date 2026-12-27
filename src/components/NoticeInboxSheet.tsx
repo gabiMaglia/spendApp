@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { textFor } from '@/src/services/textoAvisos';
+import { useFormatos } from '@/src/hooks/useFormatos';
 import { esAccionable, type Notice } from '@/src/services/syncNotices';
 import type { StoredNotice } from '@/src/store/noticeInboxStore';
 import { useGroupStore } from '@/src/store/groupStore';
@@ -65,6 +66,7 @@ export function NoticeInboxSheet({
 }) {
   const c = useColors();
   const { t } = useTranslation();
+  const { formatMoney } = useFormatos();
   const groups = useGroupStore(s => (visible ? s.groups : SIN_GRUPOS));
   const haySinLeer = items.some(i => i.readAt === null);
 
@@ -159,7 +161,7 @@ export function NoticeInboxSheet({
                         newGroup: nombreGrupoNuevo(item.notice, groups, t),
                       }),
                     }
-                  : textFor(item.notice);
+                  : textFor(item.notice, formatMoney);
                 const sinLeer = item.readAt === null;
                 return (
                   <Pressable
@@ -177,7 +179,7 @@ export function NoticeInboxSheet({
                       }]}>
                         {title}
                       </Text>
-                      <Text style={[Typography.bodyS, { color: c.textTertiary }]}>{body}</Text>
+                      <Text style={[Typography.bodyS, { color: sinLeer ? c.textSecondary : c.textTertiary }]}>{body}</Text>
                     </View>
                     <Ionicons name="chevron-forward" size={15} color={c.textTertiary} />
                   </Pressable>

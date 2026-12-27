@@ -1,5 +1,7 @@
 import { COBERTURA_FUSION, EXCLUIDOS_FUSION } from '@/src/store/accountLink';
-import { INCLUIDOS_BACKUP, EXCLUIDOS_BACKUP } from '../backup';
+import { SETTINGS_BOOLEANAS, SETTINGS_DE_TEXTO } from '@/src/store/settingsKeys';
+import { useSettingsStore } from '@/src/store/settingsStore';
+import { buildBackup, INCLUIDOS_BACKUP, EXCLUIDOS_BACKUP } from '../backup';
 
 /**
  * Guard de la misma clase de bug que `accountCoverage.test.ts` cierra para la
@@ -50,4 +52,28 @@ describe('T-213: todo módulo por cuenta está en el backup o excluido con motiv
       expect(`${modulo}: ${motivo}`.length).toBeGreaterThan(40);
     }
   });
+});
+
+/** T-390: cada preferencia, con su campo del respaldo o `null` si no viaja a propósito. */
+const PREFERENCIAS: Record<string, string | null> = {
+  NOTIF_EXPENSES: 'notifExpenses',
+  NOTIF_DELETIONS: 'notifDeletions',
+  NOTIF_INVITES: 'notifInvites',
+  NOTIF_SETTLEMENTS: 'notifSettlements',
+  DISPLAY_CURRENCY: 'displayCurrency',
+  SKIN: 'skin',
+  LAST_PERSONAL_CURRENCY: 'lastPersonalCurrency',
+  REDUCE_ANIMATIONS: null, // del aparato, no de la cuenta
+  ACTIVITY_SEEN_UNTIL: null, // qué leí en este teléfono
+};
+
+it('T-390: toda preferencia guardada viaja en el respaldo o está excluida a propósito', () => {
+  expect(Object.keys(PREFERENCIAS).sort())
+    .toEqual(Object.keys({ ...SETTINGS_BOOLEANAS, ...SETTINGS_DE_TEXTO }).sort());
+
+  useSettingsStore.setState({ lastPersonalCurrency: 'ARS' });
+  const ajustes = buildBackup().settings as Record<string, unknown>;
+  for (const campo of Object.values(PREFERENCIAS)) {
+    if (campo) expect(ajustes[campo]).toBeDefined();
+  }
 });

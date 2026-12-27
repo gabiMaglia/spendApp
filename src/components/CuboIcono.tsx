@@ -2,8 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { conAlfa } from '@/src/skins/color';
-import { useSkinTokens } from '@/src/skins/useSkin';
+import { conAlfa, tintaSobre } from '@/src/skins/color';
 import { IconoCategoria } from '@/src/components/IconoCategoria';
 
 export const CUBO_TAMANO = 60;
@@ -28,7 +27,6 @@ export function CuboIcono({ icono, categoria, texto, fecha, tinte, resaltado, ta
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
-  const { colors } = useSkinTokens();
   const propio = categoria !== undefined;
   const lleno = propio && resaltado;
   return (
@@ -44,7 +42,7 @@ export function CuboIcono({ icono, categoria, texto, fecha, tinte, resaltado, ta
     >
       {propio ? (
         <IconoCategoria
-          categoria={categoria} tinte={tinte} sobreColor={colors.sobreVelo}
+          categoria={categoria} tinte={tinte} sobreColor={tintaSobre(tinte, 3)}
           tamano={Math.round(tamano * 0.47)} variante={lleno ? 'b' : 'a'}
         />
       ) : fecha ? (

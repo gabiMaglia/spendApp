@@ -14,8 +14,10 @@ export function unirMovimientos(
   guardados: readonly PersonalEntry[], derivados: readonly PersonalEntry[],
 ): PersonalEntry[] {
   const ids = new Set(derivados.map(d => d.id));
+  // Un derivado guardado como borrado no se cuenta: ver `cuotasAnuladasAlSalir`.
+  const anulados = new Set(guardados.filter(e => e.isDeleted && e.id.startsWith('rep_')).map(e => e.id));
   return [
     ...guardados.filter(e => !e.isDeleted && !esReplicaVieja(e) && !ids.has(e.id)),
-    ...derivados,
+    ...derivados.filter(d => !anulados.has(d.id)),
   ];
 }

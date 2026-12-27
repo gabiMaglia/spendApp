@@ -1,9 +1,11 @@
+import { conIdsDelGrupo } from '@/src/store/idsDelGrupo';
 import { create } from 'zustand';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScopedLazy } from './userScope';
 import { leerBlobArreglo } from './leerBlob';
-import { mergeByIdLevels } from './mergeLevels';
 import { siguienteUpdatedAt } from './relojDelMerge';
+import { fusionarRecurrentes } from './fusionarRecurrentes';
+import { schedulePublish } from './publicarGrupo';
 import { signOnCreate, signOnEdit } from '@/src/sync/confianza/signOnWrite';
 import type { RecurringExpense } from '@/src/types/models';
 import { syncedNow } from '@/src/utils/syncedClock';
@@ -39,7 +41,7 @@ export const useRecurringStore = create<RecurringStoreState>((set, get) => ({
   active: () => get().recurring.filter(r => !r.isDeleted && r.isActive),
 
   addRecurring: (r) => {
-    const recurring = [...get().recurring, signOnCreate('recurring', r)];
+    const recurring = [...get().recurring, signOnCreate('recurring', conIdsDelGrupo(r, r.groupId))];
     persist(recurring);
     set({ recurring });
   },
@@ -70,7 +72,9 @@ export const useRecurringStore = create<RecurringStoreState>((set, get) => ({
   removeRecurring: (id) => {
     const ahora = syncedNow();
     const recurring = get().recurring.map(r =>
-      r.id === id ? { ...r, isDeleted: true, updatedAt: siguienteUpdatedAt(r.updatedAt, ahora) } : r,
+      r.id === id
+        ? { ...r, isDeleted: true, updatedAt: siguienteUpdatedAt(r.updatedAt, ahora) }
+        : r,
     );
     persist(recurring);
     set({ recurring });
@@ -78,9 +82,10 @@ export const useRecurringStore = create<RecurringStoreState>((set, get) => ({
 
   // Merge por niveles (T-041 · S7) con tope de reloj (T-144).
   mergeRecurring: (incoming, now = syncedNow()) => {
-    const merged = mergeByIdLevels('recurring', get().recurring, incoming, now);
-    persist(merged);
-    set({ recurring: merged });
+    const { recurring, republicar } = fusionarRecurrentes(get().recurring, incoming, now);
+    persist(recurring);
+    set({ recurring });
+    for (const groupId of republicar) schedulePublish(groupId);
   },
 
   hydrate: () => {

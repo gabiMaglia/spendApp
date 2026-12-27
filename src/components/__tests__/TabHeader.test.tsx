@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { fireEvent, render, renderHook } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { TabHeader } from '../TabHeader';
 import { useAuthStore } from '@/src/store/authStore';
@@ -216,6 +216,18 @@ describe('T-136 · el aviso de claves en disputa abre la elección', () => {
     expect(leido()).toBeNull();
   });
 
+  it('con la tarjeta abierta, una oferta que llega se suma (T-375)', () => {
+    dosOfertas();
+    const r = montar();
+    fireEvent.press(r.getByTestId('notice-bell'));
+    fireEvent.press(r.getByTestId('notice-n1'));
+
+    act(() => {
+      registrarOferta({ groupId: 'g1', fromUserId: 'u-caro', key: 'ef'.repeat(32), epoch: 1, origen: 'contact', receivedAt: 0, adoptada: false });
+    });
+    expect(r.queryByTestId('key-conflict-sender-u-caro') !== null).toBe(true);
+  });
+
   it('«Decidir después» cierra la tarjeta y el aviso sigue pendiente', () => {
     dosOfertas();
     const r = montar();
@@ -293,5 +305,20 @@ describe('group_replaced navega al grupo NUEVO, no al archivado (revisión final
 
     expect((global as any).alert).toHaveBeenCalledWith('notifications.inbox_gone');
     expect(router.push).not.toHaveBeenCalled();
+  });
+});
+
+describe('pedido que venció sin salir (T-316)', () => {
+  it('tocarlo lo marca leído y no busca un grupo que nunca llegó', () => {
+    (global as any).alert = jest.fn();
+    useNoticeInboxStore.setState({ items: [{
+      id: 'n1', createdAt: 1, readAt: null,
+      notice: { kind: 'join_claim_stalled' as const, groupId: 'g1', groupName: 'Viaje', inviteToken: 't', sinEnviar: 'grupo' as const },
+    }] });
+    const r = montar();
+    fireEvent.press(r.getByTestId('notice-bell'));
+    fireEvent.press(r.getByTestId('notice-n1'));
+    expect(useNoticeInboxStore.getState().items[0]!.readAt).not.toBeNull();
+    expect((global as any).alert).not.toHaveBeenCalled();
   });
 });

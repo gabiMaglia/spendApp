@@ -36,6 +36,29 @@ describe('verificar-env-build', () => {
     }
   });
 
+  it('todo perfil salvo development se chequea, incluido apk-directo (T-324)', () => {
+    const eas = JSON.parse(readFileSync(join(__dirname, '..', '..', 'eas.json'), 'utf8'));
+    const perfiles = Object.keys(eas.build).filter(p => p !== 'development');
+    expect(perfiles).toContain('apk-directo');
+    // Y uno que todavía no existe: la lista no hay que mantenerla a mano.
+    for (const perfil of [...perfiles, 'perfil-nuevo', undefined]) {
+      expect({ perfil, faltan: faltantes({}, perfil).length }).toEqual({ perfil, faltan: 6 });
+    }
+  });
+
+  it('el build apk-directo sin configuración no sale', () => {
+    expect(main({ EAS_BUILD: 'true', EAS_BUILD_PROFILE: 'apk-directo' }, jest.fn())).toBe(1);
+  });
+
+  it('el workflow compila apk-directo detrás del mismo gate de calidad (T-324)', () => {
+    const yml = readFileSync(join(__dirname, '..', '..', '.eas', 'workflows', 'build-produccion.yml'), 'utf8');
+    const job = yml.split(/\n(?=  \w+:\n)/).find(bloque => bloque.includes('profile: apk-directo'));
+    expect(job).toBeDefined();
+    expect(job).toMatch(/type: build/);
+    expect(job).toMatch(/needs: \[gate_calidad\]/);
+    expect(job).toMatch(/platform: android/);
+  });
+
   it('development no se chequea', () => {
     expect(faltantes({}, 'development')).toEqual([]);
   });

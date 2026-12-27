@@ -13,8 +13,7 @@ import { esYo } from '@/src/store/identityAlias';
 import { contarSinVer } from '@/src/screens/activity/utils/sinVer';
 import { useMarcarActividadVista } from '@/src/screens/activity/hooks/useMarcarActividadVista';
 import { useAuthStore } from '@/src/store/authStore';
-import { useUserStore } from '@/src/store/userStore';
-import { useActivityFeed } from '@/src/store/selectors';
+import { useActivityFeed, useNombres } from '@/src/store/selectors';
 import { TabHeader } from '@/src/components/TabHeader';
 import { useHeaderPadding, useLimiteContenido } from '@/src/components/CollapsibleHeader';
 
@@ -23,7 +22,7 @@ import { useActivityPagination } from '@/src/screens/activity/hooks/useActivityP
 import { VerMasFooter } from '@/src/components/VerMasFooter';
 import { useActivitySections } from '@/src/screens/activity/hooks/useActivitySections';
 import { useActivityTrust } from '@/src/screens/activity/hooks/useActivityTrust';
-import { useRestoreExpense } from '@/src/screens/activity/hooks/useRestoreExpense';
+import { useRestaurarConAviso } from '@/src/screens/activity/hooks/useRestoreExpense';
 import { ActivitySearchBar } from '@/src/screens/activity/components/ActivitySearchBar';
 import { Segmented } from '@/src/components/Band';
 import { VistaMetricas } from '@/src/screens/activity/metricas/VistaMetricas';
@@ -49,12 +48,12 @@ export default function ActivityScreen() {
   const limiteContenido = useLimiteContenido();
   const c = useColors();
   const { currentUser } = useAuthStore();
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
   const { scrollHandler, progress, contenidoMinimo, alMedirScroll } = useHeaderColapsable();
   // Aero: la barra flota sobre el contenido; su alto queda libre abajo (T-227).
   const barra = useRellenoBarraPestanas();
 
-  const restaurar = useRestoreExpense(currentUser);
+  const restaurar = useRestaurarConAviso(currentUser);
   const feed = useActivityFeed(currentUser?.id ?? '');
 
   const { query, setQuery, activeFilter, setActiveFilter, allGroupNames, filteredFeed } = useActivityFilter(feed);
@@ -67,7 +66,7 @@ export default function ActivityScreen() {
   const vistaHasta = useSettingsStore(s => s.actividadVistaHasta);
   const todayNewCount = contarSinVer(todayEvents, vistaHasta, esYo);
   useMarcarActividadVista();
-  const trustFor = useActivityTrust(filteredFeed);
+  const trustFor = useActivityTrust(visibles);
 
   useContadorDeRenders('Actividad', {
     feedCount: feed.length, filteredCount: filteredFeed.length, activeFilter, query,

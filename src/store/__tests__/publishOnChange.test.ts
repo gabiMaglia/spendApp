@@ -50,12 +50,6 @@ describe('pagos', () => {
     expect(publish).toHaveBeenCalledWith('g1');
   });
 
-  it('editar un pago también', () => {
-    usePaymentStore.setState({ payments: [pago()] });
-    usePaymentStore.getState().updatePayment('p1', { amount: 500 });
-    expect(publish).toHaveBeenCalledWith('g1');
-  });
-
   it('un pago sin grupo no se publica', () => {
     usePaymentStore.getState().addPayment(pago({ groupId: '' }));
     expect(publish).not.toHaveBeenCalled();

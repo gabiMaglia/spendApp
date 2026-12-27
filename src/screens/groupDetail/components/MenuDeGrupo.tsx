@@ -5,6 +5,11 @@ import { useTranslation } from 'react-i18next';
 
 import { BottomSheet, SheetOption } from '@/src/components/Sheet';
 import { useGroupStore } from '@/src/store/groupStore';
+import { useExpenseStore } from '@/src/store/expenseStore';
+import { usePaymentStore } from '@/src/store/paymentStore';
+import { useUserStore } from '@/src/store/userStore';
+import { gruposParaDeudasAhora } from '@/src/store/gruposParaDeudas';
+import { deudasDeGrupo, lineasDeDeudas } from '@/src/screens/groupDetail/detalleDeGrupo';
 import { esYo } from '@/src/store/identityAlias';
 import type { Group, User } from '@/src/types/models';
 
@@ -13,7 +18,7 @@ import type { Group, User } from '@/src/types/models';
  * (creador) o salir (el resto). T-223: salió de `app/groups/[id].tsx`.
  */
 export function MenuDeGrupo({
-  visible, onClose, group, currentUser, onAddPerson, onShareInvite, onLeave, lineasDeDeudas,
+  visible, onClose, group, currentUser, onAddPerson, onShareInvite, onLeave,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -22,11 +27,42 @@ export function MenuDeGrupo({
   onAddPerson: () => void;
   onShareInvite: () => void;
   onLeave: () => void;
-  /** Deudas vivas del grupo, ya como texto (T-228). Vacío si no hay. */
-  lineasDeDeudas: string;
 }) {
   const { t } = useTranslation();
   const deleteGroup = useGroupStore(st => st.deleteGroup);
+
+  /** Las cuentas abiertas de este instante, como las va a leer quien borra. */
+  function cuentasAbiertas(): string {
+    const groups = gruposParaDeudasAhora();
+    const actual = groups.find(g => g.id === group.id) ?? group;
+    return lineasDeDeudas(deudasDeGrupo(
+      useExpenseStore.getState().expenses, usePaymentStore.getState().payments, actual, groups,
+    ), useUserStore.getState().getUserName, t);
+  }
+
+  function pedirBorrado(cambio?: string) {
+    const lineas = cuentasAbiertas();
+    const cuerpo = lineas
+      ? t('group_detail.delete_body_with_debts', { name: group.name, lineas })
+      : t('group_detail.delete_body', { name: group.name });
+    Alert.alert(
+      t('group_detail.delete_title'),
+      cambio ? `${cambio}\n\n${cuerpo}` : cuerpo,
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.delete'),
+          style: 'destructive',
+          // Se borra con las cuentas que se mostraron, o se vuelve a preguntar (T-384).
+          onPress: () => {
+            if (cuentasAbiertas() !== lineas) { pedirBorrado(t('group_detail.delete_changed')); return; }
+            deleteGroup(group.id);
+            router.back();
+          },
+        },
+      ],
+    );
+  }
 
   return (
     <BottomSheet visible={visible} onClose={onClose}>
@@ -60,23 +96,7 @@ export function MenuDeGrupo({
             icon="trash-outline"
             label={t('group_detail.delete_group')}
             selected={false}
-            onPress={() => {
-              onClose();
-              Alert.alert(
-                t('group_detail.delete_title'),
-                lineasDeDeudas
-                  ? t('group_detail.delete_body_with_debts', { name: group.name, lineas: lineasDeDeudas })
-                  : t('group_detail.delete_body', { name: group.name }),
-                [
-                  { text: t('common.cancel'), style: 'cancel' },
-                  {
-                    text: t('common.delete'),
-                    style: 'destructive',
-                    onPress: () => { deleteGroup(group.id); router.back(); },
-                  },
-                ],
-              );
-            }}
+            onPress={() => { onClose(); pedirBorrado(); }}
           />
         ) : (
           <SheetOption

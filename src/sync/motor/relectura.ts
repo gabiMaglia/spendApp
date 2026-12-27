@@ -2,11 +2,10 @@ import type { GroupKey } from '@/src/sync/nucleo/envelopeCrypto';
 import { fetchSince } from '@/src/sync/adaptadores/supabase/relay';
 import { digestOfJson } from '@/src/sync/nucleo/manifest';
 import { registrarFalloDeAplicacion } from '@/src/sync/nucleo/drainFailures';
+import { olvidarFalla } from './fallosPersistidos';
 import { abrirSobre } from '@/src/sync/nucleo/abrirSobre';
-import * as adaptador from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
-import * as appliedSlices from '@/src/sync/nucleo/appliedSlices';
 import { aplicarDeltaAcotado } from '@/src/sync/adaptadores/hushsplit/aplicarAcotado';
-import { sigueSiendoLaClave } from './claveVigente';
+import { porRegistrar } from './registroDurable';
 
 /**
  * Tamaño de página de `fetchSince`. Exportado para que el test lo fije.
@@ -42,21 +41,23 @@ export const DRAIN_MAX_PAGES = 25;
 export async function releerFaltantes(
   groupId: string,
   currentUserId: string,
-  deviceId: string,
+  excluir: string | undefined,
   topic: string,
   key: GroupKey,
-  record: { key: string; epoch: number },
   sender: string,
   faltantes: { ckey: string; digest: string }[],
+  /** Cuenta y clave siguen siendo las del drenaje (SYN-5). */
+  vigente: () => boolean,
 ): Promise<string[]> {
   const declarados = new Map(faltantes.map(f => [f.ckey, f.digest]));
   const pendientes = new Set(faltantes.map(f => f.ckey));
+  const aplicadas = porRegistrar(topic);
   let cursor = 0;
 
   for (let pagina = 0; pagina < DRAIN_MAX_PAGES && pendientes.size > 0; pagina++) {
-    const r = await fetchSince(topic, cursor, deviceId, DRAIN_FETCH_LIMIT);
+    const r = await fetchSince(topic, cursor, excluir, DRAIN_FETCH_LIMIT);
     if (!r.ok) break; // sin red: queda faltante, se reintenta con el próximo manifiesto
-    if (!sigueSiendoLaClave(groupId, record)) break;
+    if (!vigente()) break;
 
     for (const envelope of r.envelopes) {
       if (envelope.sender !== sender || !envelope.ckey || !pendientes.has(envelope.ckey)) continue;
@@ -78,19 +79,22 @@ export async function releerFaltantes(
       // "encontrado" sólo porque decodificó. Si no coincide, sigue faltante.
       const digest = await digestOfJson(abierto.json);
       if (digest !== declarados.get(envelope.ckey)) continue;
+      if (!vigente()) return [...pendientes];
 
       try {
         const descartes = await aplicarDeltaAcotado(groupId, currentUserId, abierto.delta);
         if (descartes.porDependencia === 0) {
-          appliedSlices.registrar(adaptador.almacen, topic, sender, envelope.ckey, {
-            digest, seq: envelope.seq, senderKey: abierto.senderKey,
-          });
+          aplicadas.anotar(sender, envelope.ckey, { digest, seq: envelope.seq, senderKey: abierto.senderKey });
           pendientes.delete(envelope.ckey);
+          olvidarFalla(topic, envelope.seq);
         }
       } catch (e) {
         registrarFalloDeAplicacion(topic, envelope.seq, e);
       }
     }
+
+    if (!vigente()) break;
+    aplicadas.confirmar();
 
     cursor = r.cursor;
     const hayMas = r.more ?? r.envelopes.length >= DRAIN_FETCH_LIMIT;

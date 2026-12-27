@@ -2,10 +2,13 @@ import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useUserStore } from '@/src/store/userStore';
+import { anotarLoQueLlegaDeMisPerfiles } from '@/src/store/misPerfilesViejos';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { useCommentStore } from '@/src/store/commentStore';
-import { observeRecords, type LocalCore } from '@/src/sync/confianza/recordHealth';
+import { observeRecords, precalentarVeredicto, enLoteDeSalud, type LocalCore } from '@/src/sync/confianza/recordHealth';
+import type { CoreKind, CoreRecord } from '@/src/sync/confianza/recordCore';
 import { mismaPersona } from '@/src/store/identityAlias';
+import { ejecutarGanchoTrasAplicar } from '@/src/sync/motor/ganchoPostSync';
 
 /**
  * Versión de FEATURES del delta, aparte de `version` (que es el formato).
@@ -83,15 +86,39 @@ function revLocal<T extends { id: string; rev?: number }>(
  */
 function observeDelta(delta: SyncDelta): void {
   try {
-    observeRecords('group', delta.groups, revLocal(useGroupStore.getState().groups));
-    observeRecords('expense', delta.expenses, revLocal(useExpenseStore.getState().expenses));
-    observeRecords('payment', delta.payments, revLocal(usePaymentStore.getState().payments));
-    observeRecords('comment', delta.comments ?? [], revLocal(useCommentStore.getState().comments));
-    observeRecords('recurring', delta.recurring ?? [],
-      revLocal(useRecurringStore.getState().recurring));
+    enLoteDeSalud(() => {
+      observeRecords('group', delta.groups, revLocal(useGroupStore.getState().groups));
+      observeRecords('expense', delta.expenses, revLocal(useExpenseStore.getState().expenses));
+      observeRecords('payment', delta.payments, revLocal(usePaymentStore.getState().payments));
+      observeRecords('comment', delta.comments ?? [], revLocal(useCommentStore.getState().comments));
+      observeRecords('recurring', delta.recurring ?? [],
+        revLocal(useRecurringStore.getState().recurring));
+    });
   } catch {
     // `users` no entra: no tiene núcleo económico firmable.
   }
+}
+
+/**
+ * Las verificaciones que `observeDelta` va a necesitar, una por paso: quien
+ * llama decide cada cuánto cede el hilo (`prepararAplicacion.ts`). Cada paso
+ * devuelve si pagó curva.
+ */
+export function pasosDeVerificacion(delta: SyncDelta): (() => boolean)[] {
+  const pasos = <K extends CoreKind>(
+    kind: K, records: readonly CoreRecord[K][], lista: readonly { id: string; rev?: number }[],
+  ) => {
+    if (records.length === 0) return [];
+    const local = revLocal(lista);
+    return records.map(r => () => precalentarVeredicto(kind, r, local((r as { id: string }).id)));
+  };
+  return [
+    ...pasos('group', delta.groups, useGroupStore.getState().groups),
+    ...pasos('expense', delta.expenses, useExpenseStore.getState().expenses),
+    ...pasos('payment', delta.payments, usePaymentStore.getState().payments),
+    ...pasos('comment', delta.comments ?? [], useCommentStore.getState().comments),
+    ...pasos('recurring', delta.recurring ?? [], useRecurringStore.getState().recurring),
+  ];
 }
 
 /**
@@ -120,9 +147,13 @@ export function applyDelta(delta: SyncDelta, currentUserId: string): void {
    */
   const externalUsers = delta.users.filter(u => !mismaPersona(u.id, currentUserId));
   useUserStore.getState().mergeUsers(externalUsers);
+  anotarLoQueLlegaDeMisPerfiles(delta.users);
 
   // Las plantillas recurrentes viajan como cualquier otro registro (LWW).
   // Los deltas viejos no las traen: se toleran con ?? [] en vez de romper.
   useRecurringStore.getState().mergeRecurring(delta.recurring ?? []);
   useCommentStore.getState().mergeComments(delta.comments ?? []);
+
+  // Va al final: decide mirando grupos, gastos y pagos ya mergeados.
+  ejecutarGanchoTrasAplicar(currentUserId);
 }

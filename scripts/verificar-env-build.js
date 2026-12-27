@@ -1,5 +1,5 @@
 /**
- * Guard de build (T-099): un build de EAS production/preview no sale sin las variables
+ * Guard de build (T-099): un build de EAS que no sea `development` no sale sin las variables
  * que la app necesita. Sin las de Supabase la sync se apaga EN SILENCIO.
  *
  * Mira sólo PRESENCIA. Nunca imprime ni compara un valor.
@@ -15,10 +15,12 @@ const REQUERIDAS = [
   'EXPO_PUBLIC_TURNSTILE_SITEKEY',
   'EXPO_PUBLIC_TURNSTILE_HOSTNAME',
 ];
-const PERFILES_CHEQUEADOS = ['production', 'preview'];
+// Se excluye en vez de enumerar (T-324): `apk-directo` nació fuera de la lista y
+// su APK podía salir con la sync apagada.
+const PERFIL_SIN_CHEQUEO = 'development';
 
 function faltantes(env, perfil) {
-  if (!PERFILES_CHEQUEADOS.includes(perfil)) return [];
+  if (perfil === PERFIL_SIN_CHEQUEO) return [];
   return REQUERIDAS.filter(nombre => typeof env[nombre] !== 'string' || env[nombre].trim() === '');
 }
 

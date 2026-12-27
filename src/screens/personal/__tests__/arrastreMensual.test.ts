@@ -13,7 +13,7 @@ const e = (p: Partial<PersonalEntry>): PersonalEntry => ({
   category: 'other', date: FECHA, createdAt: FECHA, updatedAt: FECHA, isDeleted: false, ...p,
 } as PersonalEntry);
 
-const base = { month: MES, budget, owedToMe: 0 };
+const base = { month: MES, budget };
 
 describe('calcularArrastre (T-256)', () => {
   it('mes sólo en la moneda del presupuesto: presupuesto + ingresos - gastos', () => {
@@ -43,11 +43,9 @@ describe('calcularArrastre (T-256)', () => {
     expect(r).toEqual({ status: 'ok', remaining: 100_000 + 100_000 - 50_000 });
   });
 
-  it('lo que me deben suma sólo si el presupuesto lo incluye', () => {
-    const conDeuda = { ...base, owedToMe: 7_000, fx: null, entries: [] };
-    expect(calcularArrastre(conDeuda)).toEqual({ status: 'ok', remaining: 100_000 });
-    expect(calcularArrastre({ ...conDeuda, budget: { ...budget, includeOwedToMe: true } }))
-      .toEqual({ status: 'ok', remaining: 107_000 });
+  it('lo que me deben no entra al arrastre (T-313, PLA-7)', () => {
+    expect(calcularArrastre({ ...base, budget: { ...budget, includeOwedToMe: true }, fx: null, entries: [] }))
+      .toEqual({ status: 'ok', remaining: 100_000 });
   });
 
   it('ignora borradas y otros meses', () => {

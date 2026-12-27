@@ -1,6 +1,6 @@
 import { useDirectedDebts, useGlobalPersonBalances } from '@/src/store/selectors';
 import { useFx } from '@/src/store/useFx';
-import { sumConverted } from '@/src/services/fxTotals';
+import { sumarDeudas } from '@/src/services/fxTotals';
 
 /**
  * "Te deben"/"Debés" globales de Amigos, con el mismo criterio de "pending" que
@@ -15,12 +15,7 @@ export function useFriendsBalances(currentUserId: string) {
   const deudas = useDirectedDebts(currentUserId);
   const { fx, display: cur, loading: fxLoading } = useFx();
 
-  const deben = sumConverted(
-    deudas.filter(d => d.owesMe > 0).map(d => ({ currency: d.currency, minor: d.owesMe })), cur, fx,
-  );
-  const debo = sumConverted(
-    deudas.filter(d => d.iOwe > 0).map(d => ({ currency: d.currency, minor: d.iOwe })), cur, fx,
-  );
+  const { deben, debo } = sumarDeudas(deudas, cur, fx);
 
   return {
     cur, personBalances,
@@ -28,5 +23,8 @@ export function useFriendsBalances(currentUserId: string) {
     youOwe: debo.totalMinor,
     owedToYouPending: deben.pending && fxLoading,
     youOwePending: debo.pending && fxLoading,
+    sinConvertirAFavor: deben.unconverted,
+    sinConvertirEnContra: debo.unconverted,
+    cargandoCotizaciones: fxLoading,
   };
 }

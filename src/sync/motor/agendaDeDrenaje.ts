@@ -4,16 +4,20 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useCommentStore } from '@/src/store/commentStore';
+import { flushScopedWrites } from '@/src/store/userScope';
+import { revisarMisPerfilesViejos } from '@/src/store/misPerfilesViejos';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { snapshot, noticesFor, type Snapshot } from '@/src/services/syncNotices';
 import { announce } from '@/src/services/notifications';
+import { esYo } from '@/src/store/identityAlias';
+import { miBajaEn } from '@/src/sync/invitaciones/miBaja';
 import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
 import { fromHex } from '@/src/sync/nucleo/hexBytes';
 import { drainGroup, sigueSiendoLaClave } from './relaySync';
 import { limpiarPendienteDeDrenaje, generacionDePendiente, estaPendienteDeDrenaje } from './pendingDrain';
 import { estaPublicacionPendiente } from './publicacionPendiente';
-import { readCursor, writeCursor, deviceId } from './cursor';
-import { syncableGroupIds, publishNow } from './agendaDePublicacion';
+import { readCursor, writeCursor, deviceId, empezarRelectura, terminarRelectura } from './cursor';
+import { syncableGroupIds, gruposTrabados, publishNow } from './agendaDePublicacion';
 
 /**
  * Drenaje (T-189): `drainNow` de un grupo, su debounce de avisos realtime, y
@@ -26,8 +30,14 @@ import { syncableGroupIds, publishNow } from './agendaDePublicacion';
 /**
  * Baja y aplica lo pendiente de un grupo. El cursor se persiste DESPUÉS de
  * aplicar (si muriera antes, esos sobres no se volverían a pedir).
+ *
+ * `alFondo` es falso si quedó una página o una porción sin aplicar: quien
+ * decida algo por lo que NO vio en el buzón tiene que exigirlo (T-356).
  */
-export async function drainNow(groupId: string): Promise<number> {
+export async function drainNow(
+  groupId: string,
+  alLeer?: (leido: boolean, alFondo?: boolean) => void,
+): Promise<number> {
   const userId = useAuthStore.getState().currentUser?.id;
   const record = useGroupKeyStore.getState().getKey(groupId);
   if (!userId || !record) return 0;
@@ -46,6 +56,7 @@ export async function drainNow(groupId: string): Promise<number> {
 
   try {
     const topic = await deriveTopic(fromHex(record.key), record.epoch);
+    empezarRelectura(topic);
     const r = await drainGroup(groupId, userId, deviceId(), readCursor(topic), {
       antesDeAplicar: () => {
         antes = snapshot(useExpenseStore.getState().expenses, syncedNow(),
@@ -53,7 +64,14 @@ export async function drainNow(groupId: string): Promise<number> {
           useCommentStore.getState().comments);
       },
     });
-    if (!r.ok) return 0;
+    if (!r.ok) {
+      // Una clave que cambió o que falta no es una lectura fallida.
+      if (r.reason !== 'no_key' && r.reason !== 'key_changed') alLeer?.(false);
+      return 0;
+    }
+    // T-315: con otra cuenta activa, cursor y marca se escribirían en la suya.
+    if (useAuthStore.getState().currentUser?.id !== userId) return 0;
+    alLeer?.(true, r.alFondo);
     // T-136 · D-1: clave cambiada mientras esperaba => cursor del topic viejo.
     if (!sigueSiendoLaClave(groupId, record)) return 0;
     // M3: alguien marcó pendiente este grupo DE NUEVO mientras se esperaba
@@ -62,9 +80,15 @@ export async function drainNow(groupId: string): Promise<number> {
     // arriba.
     if (generacionDePendiente(groupId) !== generacionAlArrancar) return 0;
     // T-146: `drainGroup` no devuelve un cursor por encima de una rebanada fallida.
+    flushScopedWrites(); // T-315: datos en disco antes que el cursor
     writeCursor(topic, r.cursor);
-    // T-089: sólo se limpia con el buzón leído hasta el final (`r.completo`).
-    if (r.completo) {
+    // T-089: sólo se limpia con el buzón leído hasta el final. Alcanza con
+    // `alFondo`: lo retenido por dependencia son perfiles y comentarios, y su
+    // cupo vive en memoria, así que exigir `completo` trababa para siempre a
+    // quien abre y cierra la app.
+    if (r.alFondo) {
+      terminarRelectura(topic);
+      revisarMisPerfilesViejos(groupId); // T-338: con el buzón leído entero
       const estabaTrabado = estaPendienteDeDrenaje(groupId);
       limpiarPendienteDeDrenaje(groupId);
       // T-252: una publicación que `publishNow` cortó por `pending_drain` no se
@@ -72,11 +96,19 @@ export async function drainNow(groupId: string): Promise<number> {
       if (estabaTrabado && estaPublicacionPendiente(groupId)) void publishNow(groupId);
     }
     // T-010: `antes` siempre está seteado si `r.applied > 0` (ver `antesDeAplicar`).
-    if (r.applied > 0 && antes) void avisarDeLoNuevo(antes, userId);
+    // T-392: de un grupo que borré o del que salí no se avisa nada.
+    if (r.applied > 0 && antes && !yaNoEsMio(groupId)) void avisarDeLoNuevo(antes, userId);
     return r.applied;
   } catch {
+    alLeer?.(false);
     return 0; // offline: se reintenta al próximo arranque o aviso
   }
+}
+
+/** Borrado, o con mi baja escrita en el roster. */
+function yaNoEsMio(groupId: string): boolean {
+  const grupo = useGroupStore.getState().getById(groupId);
+  return Boolean(grupo?.isDeleted) || (miBajaEn(grupo) > 0 && !grupo!.memberIds.some(esYo));
 }
 
 /** T-010: avisa de lo que llegó en esta bajada, sin frenar el sync si falla. */
@@ -172,9 +204,19 @@ export function cancelPendingDrains(): void {
   pendientesDrain.clear();
 }
 
-/** Drena todos los grupos sincronizables. Se llama al abrir la app. */
-export async function drainAll(): Promise<number> {
+/**
+ * Drena todos los grupos sincronizables. Se llama al abrir la app.
+ *
+ * SYN-6: `alTerminar(false)` sólo si NINGÚN grupo se pudo leer (sin red,
+ * buzón caído); uno solo roto no convierte la lectura en fallida.
+ */
+export async function drainAll(alTerminar?: (leido: boolean) => void): Promise<number> {
   let total = 0;
-  for (const groupId of syncableGroupIds()) total += await drainNow(groupId);
+  let buenas = 0;
+  let malas = 0;
+  for (const groupId of [...syncableGroupIds(), ...gruposTrabados()]) {
+    total += await drainNow(groupId, ok => { if (ok) buenas++; else malas++; });
+  }
+  alTerminar?.(malas === 0 || buenas > 0);
   return total;
 }

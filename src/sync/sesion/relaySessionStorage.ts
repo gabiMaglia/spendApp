@@ -7,6 +7,18 @@ import { useAuthStore } from '@/src/store/authStore';
  * salió de `relaySession.ts` (T-192) para bajarlo de 561 líneas.
  */
 
+const auth = createSecureStorage('auth');
+const claveDeAlta = (appId: string) => `alta_buzon_v1::u:${appId}`;
+
+/**
+ * El invitado llegó a tener cuenta en el servidor (T-352). El borrado lo
+ * necesita saber cuando la sesión ya se perdió y no queda otro rastro.
+ */
+export function anotarAltaDeInvitado(appId: string): void {
+  auth.set(claveDeAlta(appId), '1');
+}
+export const huboAltaDeInvitado = (appId: string): boolean => auth.getString(claveDeAlta(appId)) !== undefined;
+
 /** Adaptador de storage para `auth-js`: mismo cifrado at-rest que el resto de
  *  los datos sensibles (`SECURE_IDS`), un id de bucket propio (`'sbauth'`). */
 const storage = createSecureStorage('sbauth');
@@ -34,6 +46,23 @@ export function supabaseAuthStorage(): {
  */
 export function forceClearPersistedSession(): void {
   storage.clearAll();
+}
+
+type UsuarioGuardado = { id: string; is_anonymous?: boolean; user_metadata?: { app_id?: unknown } };
+
+/**
+ * El usuario de la sesión persistida, sin red. `getSession()` con el token
+ * vencido y sin señal tarda 25 s antes de rendirse, y el borrado de cuenta
+ * necesita saber de quién es antes de esperar nada (T-314).
+ */
+export function usuarioGuardado(): UsuarioGuardado | null {
+  for (const k of storage.getAllKeys()) {
+    try {
+      const v = JSON.parse(storage.getString(k) ?? '') as { access_token?: unknown; user?: UsuarioGuardado };
+      if (v?.access_token && typeof v.user?.id === 'string') return v.user;
+    } catch { /* otra clave del bucket */ }
+  }
+  return null;
 }
 
 /**

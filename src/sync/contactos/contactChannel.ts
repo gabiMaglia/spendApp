@@ -1,7 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped } from '@/src/store/userScope';
-import { avatarCabe } from '@/src/services/avatarSize';
+import { avatarValido } from '@/src/services/avatarSize';
 import { useAuthStore } from '@/src/store/authStore';
 import { useUserStore } from '@/src/store/userStore';
 import { sealEnvelope, openEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
@@ -11,6 +11,7 @@ import { ensureIdentity, ensureWrapKeypair } from '@/src/store/identityStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { estado, marcarAdoptada, ofertasDe } from '@/src/sync/invitaciones/groupKeyOffers';
+import { mismaPersona } from '@/src/store/identityAlias';
 import { getPeer, savePeerFromCard, listPeers, exportarPeers, restaurarPeers, type PeerInfo } from './contactPeers';
 import { deriveContactTopic, contactKey } from './contactTopic';
 import { type GroupKeyDrop, registrarDropComoOferta } from './contactGroupKeyDrop';
@@ -141,9 +142,9 @@ export function myContactCard(): ContactCard | null {
     kind: 'contact',
     userId: me.id,
     name: me.name,
-    // Se revalida el tope acá y no solo al guardar: es el último punto antes
+    // Se revalida acá y no solo al guardar: es el último punto antes
     // de que la foto salga al aire.
-    avatar: me.avatar && avatarCabe(me.avatar) ? me.avatar : undefined,
+    avatar: avatarValido(me.avatar) ? me.avatar : undefined,
     contactSecret: secret,
     wrapPublicKey: ensureWrapKeypair().publicKey,
     identityPublicKey: ensureIdentity().publicKey,
@@ -208,13 +209,17 @@ export type DrainContactsResult = {
    * ni se sustituyó nada: el llamador avisa y decide el usuario.
    */
   conflictedGroups: string[];
+  /** Grupos cuya clave ya teníamos y volvieron a mandar (T-365). */
+  reenviados: string[];
+  /** Hora de envío del último reenvío de cada uno (reloj de quien manda). */
+  reenviadoEn: Record<string, number>;
   /** Nombre que traía el drop de cada grupo en conflicto. SIN VERIFICAR: lo escribe el remitente. */
   nombresDeDrop: Record<string, string>;
   cursor: number;
 };
 
 function sinNovedades(cursor: number): DrainContactsResult {
-  return { added: 0, joinedGroups: [], conflictedGroups: [], nombresDeDrop: {}, cursor };
+  return { added: 0, joinedGroups: [], conflictedGroups: [], reenviados: [], reenviadoEn: {}, nombresDeDrop: {}, cursor };
 }
 
 /**
@@ -277,12 +282,16 @@ export async function drainContacts(
 
   const r = await fetchSince(topic, sinceSeq, deviceId);
   if (!r.ok) return sinNovedades(sinceSeq);
+  // T-315: si la cuenta cambió esperando la red, nada de esto es de la nueva.
+  if (useAuthStore.getState().currentUser?.id !== me.id) return sinNovedades(sinceSeq);
 
   let added = 0;
   /** Buzones a los que hay que devolverles nuestra tarjeta. Ver abajo. */
   const responder: string[] = [];
   /** Grupos con una oferta nueva en ESTE lote, con el nombre con que llegó. */
   const conOfertaNueva = new Map<string, string>();
+  const reenviados = new Set<string>();
+  const reenviadoEn: Record<string, number> = {};
 
   for (const envelope of r.envelopes) {
     // Un sobre que no abre es basura de alguien que conoce el topic: se saltea
@@ -291,7 +300,7 @@ export async function drainContacts(
     if (!msg) continue;
 
     if (msg.kind === 'contact') {
-      if (msg.userId === me.id) continue;
+      if (mismaPersona(msg.userId, me.id)) continue;
       useUserStore.getState().addOrUpdateUser({
         id: msg.userId,
         name: msg.name,
@@ -328,7 +337,11 @@ export async function drainContacts(
       continue;
     }
 
-    if (registrarDropComoOferta(msg, me.id)) conOfertaNueva.set(msg.groupId, msg.groupName);
+    const repetida = () => {
+      reenviados.add(msg.groupId);
+      if (Number.isFinite(msg.sentAt)) reenviadoEn[msg.groupId] = Math.max(reenviadoEn[msg.groupId] ?? 0, msg.sentAt);
+    };
+    if (registrarDropComoOferta(msg, me.id, repetida)) conOfertaNueva.set(msg.groupId, msg.groupName);
   }
 
   const { joinedGroups, conflictedGroups } = resolverOfertas([...conOfertaNueva.keys()]);
@@ -336,9 +349,13 @@ export async function drainContacts(
     conflictedGroups.map(groupId => [groupId, conOfertaNueva.get(groupId) ?? '']),
   );
 
-  for (const secreto of responder) await announceContact(secreto, deviceId);
+  for (const secreto of responder) {
+    // La tarjeta se arma al mandarla: con otra cuenta activa saldría la suya.
+    if (useAuthStore.getState().currentUser?.id !== me.id) return sinNovedades(sinceSeq);
+    await announceContact(secreto, deviceId);
+  }
 
-  return { added, joinedGroups, conflictedGroups, nombresDeDrop, cursor: r.cursor };
+  return { added, joinedGroups, conflictedGroups, reenviados: [...reenviados], reenviadoEn, nombresDeDrop, cursor: r.cursor };
 }
 
 /**

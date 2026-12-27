@@ -1,6 +1,8 @@
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped } from '@/src/store/userScope';
-import { PUBLICACION_PENDIENTE_BASE, SALIDA_PENDIENTE_BASE } from '@/src/store/accountLink';
+import {
+  PUBLICACION_PENDIENTE_BASE, SALIDA_PENDIENTE_BASE, ANUNCIO_PENDIENTE_BASE,
+} from '@/src/store/accountLink';
 
 /**
  * **Cola persistente de publicaciones (T-252).**
@@ -65,6 +67,7 @@ export function limpiarPublicacionPendiente(groupId: string, versionVista?: numb
   const set = leer(PUBLICACION_PENDIENTE_BASE);
   if (!set.delete(groupId)) return;
   guardar(PUBLICACION_PENDIENTE_BASE, set);
+  marcarSilencio(groupId, false);
 }
 
 export function estaPublicacionPendiente(groupId: string): boolean {
@@ -73,6 +76,24 @@ export function estaPublicacionPendiente(groupId: string): boolean {
 
 export function gruposConPublicacionPendiente(): string[] {
   return [...leer(PUBLICACION_PENDIENTE_BASE)];
+}
+
+/**
+ * Lo pendiente que no tiene que tocar timbre (backup, marca de un traspaso ya
+ * hecho). Persistente: el reintento de mañana tampoco suena (T-311).
+ */
+const SILENCIOSA_BASE = 'publicacion_silenciosa_v1';
+
+export function marcarSilencio(groupId: string, silenciosa: boolean): void {
+  const set = leer(SILENCIOSA_BASE);
+  if (silenciosa === set.has(groupId)) return;
+  if (silenciosa) set.add(groupId);
+  else set.delete(groupId);
+  guardar(SILENCIOSA_BASE, set);
+}
+
+export function esSilenciosa(groupId: string): boolean {
+  return leer(SILENCIOSA_BASE).has(groupId);
 }
 
 /**
@@ -94,4 +115,25 @@ export function limpiarSalidaPendiente(groupId: string): void {
 
 export function salidasPendientes(): string[] {
   return [...leer(SALIDA_PENDIENTE_BASE)];
+}
+
+/**
+ * T-393: grupos cuya clave no sale todavía. Quien la recibiera leería un estado
+ * donde no figura. Sobrevive al cierre de la app.
+ */
+export function anotarAnuncio(groupId: string): void {
+  const set = leer(ANUNCIO_PENDIENTE_BASE);
+  if (set.has(groupId)) return;
+  set.add(groupId);
+  guardar(ANUNCIO_PENDIENTE_BASE, set);
+}
+
+export function olvidarAnuncio(groupId: string): void {
+  const set = leer(ANUNCIO_PENDIENTE_BASE);
+  if (!set.delete(groupId)) return;
+  guardar(ANUNCIO_PENDIENTE_BASE, set);
+}
+
+export function anunciosPendientes(): string[] {
+  return [...leer(ANUNCIO_PENDIENTE_BASE)];
 }

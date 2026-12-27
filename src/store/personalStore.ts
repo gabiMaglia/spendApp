@@ -7,6 +7,9 @@ import { migratePersonalBudgetAmount, migratePersonalEntryAmounts } from './mone
 import type { PersonalEntry, PersonalBudget } from '@/src/types/models';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { isEditable } from '@/src/algorithms/entryOrigin';
+import { toMonthKey } from '@/src/utils/toMonthKey';
+
+export { toMonthKey };
 
 const storage = createSecureStorage('personal');
 const ENTRIES_KEY   = 'entries_v1';
@@ -47,12 +50,6 @@ function persistBudget(budget: PersonalBudget) {
 }
 function persistLastSeen(month: string) {
   writeScopedLazy(storage, LAST_SEEN_KEY, () => month);
-}
-
-/** "YYYY-MM" del timestamp dado, en hora local. */
-export function toMonthKey(ts: number): string {
-  const d = new Date(ts);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
 /** "YYYY-MM" del mes actual. */
@@ -122,6 +119,8 @@ export const usePersonalStore = create<PersonalStoreState>((set, get) => ({
       budget = rawBudget ? (JSON.parse(rawBudget) as PersonalBudget) : DEFAULT_BUDGET;
     } catch { budget = DEFAULT_BUDGET; }
     const lastSeenMonth = rawLastSeen ?? currentMonthKey();
+    // T-313: sin guardarlo, cada apertura volvía a «este mes» y nunca se cerraba ninguno.
+    if (!rawLastSeen) persistLastSeen(lastSeenMonth);
 
     // Conversión one-shot de datos existentes (float → entero, ADR-002 §6).
     // Solo persiste lo que ya existía en storage — no crea un budget_v1

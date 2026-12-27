@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, type View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -15,17 +15,20 @@ import type { CurrencyCode } from '@/src/constants/currencies';
 import { useAmountInput } from '@/src/hooks/useAmountInput';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
-import { useArchiveStore } from '@/src/store/archiveStore';
+import { useGrupoArchivado } from '@/src/store/selectors';
 import { usePaymentStore } from '@/src/store/paymentStore';
+import { registrarPago } from '@/src/services/registrarPago';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { hapticSeleccionar } from '@/src/utils/haptics';
-import { esYo } from '@/src/store/identityAlias';
+import { esYo, miIdEnElGrupo } from '@/src/store/identityAlias';
 import { useColors } from '@/src/skins/useSkin';
-import { hintDe, puedeGuardarSaldo } from '@/src/screens/settle/saldoDeGrupo';
+import { totalAdeudado } from '@/src/algorithms/repartoSaldo';
+import { destinatariosDelSaldo, hintDe, puedeGuardarSaldo } from '@/src/screens/settle/saldoDeGrupo';
 import { useDeudaDelPar } from '@/src/screens/settle/hooks/useDeudaDelPar';
 import { useGuardarSaldo } from '@/src/screens/settle/hooks/useGuardarSaldo';
 import { SelectorModoSaldo } from '@/src/screens/settle/components/SelectorModoSaldo';
 import { HeroSaldo } from '@/src/screens/settle/components/HeroSaldo';
+import { AvisoDeBloqueo } from '@/src/components/AvisoDeBloqueo';
 import { TarjetaTransferencia } from '@/src/screens/settle/components/TarjetaTransferencia';
 import { FilasGrupoYFecha } from '@/src/screens/settle/components/FilasGrupoYFecha';
 import { HojasDeSaldo } from '@/src/screens/settle/components/HojasDeSaldo';
@@ -54,7 +57,6 @@ function SaldarEnGrupo() {
   const relleno = useRellenoDetailHeader();
 
   const { currentUser } = useAuthStore();
-  const { addPayment } = usePaymentStore();
   const allGroups   = useGroupStore(s => s.groups);
   const allExpenses = useExpenseStore(s => s.expenses);
   const allPayments = usePaymentStore(s => s.payments);
@@ -112,8 +114,8 @@ function SaldarEnGrupo() {
   // El que paga soy yo salvo que esté editando el pago de otro: entrar y tener
   // que corregir "de quién sale la plata" es un paso que nadie quiere dar.
   const [fromId,    setFromId]    = useState(
-    currentUser && (defaultGroup?.memberIds.some(esYo) ?? false)
-      ? currentUser.id
+    defaultGroup?.memberIds.some(esYo)
+      ? miIdEnElGrupo(defaultGroup.memberIds)
       : (defaultGroup?.memberIds[0] ?? ''),
   );
   const [toId, setToId] = useState(
@@ -128,8 +130,7 @@ function SaldarEnGrupo() {
   const anclaFecha = useRef<View>(null);
 
   const group    = groups.find(g => g.id === groupId);
-  const isArchivedFn  = useArchiveStore(s => s.isArchived);
-  const grupoArchivado = group ? isArchivedFn(group.id) : false;
+  const grupoArchivado = useGrupoArchivado(group?.id);
   const members  = group?.memberIds ?? [];
   const currency = currencyForAmount;
   const toOptions = members.filter(uid => uid !== fromId);
@@ -138,16 +139,40 @@ function SaldarEnGrupo() {
     group, allExpenses, allPayments, currency, groupId, fromId, toId,
     currentUserId: currentUser?.id ?? '', setAmountMinor,
   });
-  const [modoTodo, setModoTodo] = useState(false);
+  const [eligioTodo, setModoTodo] = useState(false);
+  // Sólo vale mientras el selector está a la vista (más de un acreedor mío).
+  const modoTodo = eligioTodo && acreedores.length > 1;
 
   const tope       = modoTodo ? deudaEnGrupo : topeDelSaldo(deudaTotal, maxAmount);
   const exceedsMax = excedeElTope(amount, tope);
   const canSave    = !decimalesNoAdmitidos && puedeGuardarSaldo({ amount, exceedsMax, fromId, toId, groupId, grupoArchivado });
 
+  const destinatarios = destinatariosDelSaldo(modoTodo, acreedores, amount, toId);
+  // Deuda pendiente y marca de «Para:» hablan de quienes figuran en la tarjeta.
+  const deudaALaVista = modoTodo ? totalAdeudado(acreedores.filter(a => destinatarios.includes(a.userId))) : deudaTotal;
+  const marcado = destinatarios.length === 1 ? destinatarios[0]! : '';
+
   const { handleSave, momento } = useGuardarSaldo({
     canSave, exceedsMax, currentUser, modoTodo, acreedores, amount,
-    groupId, fromId, toId, currency, date, addPayment,
+    groupId, fromId, toId, currency, date, addPayment: registrarPago,
   });
+
+  // Al salir de «todo» el total no es pagable a una sola persona, y si el par no
+  // cambia nadie repone su monto: se repone acá. Fuera de «todo» queda el que hay.
+  function salirDeTodo() {
+    setAmountMinor(modoTodo ? deudaTotal : amount);
+    setModoTodo(false);
+  }
+
+  // En «todo» con un solo destinatario, el total se repartiría entre varios: MAX
+  // pone la deuda que se ve y queda de a uno, con esa persona.
+  function ponerMaximo() {
+    hapticSeleccionar();
+    if (!modoTodo || !marcado) { setAmountMinor(tope); return; }
+    setToId(marcado);
+    setModoTodo(false);
+    setAmountMinor(deudaALaVista);
+  }
 
   function handleGroupChange(id: string) {
     hapticSeleccionar();
@@ -155,20 +180,31 @@ function SaldarEnGrupo() {
     const mems = g?.memberIds ?? [];
     setGroupId(id);
     if (!isPrefilled) {
-      const newFrom = currentUser && mems.includes(currentUser.id) ? currentUser.id : (mems[0] ?? '');
+      const newFrom = mems.some(esYo) ? miIdEnElGrupo(mems) : (mems[0] ?? '');
       const newTo   = mems.filter(uid => uid !== newFrom)[0] ?? '';
       setFromId(newFrom);
       setToId(newTo);
     }
     // Re-normaliza el texto del input a las reglas de decimales de la nueva
     // moneda (p.ej. si el nuevo grupo es CLP/PYG, sin decimales).
-    setAmountMinor(amount);
+    salirDeTodo();
     setShowGroup(false);
+  }
+
+  // Elegir a quién es pagarle a esa persona: se sale de «todo», y lo que se
+  // guarda es lo que se ve.
+  function handleToChange(id: string) {
+    hapticSeleccionar();
+    setToId(id);
+    if (id === toId) salirDeTodo();
+    else setModoTodo(false);
+    setShowTo(false);
   }
 
   function handleFromChange(id: string) {
     hapticSeleccionar();
     setFromId(id);
+    salirDeTodo();
     if (toId === id) setToId(members.filter(uid => uid !== id)[0] ?? '');
     setShowFrom(false);
   }
@@ -201,15 +237,15 @@ function SaldarEnGrupo() {
             onChangeText={setAmountStr}
             onBlur={onAmountBlur}
             exceedsMax={exceedsMax}
-            deudaTotal={deudaTotal}
+            deudaTotal={deudaALaVista}
             todoSaldado={todoSaldado}
             maxAmount={maxAmount}
-            onMax={() => { hapticSeleccionar(); setAmountMinor(tope); }}
+            onMax={ponerMaximo}
           />
 
           <TarjetaTransferencia
             fromId={fromId}
-            toId={toId}
+            toIds={destinatarios}
             onPressFrom={isPrefilled ? undefined : () => setShowFrom(true)}
             onPressTo={isPrefilled ? undefined : () => setShowTo(true)}
           />
@@ -225,16 +261,19 @@ function SaldarEnGrupo() {
           {/* El botón de la app, no un Pressable con estilo propio: es la
               regla del proyecto y lo que hace que «guardar» se vea igual en
               todas las pantallas. */}
-          <ButtonRack placement="inline" style={[styles.alFondo, { marginBottom: base }]}>
-            <ActionButton
-              testID="settle-save"
-              label={t('settle.title')}
-              size="lg"
-              full
-              disabled={!canSave}
-              action={handleSave}
-            />
-          </ButtonRack>
+          <View style={styles.alFondo}>
+            {grupoArchivado && <AvisoDeBloqueo texto={t('groups.archived_readonly_hint')} />}
+            <ButtonRack placement="inline" style={{ marginBottom: base }}>
+              <ActionButton
+                testID="settle-save"
+                label={t('settle.title')}
+                size="lg"
+                full
+                disabled={!canSave}
+                action={handleSave}
+              />
+            </ButtonRack>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -247,8 +286,8 @@ function SaldarEnGrupo() {
         showFrom={showFrom} onCloseFrom={() => setShowFrom(false)}
         members={members} fromId={fromId} onFromChange={handleFromChange}
         showTo={showTo} onCloseTo={() => setShowTo(false)}
-        toOptions={toOptions} toId={toId}
-        onToChange={uid => { hapticSeleccionar(); setToId(uid); setShowTo(false); }}
+        toOptions={toOptions} toId={marcado}
+        onToChange={handleToChange}
         showDate={showDate} onCloseDate={() => setShowDate(false)}
         date={date}
         onDateChange={d => { hapticSeleccionar(); setDate(d); }}

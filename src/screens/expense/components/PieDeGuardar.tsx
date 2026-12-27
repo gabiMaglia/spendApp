@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
+import { AvisoDeBloqueo } from '@/src/components/AvisoDeBloqueo';
 import { RecurrencePicker, type RecurrenceValue } from '@/src/components/RecurrencePicker';
 import { ADS_DISPONIBLES } from '@/src/store/tierStore';
 import { useColors } from '@/src/skins/useSkin';
@@ -59,17 +60,9 @@ export function PieDeGuardar({
           El padding lateral vive DENTRO de `RecurrencePicker` (T-118). */}
       {conRepetir && !isEditMode && <RecurrencePicker value={recurrence} onChange={onRecurrenceChange} />}
 
-      {grupoArchivado && (
-        <Text style={[Typography.caption, styles.aviso, { color: c.semantic.negative }]}>
-          {t('groups.archived_readonly_hint')}
-        </Text>
-      )}
+      {grupoArchivado && <AvisoDeBloqueo texto={t('groups.archived_readonly_hint')} />}
 
-      {grupoBloqueadoPorLimite && (
-        <Text style={[Typography.caption, styles.aviso, { color: c.semantic.negative }]}>
-          {t('groups.limit_blocked_hint')}
-        </Text>
-      )}
+      {grupoBloqueadoPorLimite && <AvisoDeBloqueo texto={t('groups.limit_blocked_hint')} />}
 
       {/* Save button — píldora con ícono (rediseño 2026-09-22). */}
       <Pressable
@@ -81,9 +74,9 @@ export function PieDeGuardar({
         <Ionicons
           name="checkmark-circle"
           size={19}
-          color={canSave ? '#fff' : c.textDisabled}
+          color={canSave ? c.textOnBrand : c.textDisabled}
         />
-        <Text style={[Typography.bodyL, { color: canSave ? '#fff' : c.textDisabled, fontWeight: '700' }]}>
+        <Text style={[Typography.bodyL, { color: canSave ? c.textOnBrand : c.textDisabled, fontWeight: '700' }]}>
           {/* El botón NO promete un anuncio que no existe. */}
           {!isEditMode && needsAd ? t('expense.save_with_ad') : t('expense.save')}
         </Text>
@@ -97,7 +90,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: Spacing.screenPad, paddingVertical: Spacing.rowPadV,
   },
-  aviso: { textAlign: 'center', marginBottom: 8 },
   saveBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     borderRadius: Radius.full, borderCurve: 'continuous', height: 52,

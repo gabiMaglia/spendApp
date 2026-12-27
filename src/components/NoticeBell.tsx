@@ -56,7 +56,7 @@ export function NoticeBell({ unread, onPress }: { unread: number; onPress: () =>
       />
       {unread > 0 && (
         <View testID="notice-badge" style={[styles.badge, { backgroundColor: c.semantic.negative }]}>
-          <Text style={[Typography.caption, styles.badgeText]}>
+          <Text style={[Typography.caption, styles.badgeText, { color: c.textOnSemantic }]}>
             {/* Más de 99 no aporta: el número se vuelve ilegible y da igual. */}
             {unread > 99 ? '99+' : unread}
           </Text>
@@ -82,7 +82,7 @@ export function NoticeBell({ unread, onPress }: { unread: number; onPress: () =>
           entering={FadeIn.duration(120)} testID="notice-error"
           style={[styles.error, { backgroundColor: c.semantic.negative }]}
         >
-          <Text style={[styles.errorTexto, { color: c.textOnBrand }]}>!</Text>
+          <Text style={[styles.errorTexto, { color: c.textOnSemantic }]}>!</Text>
         </Animated.View>
       )}
       {visible === 'idle' && (conFundido.current
@@ -122,5 +122,5 @@ const styles = StyleSheet.create({
     minWidth: 16, height: 16, borderRadius: 8,
     paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center',
   },
-  badgeText: { color: '#FFFFFF', fontWeight: '700', fontSize: 10, lineHeight: 14 },
+  badgeText: { fontWeight: '700', fontSize: 10, lineHeight: 14 },
 });

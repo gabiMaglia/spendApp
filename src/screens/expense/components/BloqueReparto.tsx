@@ -9,8 +9,10 @@ import type { CurrencyCode } from '@/src/constants/currencies';
 import { Band, SectionLabel, Segmented } from '@/src/components/Band';
 import { TarjetaClasica } from '@/src/components/TarjetaClasica';
 import { useColors, useSkinTokens } from '@/src/skins/useSkin';
-import type { PercentSub, SplitCalculado, SplitMode } from '@/src/screens/expense/repartoDeGasto';
+import type { PercentSub, SplitCalculado } from '@/src/screens/expense/repartoDeGasto';
+import type { SplitMode } from '@/src/types/models';
 import { FilasDeReparto } from '@/src/screens/expense/components/FilasDeReparto';
+import { SumarMiembros, type NuevosDelReparto } from '@/src/screens/expense/components/SumarMiembros';
 
 /**
  * «Cómo se divide» — SOLO con grupo (F-G). Aero: selectores de borde a borde
@@ -19,7 +21,7 @@ import { FilasDeReparto } from '@/src/screens/expense/components/FilasDeReparto'
  * lo pone la tarjeta). T-223: salió de `app/expense/new.tsx`.
  */
 export function BloqueReparto({
-  splitMode, percentSub, samePercent, customPercents, splits, lastPercent, percentError, currency,
+  splitMode, percentSub, samePercent, customPercents, splits, lastPercent, percentError, currency, modoGuardado, nuevos,
   onSplitModeChange, onPercentSubChange, onSamePercentChange, onCustomPercentsChange, sinEtiqueta,
 }: {
   splitMode: SplitMode;
@@ -30,6 +32,10 @@ export function BloqueReparto({
   lastPercent: number;
   percentError: boolean;
   currency: CurrencyCode;
+  /** Al editar: un gasto por montos o por partes suma su opción (T-310). */
+  modoGuardado?: SplitMode;
+  /** Al editar en partes iguales: miembros que se pueden sumar (T-328). */
+  nuevos?: NuevosDelReparto;
   onSplitModeChange: (m: SplitMode) => void;
   onPercentSubChange: (s: PercentSub) => void;
   onSamePercentChange: (v: string) => void;
@@ -45,12 +51,14 @@ export function BloqueReparto({
     { key: 'equal',      label: t('expense.split_mode_equal'),      icon: 'people-outline' },
     { key: 'percentage', label: t('expense.split_mode_percentage'), icon: 'pie-chart-outline' },
   ];
+  if (modoGuardado === 'custom') splitModeOptions.push({ key: 'custom', label: t('expense.split_mode_custom'), icon: 'cash-outline' });
+  if (modoGuardado === 'shares') splitModeOptions.push({ key: 'shares', label: t('expense.split_mode_shares'), icon: 'layers-outline' });
   const percentSubOptions: { key: PercentSub; label: string }[] = [
     { key: 'same',   label: t('expense.percent_same') },
     { key: 'custom', label: t('expense.percent_custom') },
   ];
 
-  const filas = (
+  const filas = (<>
     <FilasDeReparto
       splits={splits}
       splitMode={splitMode}
@@ -62,7 +70,8 @@ export function BloqueReparto({
       percentError={percentError}
       currency={currency}
     />
-  );
+    {nuevos && <SumarMiembros {...nuevos} />}
+  </>);
 
   // T-127 (PO): en «mismo %» el campo del porcentaje va DEBAJO de los nombres.
   const samePercentInput = splitMode === 'percentage' && percentSub === 'same' && (

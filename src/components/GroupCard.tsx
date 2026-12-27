@@ -3,10 +3,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import { PresionableEscala } from '@/src/components/PresionableEscala';
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney } from '@/src/constants/currencies';
 import type { CurrencyCode } from '@/src/constants/currencies';
 import { useTranslation } from 'react-i18next';
 import { useColors } from '@/src/skins/useSkin';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 interface GroupCardProps {
   name: string;
@@ -33,6 +33,7 @@ interface GroupCardProps {
 export function GroupCard({
   name, memberIds, balance, currency = 'ARS', subtitle, onPress, last, chevron, testID,
 }: GroupCardProps) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
 

@@ -57,7 +57,7 @@ import { useExpenseStore } from '@/src/store/expenseStore';
 import { useCommentStore } from '@/src/store/commentStore';
 import { useGroupKeyStore, groupKeyBytes } from '@/src/store/groupKeyStore';
 import { publishToGroup, drainGroup, deleteMyGroupEnvelopes } from '../relaySync';
-import { marcarPendienteDeDrenaje } from '../pendingDrain';
+import { marcarPendienteDeDrenaje, limpiarPendienteDeDrenaje } from '../pendingDrain';
 import { manifestGapFor, clearManifestGaps } from '@/src/sync/nucleo/manifestHealth';
 import { deriveTopic, sealEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
 import { signEnvelope } from '@/src/sync/nucleo/envelopeSign';
@@ -116,6 +116,7 @@ beforeEach(() => {
   useAuthStore.setState({ currentUser: { id: 'u1' } } as never);
   useGroupKeyStore.setState({ keys: [] });
   useGroupKeyStore.getState().ensureKey('G');
+  limpiarPendienteDeDrenaje('G'); // T-347: un test anterior pudo dejar la marca
   useGroupStore.setState({ groups: [grupo()] } as never);
   useExpenseStore.setState({ expenses: [] } as never);
   useCommentStore.setState({ comments: [] } as never);

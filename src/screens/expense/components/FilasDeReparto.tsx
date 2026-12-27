@@ -5,13 +5,15 @@ import { useTranslation } from 'react-i18next';
 
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney, type CurrencyCode } from '@/src/constants/currencies';
+import { type CurrencyCode } from '@/src/constants/currencies';
 import { UserAvatar } from '@/src/components/UserAvatar';
-import { useUserStore } from '@/src/store/userStore';
 import { useColors } from '@/src/skins/useSkin';
 import {
-  roundPct, type PercentSub, type SplitCalculado, type SplitMode,
+  leerPorcentaje, type PercentSub, type SplitCalculado,
 } from '@/src/screens/expense/repartoDeGasto';
+import type { SplitMode } from '@/src/types/models';
+import { useNombres } from '@/src/store/selectors';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Filas de miembros del reparto — compartidas entre el `Band noTop` de Aero y
@@ -32,9 +34,10 @@ export function FilasDeReparto({
   percentError: boolean;
   currency: CurrencyCode;
 }) {
+  const { formatMoney, formatPercent } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
 
   return (
     <>
@@ -63,7 +66,7 @@ export function FilasDeReparto({
             {showRest ? (
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={[Typography.caption, { color: c.brand.primaryOnSoft }]}>
-                  {lastPercent < 0 ? t('expense.percent_exceeded') : t('expense.percent_rest', { pct: roundPct(lastPercent) })}
+                  {lastPercent < 0 ? t('expense.percent_exceeded') : t('expense.percent_rest', { pct: formatPercent(lastPercent) })}
                 </Text>
                 <Text style={[Typography.amountS, {
                   color: lastPercent >= 0 ? c.brand.primaryOnSoft : c.semantic.negative,
@@ -75,7 +78,7 @@ export function FilasDeReparto({
               <View style={{ alignItems: 'flex-end' }}>
                 {splitMode === 'percentage' && percentSub === 'same' && (
                   <Text style={[Typography.caption, { color: c.textTertiary }]}>
-                    {roundPct(parseFloat(samePercent) || 0)}%
+                    {formatPercent(leerPorcentaje(samePercent))}%
                   </Text>
                 )}
                 <Text style={[Typography.amountS, { color: c.text }]}>
@@ -117,7 +120,7 @@ export function FilasDeReparto({
       {percentError && (
         <View style={[styles.errorRow, { backgroundColor: c.semantic.errorSoft, borderTopWidth: 1, borderTopColor: c.hair2 }]}>
           <Ionicons name="warning-outline" size={16} color={c.semantic.error} />
-          <Text style={[Typography.bodyS, { color: c.semantic.error, flex: 1 }]}>
+          <Text style={[Typography.bodyS, { color: c.text, flex: 1 }]}>
             {t('expense.percent_over_100')}
           </Text>
         </View>

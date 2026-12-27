@@ -7,7 +7,8 @@ import { Spacing } from '@/src/constants/spacing';
 import { useSkinTokens } from '@/src/skins/useSkin';
 import { MarmolPill } from '@/src/components/skin/MarmolPill';
 import { hapticSeleccionar } from '@/src/utils/haptics';
-import { monthLabel, nextMonth, prevMonth } from '@/src/utils/monthLabel';
+import { nextMonth, prevMonth } from '@/src/utils/monthLabel';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Navegador de mes de Personal y de Métricas (T-308) — mármol de fondo, patrón
@@ -22,6 +23,7 @@ export function NavegadorDeMes({
   onChangeMonth: (month: string) => void;
   testID?: string;
 }) {
+  const { monthLabel } = useFormatos();
   const { t } = useTranslation();
   const skin = useSkinTokens();
   const c = skin.colors;
@@ -33,7 +35,7 @@ export function NavegadorDeMes({
         accessibilityLabel={t('common.prev_month')}
         accessibilityRole="button"
         onPress={() => { hapticSeleccionar(); onChangeMonth(prevMonth(activeMonth)); }}
-        hitSlop={12}
+        hitSlop={13}
       >
         <Ionicons name="chevron-back" size={19} color={c.textSecondary} />
       </Pressable>
@@ -47,7 +49,7 @@ export function NavegadorDeMes({
         accessibilityState={{ disabled: atCurrentMonth }}
         onPress={() => { hapticSeleccionar(); onChangeMonth(nextMonth(activeMonth)); }}
         disabled={atCurrentMonth}
-        hitSlop={12}
+        hitSlop={13}
         style={{ opacity: atCurrentMonth ? 0.3 : 1 }}
       >
         <Ionicons name="chevron-forward" size={19} color={c.textSecondary} />

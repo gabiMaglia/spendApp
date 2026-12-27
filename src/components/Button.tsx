@@ -28,7 +28,7 @@ export function Button({
   const variantStyle = {
     primary:     { bg: c.brand.primary,     fg: c.textOnBrand },
     secondary:   { bg: c.surface,           fg: c.text,       border: c.borderStrong },
-    destructive: { bg: c.semantic.negative, fg: '#fff' },
+    destructive: { bg: c.semantic.negative, fg: c.textOnSemantic },
     ghost:       { bg: 'transparent',       fg: c.brand.primary },
     soft:        { bg: c.brand.primarySoft, fg: c.brand.primaryOnSoft },
   }[variant];

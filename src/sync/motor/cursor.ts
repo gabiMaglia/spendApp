@@ -1,4 +1,5 @@
 import { createSecureStorage } from '@/src/utils/secureStorage';
+import { activeUserId, readScoped, writeScoped, deleteScoped } from '@/src/store/userScope';
 
 /**
  * Cursores por topic e id de dispositivo (T-189: extraído de `relayEngine.ts`).
@@ -12,14 +13,62 @@ import { createSecureStorage } from '@/src/utils/secureStorage';
 const storage = createSecureStorage('groupkeys');
 const CURSOR_PREFIX = 'cursor::';
 
-export function readCursor(topic: string): number {
-  const raw = storage.getString(CURSOR_PREFIX + topic);
+/**
+ * T-315 (SYN-2): el cursor es de la CUENTA, como los datos que resume. El
+ * `v2` hace que el cursor viejo (`cursor::<topic>`, del aparato) no se herede:
+ * quien actualiza relee cada grupo una vez desde cero. Es idempotente, y
+ * recupera lo que ese cursor ya se había saltado.
+ */
+const base = (topic: string) => `${CURSOR_PREFIX}v2::${topic}`;
+/** Marca «esta relectura desde cero sigue a medias» (T-318). */
+const releyendo = (topic: string) => `releyendo::${topic}`;
+
+const aNumero = (raw: string | undefined): number => {
   const n = raw ? Number(raw) : 0;
   return Number.isFinite(n) ? n : 0;
+};
+
+export function readCursor(topic: string): number {
+  return aNumero(readScoped(storage, base(topic)));
+}
+
+/**
+ * El canal de contactos sí hereda el cursor viejo: su topic sale de un secreto
+ * de la cuenta, así que nunca fue compartido. Releerlo podría re-adoptar la
+ * clave de un grupo del que ya se salió.
+ */
+export function readCursorDeContactos(topic: string, identidadesViejas: readonly string[] = []): number {
+  const propio = readScoped(storage, base(topic)) ?? storage.getString(CURSOR_PREFIX + topic);
+  if (propio !== undefined) return aNumero(propio);
+  // T-353: el buzón de una identidad vieja se retoma donde ella lo dejó.
+  return Math.max(0, ...identidadesViejas.map(uid => aNumero(storage.getString(`${base(topic)}::u:${uid}`))));
 }
 
 export function writeCursor(topic: string, seq: number): void {
-  storage.set(CURSOR_PREFIX + topic, String(seq));
+  writeScoped(storage, base(topic), String(seq));
+}
+
+/**
+ * Vuelve a leer un topic desde cero (restaurar, reingresar, enlazar). Escribe
+ * `0` y no borra: la clave es también la marca de «esta cuenta leyó este
+ * buzón» que mira `remitenteAExcluir` (T-343).
+ */
+export function reiniciarCursor(topic: string): void {
+  writeScoped(storage, base(topic), '0');
+  storage.delete(CURSOR_PREFIX + topic);
+}
+
+/**
+ * T-318 (SYN-4): leer desde cero incluye lo propio, porque lo que este aparato
+ * publicó puede ser lo único que queda de ello (respaldo restaurado). La marca
+ * persiste: si el buzón se lee en tandas, las siguientes también lo incluyen.
+ */
+export function empezarRelectura(topic: string): void {
+  if (readCursor(topic) === 0) writeScoped(storage, releyendo(topic), '1');
+}
+
+export function terminarRelectura(topic: string): void {
+  deleteScoped(storage, releyendo(topic));
 }
 
 /**
@@ -28,7 +77,24 @@ export function writeCursor(topic: string, seq: number): void {
  * está. No es un defecto —una relectura desde 0 es idempotente— pero es basura.
  */
 export function olvidarCursor(topic: string): void {
+  deleteScoped(storage, base(topic));
+  terminarRelectura(topic);
   storage.delete(CURSOR_PREFIX + topic);
+}
+
+/**
+ * Remitente a excluir al leer un grupo: este aparato, para no bajar lo propio.
+ * Salvo que OTRA cuenta de este teléfono también lo haya leído (tiene cursor):
+ * lo que ella publicó salió con el mismo `device_id` y acá hay que recibirlo.
+ * El identificador con el que se publica no cambia (compactación y prendas).
+ * Tampoco se excluye nada mientras se relee desde cero (T-318).
+ */
+export function remitenteAExcluir(topic: string, propio: string): string | undefined {
+  if (readCursor(topic) === 0 || readScoped(storage, releyendo(topic))) return undefined;
+  const prefijo = `${base(topic)}::u:`;
+  const mio = prefijo + activeUserId();
+  const compartido = storage.getAllKeys().some(k => k.startsWith(prefijo) && k !== mio);
+  return compartido ? undefined : propio;
 }
 
 /** Id estable de este dispositivo, para no reprocesar lo propio. */

@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { HojaFecha } from '@/src/components/HojaFecha';
 import { BottomSheet, SheetActions, SheetButton, SheetInput, SheetOption, SheetOptionAvatar } from '@/src/components/Sheet';
 import { MAX_NOTA } from '@/src/sync/nucleo/topes';
-import { useUserStore } from '@/src/store/userStore';
 import type { Group } from '@/src/types/models';
+import { useNombres } from '@/src/store/selectors';
 
 /** Las de `HojasSplitwise` (pagadores, reparto, repetir) son sólo de Aero. */
 export type HojaAbierta = 'grupo' | 'pagador' | 'fecha' | 'nota' | 'pagadores' | 'reparto' | 'repetir' | null;
@@ -41,7 +41,7 @@ export function HojasDeGasto({
   onNoteChange: (v: string) => void;
 }) {
   const { t } = useTranslation();
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
 
   return (
     <>

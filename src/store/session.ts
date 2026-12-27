@@ -1,15 +1,20 @@
+import { AppState } from 'react-native';
+import type { RecurringExpense } from '@/src/types/models';
 import { useAuthStore } from './authStore';
-import { flushScopedWrites } from './userScope';
+import { flushScopedWrites, intentarVaciado } from './userScope';
 import { useGroupStore } from './groupStore';
 import { useArchiveStore } from './archiveStore';
 import { useExpenseStore } from './expenseStore';
 import { usePaymentStore } from './paymentStore';
 import { useUserStore } from './userStore';
+import { ponerNombreAMisPerfilesViejos } from './misPerfilesViejos';
 import { usePersonalStore } from './personalStore';
 import { useRecurringStore } from './recurringStore';
 import { useCommentStore } from './commentStore';
 import { useGroupKeyStore } from './groupKeyStore';
 import { purgeMergedScopes } from './accountLink';
+import { secretosViejos } from '@/src/sync/contactos/buzonesViejos';
+import { adoptarMonedaDelPresupuesto } from '@/src/services/monedaDelPresupuesto';
 import { migrarReplicadosUnaVez } from '@/src/services/runMigrateReplicated';
 import { startRelay, reiniciarSyncPorCambioDeCuenta } from '@/src/sync/motor/relayEngine';
 import { haySesionAnonimaValida } from '@/src/sync/sesion/relaySession';
@@ -31,14 +36,20 @@ import { olvidarFallosDeAplicacion } from '@/src/sync/nucleo/drainFailures';
 import { olvidarGeneraciones, marcarConTopic } from '@/src/sync/motor/pendingDrain';
 import { aplicarReinicioPendienteDeCuenta } from '@/src/sync/sesion/aparatoClonado';
 import { olvidarVersionesDePublicacion } from '@/src/sync/motor/publicacionPendiente';
-import { registrarGanchoPostSync } from '@/src/sync/motor/ganchoPostSync';
+import { trasLaProximaLectura } from '@/src/sync/motor/lecturaTerminada';
+import { schedulePublish } from './publicarGrupo';
+import { registrarGanchoPostSync, registrarGanchoTrasAplicar } from '@/src/sync/motor/ganchoPostSync';
 import { completarSalidasPendientes } from '@/src/services/salirDelGrupo';
 import { useBloqueoStore } from './bloqueoStore';
+import { archivarTraspasados, republicarMarcasDeTraspaso } from '@/src/services/archivarTraspasados';
+import { completarTraspasoCortado } from '@/src/services/recurrentesDelTraspaso';
 
 // T-252: completar las salidas de grupo cuya publicación salió tarde. Se
 // registra desde acá y no desde el motor: el motor no puede importar
 // `salirDelGrupo` (arrastra `movimientosDerivados` al grafo del cable).
 registrarGanchoPostSync(completarSalidasPendientes);
+// T-311: tras cada merge, archivar el grupo cuyo traspaso ya llegó entero.
+registrarGanchoTrasAplicar(archivarTraspasados);
 
 // (Re)hidrata todos los stores scopeados por cuenta con los datos del usuario
 // activo. Con usuario nulo (deslogueado), cada hydrate lee un scope vacío y deja
@@ -50,7 +61,9 @@ function hidratarDatosDeCuentaActiva(): void {
   // Sin esto, esa escritura sigue viva en memoria entre cuentas — el mismo
   // hueco de la filtración 4 (T-055), sólo que acá no hay nada que leer mal,
   // hay una escritura que podría quedar pendiente más de la cuenta.
-  flushScopedWrites();
+  // T-347: con el disco lleno no puede tirar, o la cuenta entrante se quedaría
+  // viendo los datos de la saliente.
+  intentarVaciado();
 
   useGroupStore.getState().hydrate();
   useArchiveStore.getState().hydrate();
@@ -62,6 +75,8 @@ function hidratarDatosDeCuentaActiva(): void {
   useCommentStore.getState().hydrate();
   useGroupKeyStore.getState().hydrate();
   useSettingsStore.getState().hydrate();
+  // T-313: necesita la moneda de pantalla de ESTA cuenta.
+  adoptarMonedaDelPresupuesto();
   useNoticeInboxStore.getState().hydrate();
   useBloqueoStore.getState().hydrate();
 
@@ -107,6 +122,20 @@ function hidratarDatosDeCuentaActiva(): void {
   recargarAlias();
   sembrarAliasDesdeIndice();
 
+  // Repara los traspasos hechos hasta la 1.0.9 (T-311). Antes que los
+  // recurrentes, para que ninguno materialice en un grupo ya traspasado.
+  const yo = useAuthStore.getState().currentUser?.id;
+  if (yo) {
+    try {
+      republicarMarcasDeTraspaso(yo);
+      archivarTraspasados(yo);
+      // Un traspaso cortado a mitad de guardar (T-352).
+      completarTraspasoCortado();
+    } catch (e) {
+      recordError({ message: `reparar traspasos: ${(e as Error)?.message ?? 'error'}`, stack: (e as Error)?.stack, fatal: false, screen: 'session' });
+    }
+  }
+
   // Con los datos de la cuenta ya cargados, se materializan los gastos
   // recurrentes vencidos. Va acá y no en el arranque de la app porque depende
   // de QUÉ cuenta está activa: cada una tiene sus propias plantillas.
@@ -123,6 +152,8 @@ function hidratarDatosDeCuentaActiva(): void {
   migrarReplicadosUnaVez();
 
   // Limpieza tardía de scopes fusionados que ya pasaron el período de gracia.
+  // Antes se copian los secretos de contacto que viven en ellos (T-353).
+  secretosViejos();
   purgeMergedScopes();
 }
 
@@ -166,6 +197,7 @@ export function rehidratarTrasFusion(cuentaDestino: string): void {
   const user = useAuthStore.getState().currentUser;
   if (user) useUserStore.getState().addOrUpdateUser(user);
   void marcarConTopic(useGroupKeyStore.getState().keys.map(k => k.groupId));
+  ponerNombreAMisPerfilesViejos();
   void startRelay();
 }
 
@@ -194,7 +226,8 @@ export function subscribeSessionRehydrate(): () => void {
    * siquiera entra al `if` de abajo) también consuma la marca.
    */
   let hidratacionInicialPendiente = true;
-  return useAuthStore.subscribe((state) => {
+  const soltarVuelta = generarAlVolver();
+  const soltarAuth = useAuthStore.subscribe((state) => {
     const esHidratacionInicial = hidratacionInicialPendiente;
     hidratacionInicialPendiente = false;
     const nextId = state.currentUser?.id ?? null;
@@ -240,6 +273,7 @@ export function subscribeSessionRehydrate(): () => void {
       }
     }
   });
+  return () => { soltarVuelta(); soltarAuth(); };
 }
 
 function rostersVigentes(): Record<string, string[]> {
@@ -248,17 +282,40 @@ function rostersVigentes(): Record<string, string[]> {
   return out;
 }
 
-/**
- * Materializa los gastos recurrentes vencidos de la cuenta activa.
- *
- * No hay servidor ni tarea de fondo: esto corre al abrir la app y al cambiar de
- * cuenta. Es idempotente (cada plantilla recuerda su último vencimiento), así
- * que llamarlo de más no duplica nada.
- */
-export function applyDueRecurring(now: number = Date.now()): void {
-  const templates = useRecurringStore.getState().recurring;
-  if (templates.length === 0) return;
+let diaMaterializado = '';
+const diaDe = (ms: number) => new Date(ms).toDateString();
 
+/**
+ * La app puede quedar días en memoria: lo vencido desde entonces se genera al
+ * volver (T-387). Una vez por día, así volver a cada rato no recorre nada.
+ * `true` si creó algo.
+ */
+export function ponerRecurrentesAlDia(): boolean {
+  if (!useAuthStore.getState().currentUser || diaDe(Date.now()) === diaMaterializado) return false;
+  try {
+    return applyDueRecurring();
+  } catch (e) {
+    recordError({ message: `applyDueRecurring al volver: ${(e as Error)?.message ?? 'error'}`, stack: (e as Error)?.stack, fatal: false, screen: 'session' });
+    return false;
+  }
+}
+
+/**
+ * Espera la lectura del buzón: ahí puede venir un traspaso o la cuota que ya
+ * generó otro.
+ */
+function generarAlVolver(): () => void {
+  let cancelar = () => {};
+  const sub = AppState.addEventListener('change', estado => {
+    if (estado !== 'active') return;
+    cancelar();
+    cancelar = trasLaProximaLectura(() => { ponerRecurrentesAlDia(); });
+  });
+  return () => { cancelar(); sub.remove(); };
+}
+
+/** Las plantillas que hoy pueden generar. */
+function queGeneran(templates: RecurringExpense[], sinTope?: string): RecurringExpense[] {
   // Una plantilla que apunta a un grupo archivado (incluido el archivado
   // irrevocable por límite, T-058) no puede seguir generando gastos: no hay
   // pantalla que la deje escribir ahí, y sin este filtro esta vía —que no pasa
@@ -266,7 +323,47 @@ export function applyDueRecurring(now: number = Date.now()): void {
   // `groupId === ''` es un recurrente PERSONAL (T-116): no depende de ningún
   // grupo, así que el archivado de grupos no lo afecta.
   const isArchived = useArchiveStore.getState().isArchived;
-  const templatesActivas = templates.filter(t => t.groupId === '' || !isArchived(t.groupId));
+  // Un grupo borrado tampoco (PLA-8). No avanza la plantilla: si el grupo
+  // vuelve a estar vivo, se ponen al día las cuotas pendientes.
+  const borrados = new Set(useGroupStore.getState().groups.filter(g => g.isDeleted).map(g => g.id));
+  // Uno lleno tampoco (T-369): queda igual que llenado a mano, sin archivar, y
+  // al bajar del tope se pone al día.
+  const gastos = useExpenseStore.getState().expenses;
+  const lleno = (groupId: string) => groupId !== sinTope
+    && estaBloqueado(gastos.filter(e => e.groupId === groupId && !e.isDeleted).length);
+  return templates.filter(t =>
+    t.groupId === '' || (!isArchived(t.groupId) && !borrados.has(t.groupId) && !lleno(t.groupId)));
+}
+
+/**
+ * ¿Frenar esta plantilla va a cargar cuotas vencidas? Mismas reglas que
+ * `applyDueRecurring`, sin escribir nada.
+ */
+export function cargariaVencidas(plantilla: RecurringExpense): boolean {
+  const r = materializeRecurring(queGeneran([plantilla], plantilla.groupId), Date.now(), rostersVigentes());
+  const hay = new Set([
+    ...useExpenseStore.getState().expenses.map(e => e.id),
+    ...usePersonalStore.getState().entries.map(e => e.id),
+  ]);
+  return [...r.expenses, ...r.personalEntries].some(e => !hay.has(e.id));
+}
+
+/**
+ * Materializa los gastos recurrentes vencidos de la cuenta activa.
+ *
+ * No hay servidor ni tarea de fondo: esto corre al abrir la app, al cambiar de
+ * cuenta y al volver a ella otro día. Es idempotente (cada plantilla recuerda su último vencimiento), así
+ * que llamarlo de más no duplica nada.
+ *
+ * `sinTope`: el grupo al que no le corre el tope de gastos, porque se está por
+ * traspasar o por frenar una de sus plantillas.
+ */
+export function applyDueRecurring(now: number = Date.now(), sinTope?: string): boolean {
+  const templates = useRecurringStore.getState().recurring;
+  if (templates.length === 0) return false;
+  diaMaterializado = diaDe(Date.now());
+
+  const templatesActivas = queGeneran(templates, sinTope);
 
   const { expenses, personalEntries, updatedTemplates, problems } = materializeRecurring(templatesActivas, now, rostersVigentes());
   for (const p of problems) anotarProblemaUnaVez(p);
@@ -276,26 +373,15 @@ export function applyDueRecurring(now: number = Date.now()): void {
   if (expenses.length > 0) useExpenseStore.getState().mergeExpenses(expenses);
   if (personalEntries.length > 0) usePersonalStore.getState().mergeEntries(personalEntries);
 
+  // Las cuotas van al disco ANTES que la marca de «ya generada» (T-366): con un
+  // corte en el medio se vuelven a generar, con el mismo id, en vez de perderse.
+  if (updatedTemplates.length > 0) flushScopedWrites();
+
   for (const t of updatedTemplates) {
     useRecurringStore.getState().updateRecurring(t.id, { lastMaterializedAt: t.lastMaterializedAt });
   }
-
-  // Los recurrentes no pasan por la pantalla de crear gasto, así que el
-  // guard de `estaBloqueado` de esa pantalla no los frena: sin esto, un
-  // grupo podía pasarse de 450 en silencio vía recurrentes y quedarse ahí,
-  // sin aviso ni traspaso. No importa por cuánto se pase (450, 452, 461 —
-  // una carrera de varios recurrentes venciendo juntos) ni el número exacto:
-  // en cuanto lo cruza, se archiva con 'limit' en el momento, igual que si
-  // lo hubiera cruzado un traspaso manual. Los recurrentes de ese grupo
-  // dejan de materializar solos a partir de acá (filtro de arriba).
-  if (expenses.length > 0) {
-    const gruposTocados = new Set(expenses.map(e => e.groupId));
-    const { isArchived, setArchived } = useArchiveStore.getState();
-    const todosLosGastos = useExpenseStore.getState().expenses;
-    for (const groupId of gruposTocados) {
-      if (isArchived(groupId)) continue;
-      const cantidad = todosLosGastos.filter(e => e.groupId === groupId && !e.isDeleted).length;
-      if (estaBloqueado(cantidad)) setArchived(groupId, true, 'limit');
-    }
-  }
+  // Se publica ya (T-396): si el grupo estaba traspasado sin que este teléfono
+  // lo supiera, después queda archivado y la cuota no salía nunca.
+  for (const id of new Set(expenses.map(e => e.groupId))) schedulePublish(id, undefined, { silenciosa: true });
+  return expenses.length + personalEntries.length > 0;
 }

@@ -50,7 +50,7 @@ export function InvitarPorUsernameSheet({
 
   const contactosDisponibles = useMemo(
     () => allUsers.filter(u =>
-      !u.isDeleted && !esYo(u.id) && !group.memberIds.includes(u.id),
+      !u.isDeleted && !u.deletedAt && !esYo(u.id) && !group.memberIds.includes(u.id),
     ),
     // `currentUser` no aparece en el cuerpo pero la dependencia es REAL: `esYo`
     // lee la sesión activa, así que cambiar de cuenta tiene que recalcular esto.
@@ -116,7 +116,7 @@ export function InvitarPorUsernameSheet({
           >
             <Text style={{
               fontSize: 15, fontWeight: '700',
-              color: inviteName.trim() ? '#fff' : c.textTertiary,
+              color: inviteName.trim() ? c.textOnBrand : c.textTertiary,
             }}>
               {t('group_detail.add_to_group')}
             </Text>

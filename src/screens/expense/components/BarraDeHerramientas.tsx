@@ -9,7 +9,7 @@ import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import type { RecurrenceValue } from '@/src/components/RecurrencePicker';
 import { useSkin } from '@/src/skins/useSkin';
-import { fechaCorta } from '@/src/utils/fechaCorta';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Barra de abajo del alta estilo Splitwise (feat/reskin, B4): fecha a la
@@ -33,6 +33,7 @@ export function BarraDeHerramientas({
   anclaFecha: React.RefObject<View | null>;
   anclaRepetir: React.RefObject<View | null>;
 }) {
+  const { fechaCorta } = useFormatos();
   const { t } = useTranslation();
   const { skin } = useSkin();
   const c = skin.colors;
@@ -76,13 +77,13 @@ export function BarraDeHerramientas({
           )}
         </Pressable>
       )}
-      <Pressable onPress={camara} accessibilityRole="button" accessibilityLabel={t('expense.receipt_camera')} style={styles.icono}>
+      <Pressable onPress={camara} accessibilityRole="button" accessibilityLabel={t('expense.receipt_camera')} accessibilityState={{ selected: !!receiptUri }} style={styles.icono}>
         <Ionicons name={receiptUri ? 'camera' : 'camera-outline'} size={21} color={activo(!!receiptUri)} />
       </Pressable>
       <Pressable onPress={archivo} accessibilityRole="button" accessibilityLabel={t('expense.receipt_file')} style={styles.icono}>
         <Ionicons name="attach-outline" size={21} color={c.textSecondary} />
       </Pressable>
-      <Pressable onPress={onOpenNote} accessibilityRole="button" accessibilityLabel={t('expense.note')} style={styles.icono}>
+      <Pressable onPress={onOpenNote} accessibilityRole="button" accessibilityLabel={t('expense.note')} accessibilityState={{ selected: !!note }} style={styles.icono}>
         <Ionicons name={note ? 'document-text' : 'document-text-outline'} size={21} color={activo(!!note)} />
       </Pressable>
     </View>

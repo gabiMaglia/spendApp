@@ -1,16 +1,22 @@
 import { useUserStore } from '@/src/store/userStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
-import { ensureIdentity, ensureWrapKeypair, findInviteToken, markInviteClaimed } from '@/src/store/identityStore';
-import { publishToGroup } from '@/src/sync/motor/relaySync';
+import { findInviteToken, markInviteClaimed } from '@/src/store/identityStore';
+import { guardarEntrega, yaLeEntregueA } from '@/src/store/entregasStore';
+import { entregarClave } from './entregaDeClave';
+import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
+import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { getPeer } from '@/src/sync/contactos/contactChannel';
-import { sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
-import { sealGrant, wrapGroupKey, type GroupInvite, type InviteClaim } from './groupInvite';
+import { inviteCreadaEn, type GroupInvite, type InviteClaim } from './groupInvite';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { recordError } from '@/src/services/errorLog';
 import { announceInviteFull } from '@/src/services/notifications';
 import { admiteUnMiembroMas } from '@/src/sync/nucleo/topes';
 import { conAlta } from '@/src/algorithms/roster';
+
+/** Reclamos sin admitir por no haber podido leer el grupo (T-354). En memoria: el arranque reprocesa todo. */
+const diferidas = new Map<string, GroupInvite>();
+export const entregasDiferidas = (): GroupInvite[] => [...diferidas.values()];
 
 /**
  * Lado del que invita: suma al que reclama y le entrega la clave (T-192:
@@ -27,7 +33,6 @@ import { conAlta } from '@/src/algorithms/roster';
 export async function admit(
   claim: InviteClaim,
   invite: GroupInvite,
-  topic: string,
   deviceId: string,
   myUserId: string,
 ): Promise<boolean> {
@@ -40,8 +45,30 @@ export async function admit(
   // Solo quien EMITIÓ la invitación puede admitir reclamos. Quien solo reclama
   // (no tiene record de haber emitido) rechaza automáticamente. Esto previene
   // que un segundo device (claimant en un grupo, nunca inviter) admita claims.
+  if (!findInviteToken(invite.groupId, invite.token)) return false; // Este dispositivo no emitió esta invitación — no puede admitir (T-096)
+
+  // T-354: con el buzón sin leer, el grupo local puede ser uno viejo (respaldo
+  // restaurado). Escribirle el alta le ganaría por LWW a un renombrado o a un
+  // borrado posteriores: se lee ANTES de mirarlo, y si no se puede, no se toca
+  // nada y se reintenta.
+  // T-382: con un link que nadie canjeó se lee igual: una salida suya sin leer
+  // haría que no se le dé de alta y la baja le ganara después.
+  const sinCanjear = !findInviteToken(invite.groupId, invite.token)!.claimedBy;
+  if (useGroupKeyStore.getState().getKey(claim.groupId)
+    && (sinCanjear || estaPendienteDeDrenaje(claim.groupId))) {
+    // Hasta el final: lo que no leí puede ser justo su salida (T-356).
+    let leido = false;
+    await drainNow(claim.groupId, (ok, alFondo) => { leido = ok && alFondo === true; });
+    if (!leido || estaPendienteDeDrenaje(claim.groupId)) {
+      diferidas.set(invite.token, invite);
+      return false;
+    }
+  }
+  diferidas.delete(invite.token);
+
+  // Se relee DESPUÉS de esa espera: otro reclamo pudo consumirla.
   const actual = findInviteToken(invite.groupId, invite.token);
-  if (!actual) return false; // Este dispositivo no emitió esta invitación — no puede admitir (T-096)
+  if (!actual) return false;
   if (actual.claimedBy && actual.claimedBy !== claim.userId) {
     // D3 (T-151): rechazo por seguridad con rastro corto, sin claves completas.
     recordError({ message: 'admit_rechazado: ya_reclamado_por_otro_usuario', fatal: false, screen: 'sync.invite' });
@@ -52,7 +79,15 @@ export async function admit(
   // link no puede fabricar una entrega válida porque no la tiene.
   const record = useGroupKeyStore.getState().getKey(claim.groupId);
   const group = useGroupStore.getState().getById(claim.groupId);
-  if (!record || !group || group.isDeleted || !group.memberIds.includes(myUserId)) return false;
+  // T-357: traspasado, el grupo viejo ya no suma a nadie.
+  if (!record || !group || group.isDeleted || group.supersededByGroupId || !group.memberIds.includes(myUserId)) return false;
+
+  // T-354 / T-361: quien quedó afuera (expulsado o salió) no vuelve con un link
+  // de antes, usado o no; a los demás les sigue sirviendo. Necesita uno nuevo.
+  // La baja y el link van sellados con la hora corregida.
+  const baja = group.miembros?.[claim.userId];
+  if (baja?.estado === 'out'
+    && (actual.claimedBy === claim.userId || baja.at > inviteCreadaEn(invite))) return false;
 
   /**
    * SEC-06 (T-151): un reclamo a nombre de alguien que YA es miembro no puede
@@ -92,7 +127,10 @@ export async function admit(
       actual.claimedWrapKey !== undefined &&
       actual.claimedWrapKey.toLowerCase() === claim.wrapPublicKey.toLowerCase();
 
-    if (!esReintentoDelMismoReclamante) {
+    // T-356: la wrap a la que ya le entregué por un link vale igual que la
+    // pinneada: es quien pidió entonces, con un link nuevo porque no le llegó.
+    if (!esReintentoDelMismoReclamante
+      && !yaLeEntregueA(group.id, claim.userId, claim.wrapPublicKey, claim.identityPublicKey)) {
       const pinneada = getPeer(claim.userId);
       const coincide = !!pinneada?.wrapPublicKey && !!pinneada.identityPublicKey
         && pinneada.wrapPublicKey.toLowerCase() === claim.wrapPublicKey.toLowerCase()
@@ -144,23 +182,15 @@ export async function admit(
     });
   }
 
-  // Primero el estado del grupo, después la llave para leerlo. Al revés, el
-  // invitado abriría un buzón vacío y se quedaría sin grupo.
-  try { await publishToGroup(group.id, myUserId, deviceId); } catch { /* se reintenta */ }
-
-  const wrap = ensureWrapKeypair();
-  const identity = ensureIdentity();
-
-  const sealed = await sealGrant(invite.token, {
-    groupId: group.id,
-    forUserId: claim.userId,
-    wrappedKey: wrapGroupKey(record.key, claim.wrapPublicKey, wrap.privateKey),
-    senderWrapPublicKey: wrap.publicKey,
-    grantedByIdentity: identity.publicKey,
-    epoch: record.epoch,
-    grantedAt: Date.now(),
-  }, identity.privateKey);
-
-  await sendEnvelope(topic, sealed, deviceId);
+  // T-356: se anota antes de intentar; si no sale, el poll la reintenta.
+  const entrega = {
+    ...invite,
+    userId: claim.userId,
+    wrapPublicKey: claim.wrapPublicKey,
+    identityPublicKey: claim.identityPublicKey,
+    enviada: false,
+  };
+  guardarEntrega(entrega);
+  await entregarClave(entrega, deviceId);
   return true;
 }

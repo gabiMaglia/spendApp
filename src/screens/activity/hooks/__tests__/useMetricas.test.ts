@@ -5,7 +5,7 @@ import { usePersonalStore, currentMonthKey } from '@/src/store/personalStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { useAuthStore } from '@/src/store/authStore';
-import type { Group, PersonalEntry } from '@/src/types/models';
+import type { Expense, Group, PersonalEntry } from '@/src/types/models';
 
 const YO = 'u_yo';
 const hoy = Date.now();
@@ -47,5 +47,25 @@ describe('useMetricas', () => {
     expect(result.current.esMesActual).toBe(false);
     expect(result.current.moneda).toBeNull();
     expect(result.current.metricas).toBeNull();
+  });
+
+  // T-311: el gasto de un traspaso viejo (id UUID) sólo se reconoce con los grupos.
+  it('«quién pone» ignora el gasto de un traspaso hecho en la 1.0.9', () => {
+    const grupo = (over: Partial<Group>): Group => ({
+      id: 'g-viejo', name: 'V', memberIds: [YO, 'u_b'], miembros: {}, currency: 'ARS',
+      createdAt: 1, createdById: YO, updatedAt: 1, isDeleted: false, ...over,
+    });
+    const gasto = (id: string, amount: number, createdAt: number): Expense => ({
+      id, groupId: 'g-nuevo', description: id, amount, currency: 'ARS', paidById: YO,
+      splits: [{ userId: 'u_b', amount, isPaid: false }], splitMode: 'custom', category: 'other',
+      date: hoy, createdAt, createdById: YO, updatedAt: createdAt, isDeleted: false,
+    });
+    useGroupStore.setState({
+      groups: [grupo({ supersededByGroupId: 'g-nuevo' }), grupo({ id: 'g-nuevo', createdAt: hoy })],
+    });
+    useExpenseStore.setState({ expenses: [gasto('uuid-carry', 5_000, hoy), gasto('cena', 300, hoy + 60_000)] });
+
+    const { result } = renderHook(() => useMetricas());
+    expect(result.current.filasQuienPone).toContainEqual(expect.objectContaining({ userId: 'u_b', leToca: 300 }));
   });
 });

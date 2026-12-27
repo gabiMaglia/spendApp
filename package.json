@@ -11,7 +11,6 @@
     "ios:deploy": "eas build --platform ios --profile production --auto-submit --non-interactive",
     "android:build": "eas build --platform android --profile production --local",
     "devices": "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb devices",
-    "reset-project": "node ./scripts/reset-project.js",
     "eas-build-post-install": "node scripts/verificar-env-build.js",
     "verificar-tienda": "node scripts/verificar-requisitos-tienda.js",
     "lint": "expo lint",
@@ -20,33 +19,6 @@
     "test:coverage": "jest --coverage",
     "test:int": "jest -c jest.integration.config.js --runInBand",
     "web": "expo start --web"
-  },
-  "jest": {
-    "preset": "jest-expo",
-    "setupFilesAfterEnv": [
-      "<rootDir>/src/test-utils/setup.ts"
-    ],
-    "testTimeout": 30000,
-    "moduleNameMapper": {
-      "^@/(.*)$": "<rootDir>/$1"
-    },
-    "modulePathIgnorePatterns": [
-      "<rootDir>/.claude/"
-    ],
-    "testPathIgnorePatterns": [
-      "/node_modules/",
-      "<rootDir>/.claude/",
-      "\\.int\\.test\\.ts$"
-    ],
-    "transformIgnorePatterns": [
-      "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg|i18next|react-i18next|react-native-mmkv|zustand|uuid|react-native-get-random-values|@noble|number-flow-react-native)"
-    ],
-    "collectCoverageFrom": [
-      "src/**/*.{ts,tsx}",
-      "!src/test-utils/**",
-      "!src/**/*.d.ts",
-      "!src/i18n/locales/**"
-    ]
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

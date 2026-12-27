@@ -143,3 +143,35 @@ describe('darDeBajaPush (logout / borrar cuenta)', () => {
     expect(mockDesregistrar).toHaveBeenCalledWith('x'.repeat(64));
   });
 });
+
+describe('cerrar sesión sin internet', () => {
+  it('la baja queda pendiente y sale al volver a la app, ya con red', async () => {
+    useAuthStore.setState({ isLoading: false });
+    await pasar();
+    mockDesregistrar.mockResolvedValue({ ok: false, mensaje: 'Failed to fetch' });
+    useAuthStore.setState({ currentUser: null });
+    await pasar();
+
+    mockDesregistrar.mockResolvedValue({ ok: true });
+    mockDesregistrar.mockClear();
+    cambioDeEstado!('active');
+    await pasar();
+
+    expect(mockDesregistrar).toHaveBeenCalledWith('x'.repeat(64));
+  });
+});
+
+describe('arranque sin sesión (T-351)', () => {
+  it('cuando termina de cargar y no hay usuario, manda la baja pendiente', async () => {
+    useAuthStore.setState({ isLoading: true });
+    await pasar();
+    useAuthStore.setState({ currentUser: null });
+    await pasar();
+    expect(mockDesregistrar).not.toHaveBeenCalled();
+
+    useAuthStore.setState({ isLoading: false });
+    await pasar();
+
+    expect(mockDesregistrar).toHaveBeenCalledWith('x'.repeat(64));
+  });
+});

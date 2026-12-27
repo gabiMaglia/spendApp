@@ -3,12 +3,12 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Typography } from '@/src/constants/typography';
-import { formatMoney } from '@/src/constants/currencies';
 import { UserAvatar } from '@/src/components/UserAvatar';
 import { esYo } from '@/src/store/identityAlias';
 import type { Expense, Split } from '@/src/types/models';
 import { useColors } from '@/src/skins/useSkin';
 import { SeccionDeGasto } from '@/src/screens/expenseDetail/components/SeccionDeGasto';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Una fila por persona con su parte, marcando quién pagó.
@@ -19,6 +19,7 @@ export function DetalleDelReparto({ expense, splits, getUserName }: {
   splits: Split[];
   getUserName: (uid: string) => string;
 }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
   return (

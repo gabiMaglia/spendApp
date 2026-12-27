@@ -1,5 +1,5 @@
 import { origenRecurrenteDe, fielALaPlantilla } from '../derivedRecurring';
-import { buildSplits } from '../buildSplits';
+import { splitsDePlantilla } from '../recurringSplits';
 import type { Expense, RecurringExpense } from '@/src/types/models';
 
 const VENC = 1_800_000_000_000;
@@ -18,7 +18,7 @@ const materializado = (t = plantilla(), at = VENC, over: Partial<Expense> = {}):
   id: `rec_${t.id}_${at}`,
   groupId: t.groupId, description: t.description, amount: t.amount,
   currency: t.currency, paidById: t.paidById, splitMode: t.splitMode,
-  splits: buildSplits(t.amount, t.memberIds, t.splitMode, t.splitValues),
+  splits: splitsDePlantilla(t).splits,
   category: t.category, date: at, createdAt: at, createdById: t.createdById,
  updatedAt: at, isDeleted: false, ...over,
 } as Expense);

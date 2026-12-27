@@ -9,7 +9,8 @@ import { usePaymentStore } from '@/src/store/paymentStore';
 import { usePersonalStore, DEFAULT_BUDGET } from '@/src/store/personalStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { listPeers } from '@/src/sync/contactos/contactPeers';
-import { barrerScope } from '@/src/store/accountLink';
+import { barrerScope, olvidarFusionesDe } from '@/src/store/accountLink';
+import { almacenDegradado } from '@/src/utils/secureStorage';
 
 /**
  * T-249 · un invitado recién creado restaura SU PROPIO respaldo.
@@ -28,6 +29,8 @@ import { barrerScope } from '@/src/store/accountLink';
 export function respaldoDeInvitadoAdoptable(backup: BackupFile): User | null {
   const yo = useAuthStore.getState().currentUser;
   if (!yo || yo.authProvider !== 'guest') return null;
+  // Adoptar descarta al invitado actual: no se decide sobre datos sin leer (T-372).
+  if (almacenDegradado()) return null;
   if (backup.ownerId === undefined || esYo(backup.ownerId)) return null;
   if (tieneDatosPropios()) return null;
 
@@ -44,8 +47,8 @@ function tieneDatosPropios(): boolean {
     || usePaymentStore.getState().payments.some(p => !p.isDeleted)
     || entries.some(e => !e.isDeleted)
     || budget.monthlyAmount !== DEFAULT_BUDGET.monthlyAmount
+    // La moneda sola no cuenta: un presupuesto en 0 no tiene nada que perder.
     || budget.includeOwedToMe !== DEFAULT_BUDGET.includeOwedToMe
-    || budget.currency !== DEFAULT_BUDGET.currency
     || useRecurringStore.getState().recurring.some(r => !r.isDeleted)
     || Object.keys(listPeers()).length > 0;
 }
@@ -65,6 +68,8 @@ export function adoptarRespaldoDeInvitado(backup: BackupFile, dueno: User): void
   const descartado = useAuthStore.getState().currentUser?.id;
 
   recordGuestAccount(dueno.id);
+  // Vuelve a estar en uso: la purga de 30 días del enlace ya no es para él (T-368).
+  olvidarFusionesDe(dueno.id);
   useEntryGateStore.getState().pedirVerificacion();
   useAuthStore.getState().setUser(dueno);
 

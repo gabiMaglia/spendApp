@@ -9,10 +9,8 @@ import { useComentarioSobreTeclado } from '@/src/screens/expense/hooks/useComent
 import { DetailHeader, useRellenoDetailHeader } from '@/src/components/CollapsibleHeader';
 import { Typography } from '@/src/constants/typography';
 import { useGroupStore } from '@/src/store/groupStore';
-import { useArchiveStore } from '@/src/store/archiveStore';
 import { useAuthStore } from '@/src/store/authStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
-import { useUserStore } from '@/src/store/userStore';
 import { CommentThread } from '@/src/components/CommentThread';
 import { useRecordTrust } from '@/src/hooks/useRecordTrust';
 import { esYo, mismaPersona } from '@/src/store/identityAlias';
@@ -20,6 +18,8 @@ import { useColors } from '@/src/skins/useSkin';
 import { enDisputa, autoresVerificados } from '@/src/sync/confianza/autoriaTrust';
 import { InlineWarningBanner } from '@/src/components/InlineWarningBanner';
 import { useContadorDeRenders } from '@/src/hooks/useContadorDeRenders';
+import { esGastoDeTraspaso } from '@/src/algorithms/traspaso';
+import { puestoPor } from '@/src/algorithms/payers';
 import { netoParaMi, permisosDeGasto } from '@/src/screens/expenseDetail/permisosDeGasto';
 import { useComentariosDelGasto } from '@/src/screens/expenseDetail/hooks/useComentariosDelGasto';
 import { useAccionesDeGasto } from '@/src/screens/expenseDetail/hooks/useAccionesDeGasto';
@@ -29,11 +29,13 @@ import { HeroDelGasto } from '@/src/screens/expenseDetail/components/HeroDelGast
 import { MiBalanceEnGasto } from '@/src/screens/expenseDetail/components/MiBalanceEnGasto';
 import { DetalleDelReparto } from '@/src/screens/expenseDetail/components/DetalleDelReparto';
 import { SeccionDeGasto } from '@/src/screens/expenseDetail/components/SeccionDeGasto';
+import { DejarDeRepetir } from '@/src/screens/recurrentes/components/DejarDeRepetir';
 import { FilaBorrarGasto } from '@/src/screens/expenseDetail/components/FilaBorrarGasto';
+import { useNombres } from '@/src/store/selectors';
 
 export default function ExpenseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // ARRIBA del early return: un hook después de un return condicional rompe
   // el orden de hooks entre renders. Lo atrapó el lint.
   const groups = useGroupStore(st => st.groups);
@@ -44,30 +46,28 @@ export default function ExpenseDetailScreen() {
 
   const { currentUser } = useAuthStore();
   const expense = useExpenseStore(s => s.expenses.find(e => e.id === id));
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
   const {
     comments, addComment, removeComment, removeCommentsForExpense,
   } = useComentariosDelGasto(id);
 
   const dateStr = useMemo(() => {
     if (!expense) return '';
-    return new Date(expense.date).toLocaleDateString('es-AR', {
+    return new Date(expense.date).toLocaleDateString(i18n.language, {
       day: 'numeric', month: 'long', year: 'numeric',
     });
-  }, [expense]);
+  }, [expense, i18n.language]);
 
   /**
    * **La marca de T-041** (S10). El hook va ACÁ ARRIBA, antes del early
    * return: uno después de un return condicional rompe el orden entre renders.
    */
   const marcaDeGasto = useRecordTrust('expense', expense ? [expense] : [])[expense?.id ?? ''];
-  const isArchivedFn = useArchiveStore(s => s.isArchived);
 
   // Se resuelven antes del early return porque las acciones (un hook) los usan.
   const grupoDelGasto = expense ? groups.find(g => g.id === expense.groupId) : undefined;
-  const grupoArchivado = grupoDelGasto ? isArchivedFn(grupoDelGasto.id) : false;
-  const { handleAddComment, handleRequestDelete } = useAccionesDeGasto({
-    id, expense, currentUser, grupoArchivado, addComment, removeCommentsForExpense,
+  const { handleAddComment, handleDeleteComment, handleRequestDelete } = useAccionesDeGasto({
+    id, expense, currentUser, addComment, removeComment, removeCommentsForExpense,
   });
 
   useContadorDeRenders('Detalle de gasto', {
@@ -92,7 +92,11 @@ export default function ExpenseDetailScreen() {
 
   const esMiembroDelGrupo = grupoDelGasto !== undefined
     && grupoDelGasto.memberIds.some(m => mismaPersona(m, currentUser?.id ?? ''));
+  // T-311: lo trasladado se compara contra el grupo anterior; editarlo no
+  // cambiaría ninguna deuda.
+  const esTraslado = esGastoDeTraspaso(expense, groups);
   const { borradoDirecto, puedeEditar } = permisosDeGasto({
+    esTraslado,
     hayUsuario: !!currentUser,
     isCreator,
     isDeleted: !!expense.isDeleted,
@@ -109,7 +113,9 @@ export default function ExpenseDetailScreen() {
 
   const myShare = splits.find(s => esYo(s.userId))?.amount ?? 0;
   const isPayer = esYo(expense.paidById);
-  const netForMe = netoParaMi({ amount: expense.amount, myShare, isPayer });
+  // T-322: con varios pagadores el neto sale de lo que puse yo, no del total.
+  const puse = puestoPor(expense, esYo);
+  const netForMe = netoParaMi({ amount: puse, myShare, isPayer: puse > 0 });
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.safe, { backgroundColor: c.bg }]}>
@@ -146,6 +152,15 @@ export default function ExpenseDetailScreen() {
             currency={expense.currency}
           />
 
+          {esTraslado && (
+            <InlineWarningBanner
+              icon="swap-horizontal-outline"
+              tone="neutral"
+              title={t('expense.carry_over_title')}
+              body={t('expense.carry_over_body')}
+            />
+          )}
+
           <DetalleDelReparto expense={expense} splits={splits} getUserName={getUserName} />
 
           {expense.note ? (
@@ -175,10 +190,12 @@ export default function ExpenseDetailScreen() {
               currentUserId={currentUser?.id ?? ''}
               authorName={getUserName}
               onAdd={handleAddComment}
-              onDelete={removeComment}
+              onDelete={handleDeleteComment}
               onInputFocus={alEnfocarComentario}
             />
           </View>
+
+          {!expense.isDeleted && <DejarDeRepetir recordId={expense.id} />}
 
           {/* T-186: cualquier miembro borra al instante, sin ronda que abrir —
               sólo se muestra si el usuario puede borrar. Siempre al final, después

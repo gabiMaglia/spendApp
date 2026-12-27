@@ -5,9 +5,10 @@ import { useTranslation } from 'react-i18next';
 
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney, type CurrencyCode } from '@/src/constants/currencies';
+import { type CurrencyCode } from '@/src/constants/currencies';
 import type { Bucket } from '@/src/services/fxTotals';
 import { useColors } from '@/src/skins/useSkin';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Avisa que el total mostrado está incompleto, y CUÁNTO falta.
@@ -22,7 +23,7 @@ import { useColors } from '@/src/skins/useSkin';
  * que no se pudo hacer, y aproximarlo acá sería inventar el dato que falta.
  */
 export function UnconvertedNotice({
-  visible, display, unconverted, owed = [], onClose,
+  visible, display, unconverted, owed = [], owing = [], budget = [], onClose,
 }: {
   visible: boolean;
   display: CurrencyCode;
@@ -31,13 +32,25 @@ export function UnconvertedNotice({
   /** Saldo a favor que tampoco se pudo convertir. Va en su propia sección:
    *  sumar plata gastada con plata que te deben daría un número sin sentido. */
   owed?: Bucket[];
+  /** Lo que debo, sin convertir. */
+  owing?: Bucket[];
+  /** El presupuesto, cuando no se puede pasar a la moneda de pantalla. */
+  budget?: Bucket[];
   onClose: () => void;
 }) {
+  const { formatMoney } = useFormatos();
   const c = useColors();
   const { t } = useTranslation();
 
+  const secciones = ([
+    { key: 'unconverted', etiqueta: t('fx.partial_spent'),  datos: unconverted },
+    { key: 'owed',        etiqueta: t('fx.partial_owed'),   datos: owed },
+    { key: 'owing',       etiqueta: t('fx.partial_owing'),  datos: owing },
+    { key: 'budget',      etiqueta: t('fx.partial_budget'), datos: budget },
+  ] as const).filter(s => s.datos.length > 0);
+
   // Sin nada pendiente no hay nada que avisar: el total ya es completo.
-  if (unconverted.length === 0 && owed.length === 0) return null;
+  if (secciones.length === 0) return null;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -55,14 +68,11 @@ export function UnconvertedNotice({
             {t('fx.partial_body', { currency: display })}
           </Text>
 
-          {([
-            { key: 'unconverted', etiqueta: t('fx.partial_spent'), datos: unconverted },
-            { key: 'owed',        etiqueta: t('fx.partial_owed'),  datos: owed },
-          ] as const).filter(s => s.datos.length > 0).map(seccion => (
+          {secciones.map(seccion => (
             <View key={seccion.key} style={{ gap: 4 }}>
-              {/* La etiqueta sólo aparece si hay las dos: con una sola sección
-                  titularla es ruido. */}
-              {unconverted.length > 0 && owed.length > 0 && (
+              {/* Con una sola sección de gastos o saldo a favor, titularla es ruido;
+                  una deuda o el presupuesto se confundirían con un gasto. */}
+              {(secciones.length > 1 || seccion.key === 'owing' || seccion.key === 'budget') && (
                 <Text style={[Typography.caption, { color: c.textTertiary, textTransform: 'uppercase' }]}>
                   {seccion.etiqueta}
                 </Text>
@@ -91,7 +101,7 @@ export function UnconvertedNotice({
             onPress={onClose}
             style={[styles.cta, { backgroundColor: c.brand.primary }]}
           >
-            <Text style={[Typography.bodyM, { color: '#FFFFFF', fontWeight: '700' }]}>
+            <Text style={[Typography.bodyM, { color: c.textOnBrand, fontWeight: '700' }]}>
               {t('fx.close')}
             </Text>
           </Pressable>

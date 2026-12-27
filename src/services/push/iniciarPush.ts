@@ -46,6 +46,7 @@ function obtener(): RegistradorPush {
   return (registrador ??= crearRegistradorPush({
     relayConfigurado: isRelayConfigured,
     haySesionDeApp: () => !!useAuthStore.getState().currentUser,
+    sesionCargada: () => !useAuthStore.getState().isLoading,
     permiso: permisoConcedido,
     tokenExpo: tokenConCache,
     topics: topicsDeMisGrupos,
@@ -71,7 +72,9 @@ export function iniciarPush(): () => void {
 
   const bajas = [
     // usuario nuevo o ausente (login, logout, cambio de cuenta)
-    useAuthStore.subscribe((s, p) => { if (s.currentUser?.id !== p.currentUser?.id) pedir(); }),
+    useAuthStore.subscribe((s, p) => {
+      if (s.currentUser?.id !== p.currentUser?.id || s.isLoading !== p.isLoading) pedir();
+    }),
     // grupos que entran o salen, o claves que llegan
     useGroupStore.subscribe((s, p) => { if (s.groups !== p.groups) pedir(); }),
     useGroupKeyStore.subscribe((s, p) => { if (s.keys !== p.keys) pedir(); }),
@@ -99,7 +102,7 @@ export function iniciarPush(): () => void {
   };
 }
 
-/** Baja del registro (logout, borrar cuenta). Necesita la sesión del buzón viva. */
+/** Baja del registro (logout, borrar cuenta). Sin el SQL 015 sólo entra con la sesión del buzón viva. */
 export function darDeBajaPush(): Promise<void> {
   return obtener().darDeBaja();
 }

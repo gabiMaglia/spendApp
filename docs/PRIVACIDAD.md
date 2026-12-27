@@ -24,7 +24,8 @@ base de datos nuestra: viajan **cifrados de punta a punta** entre los teléfonos
 través de un buzón que no los puede abrir. La llave la tienen los teléfonos, nunca el servidor.
 
 Del lado del servidor guardamos sólo lo necesario para que el buzón reconozca tu cuenta: si entrás
-con Google o Apple, **tu mail y tu identificador de cuenta**. Si entrás como invitado, ni eso.
+con Google o Apple, **tu mail y tu identificador de cuenta**. Si entrás como invitado, ni mail ni nombre:
+sólo un identificador al azar que genera la app, el mismo con el que figurás en tus grupos, para poder suspender cuentas denunciadas.
 (Corregido el 2026-09-29, auditoría pre-tiendas: este párrafo decía que no teníamos tu mail, y
 desde T-147-b la sesión del buzón con Google o Apple lo guarda en Supabase Auth.)
 
@@ -69,7 +70,8 @@ temporal. De cada paquete se guarda:
 ### Tu cuenta en el buzón (Supabase Auth)
 - Con **Google o Apple**: tu mail, tu identificador en ese proveedor y lo que el proveedor incluye
   en el token (con Google, nombre y dirección de la foto).
-- Como **invitado**: una cuenta anónima, sin mail ni nombre.
+- Como **invitado**: una cuenta anónima, sin mail ni nombre, con un identificador al azar que
+  genera la app, el mismo con el que figurás en tus grupos, para poder suspender cuentas denunciadas.
 - En los dos casos: la **clave pública** del dispositivo (`device_keys`), para que los grupos
   verifiquen la autoría, y **contadores de uso** por cuenta (`relay_quota*`) para frenar abusos,
   que se borran solos en un día como máximo.
@@ -141,8 +143,14 @@ Desde **Yo → Borrar cuenta** se borra, de tu teléfono:
 - el vínculo entre tus cuentas de Google y Apple, si lo habías hecho.
 
 Y del buzón se sacan **los paquetes que dejó este teléfono** y **tu cuenta del buzón** (mail,
-identificador, clave pública y contadores; `supabase/012_borrar_mi_cuenta.sql`), en el momento. Si
-no hay internet, se completa la próxima vez que abras la app con conexión. Si ya no tenés la app,
+identificador, clave pública y contadores; `supabase/012_borrar_mi_cuenta.sql`), en el momento. En
+el buzón de cada grupo queda **un último aviso cifrado**: lo que este teléfono tenía del grupo y tu
+perfil ya como «Cuenta borrada», sin nombre, mail ni foto. **Caduca solo a los 30 días.** Si no
+hay internet, la app lo reintenta cuando la abras con conexión; tu cuenta del buzón se borra al
+final. Si dejar el aviso falla en 7 días distintos teniendo conexión, se borra igual, siempre que la
+app conserve tu sesión, y la app te dice que puede haber quedado algo sin limpiar. **Si volvés a entrar antes de que termine, el borrado se cancela** (lo ya borrado del
+teléfono no vuelve). Si la sesión se perdió no podemos borrar la cuenta: la app te avisa, y se
+resuelve entrando de nuevo y borrándola otra vez. Si ya no tenés la app,
 se pide por mail desde la cuenta y se borra a mano en un máximo de 30 días.
 
 **Lo que ese botón no puede borrar, y hay que decirlo claro:**
@@ -150,7 +158,8 @@ se pide por mail desde la cuenta y se borra a mano en un máximo de 30 días.
 1. **Los gastos que ya están en el teléfono de tus grupos.** Son la contrapartida de deudas de
    otras personas: borrarlos les rompería las cuentas a ellos. Van a seguir viendo esos
    movimientos. Tu **nombre y tu foto sí desaparecen**: al borrar la cuenta se avisa a tus grupos,
-   y la próxima vez que sincronicen vas a figurar como «Cuenta borrada».
+   y la próxima vez que sincronicen (dentro de los 30 días) vas a figurar como «Cuenta borrada».
+   Si se pierde la sesión, tus grupos no reciben el aviso y pueden seguir viendo tu nombre y tu foto; los paquetes del buzón vencen a los 30 días.
 2. **Los paquetes que dejó otra instalación de la app.** Si reinstalaste, o si tenías la app en
    otro teléfono, esos paquetes ya no se pueden sacar desde acá: la llave que prueba que son tuyos
    vive en el teléfono que los dejó. **Caducan solos a los 30 días**, como todos.

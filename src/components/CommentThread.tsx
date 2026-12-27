@@ -2,11 +2,11 @@ import React, { useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Ionicons } from '@expo/vector-icons';
-import i18n from '@/src/i18n';
 
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { hapticConfirmar } from '@/src/utils/haptics';
+import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
 import { UserAvatar } from './UserAvatar';
 import type { ExpenseComment } from '@/src/types/models';
 import { mismaPersona } from '@/src/store/identityAlias';
@@ -14,6 +14,7 @@ import { useColors } from '@/src/skins/useSkin';
 import { useBloqueoStore } from '@/src/store/bloqueoStore';
 import { MAIL_SOPORTE } from '@/src/constants/legal';
 import { mailDeDenuncia } from '@/src/utils/denuncia';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 const MAX_LENGTH = 500;
 
@@ -22,7 +23,8 @@ export type CommentThreadProps = {
   currentUserId: string;
   /** Nombre a mostrar para cada autor. */
   authorName: (userId: string) => string;
-  onAdd: (text: string) => void;
+  /** `false` = no entró y el borrador se queda. */
+  onAdd: (text: string) => boolean | void;
   onDelete: (commentId: string) => void;
   /** El campo tomó el foco: la pantalla lo lleva arriba del teclado. */
   onInputFocus?: () => void;
@@ -41,6 +43,7 @@ export function CommentThread({
   comments, currentUserId, authorName, onAdd, onDelete, onInputFocus,
 }: CommentThreadProps) {
   const { t } = useTranslation();
+  const { formatDate } = useFormatos();
   const c = useColors();
   const [draft, setDraft] = useState('');
   const bloqueados = useBloqueoStore(s => s.bloqueados);
@@ -49,12 +52,14 @@ export function CommentThread({
 
   const canSend = draft.trim().length > 0;
 
-  function send() {
-    if (!canSend) return;
+  // Escribir de nuevo lo vuelve a habilitar.
+  const send = useUnaSolaVez(() => {
+    if (!canSend) return false;
     hapticConfirmar();
-    onAdd(draft.trim());
+    if (onAdd(draft.trim()) === false) return false;
     setDraft('');
-  }
+    return true;
+  }, canSend);
 
   function confirmDelete(comment: ExpenseComment) {
     Alert.alert(t('comments.delete_title'), t('comments.delete_body'), [
@@ -134,7 +139,7 @@ export function CommentThread({
                       {name}
                     </Text>
                     <Text style={[Typography.caption, { color: c.textTertiary }]}>
-                      {new Date(comment.createdAt).toLocaleDateString(i18n.language, {
+                      {formatDate(comment.createdAt, {
                         day: 'numeric', month: 'short',
                       })}
                     </Text>
@@ -143,7 +148,7 @@ export function CommentThread({
                         accessibilityRole="button"
                         accessibilityLabel={t('comments.delete_title')}
                         onPress={() => confirmDelete(comment)}
-                        hitSlop={10}
+                        hitSlop={15}
                         style={styles.deleteBtn}
                       >
                         <Ionicons name="trash-outline" size={14} color={c.textTertiary} />
@@ -154,7 +159,7 @@ export function CommentThread({
                         accessibilityRole="button"
                         accessibilityLabel={t('comments.more_options')}
                         onPress={() => opciones(comment)}
-                        hitSlop={10}
+                        hitSlop={15}
                         style={styles.deleteBtn}
                       >
                         <Ionicons name="ellipsis-horizontal" size={16} color={c.textTertiary} />
@@ -186,7 +191,9 @@ export function CommentThread({
           accessibilityState={{ disabled: !canSend }}
           onPress={send}
           disabled={!canSend}
-          hitSlop={8}
+          // 30 × 18 + slop = 44; 7 a la izquierda para no pisar el campo (gap 8).
+          hitSlop={{ top: 13, bottom: 13, left: 7, right: 7 }}
+          style={styles.enviar}
         >
           <Ionicons
             name="send"
@@ -217,4 +224,5 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing[2],
   },
   input: { flex: 1, maxHeight: 120, padding: 0 },
+  enviar: { width: 30, alignItems: 'center' },
 });

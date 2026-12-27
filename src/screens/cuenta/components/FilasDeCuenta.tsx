@@ -16,15 +16,18 @@ export function ToggleRow({
   const c = useColors();
   return (
     <BandRow last={last}>
-      <View style={{ flex: 1, gap: 2 }}>
+      {/* El lector de pantalla lo oye una vez, del interruptor. */}
+      <View style={{ flex: 1, gap: 2 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Text style={[Typography.bodyL, { color: c.text }]}>{label}</Text>
         {sub ? <Text style={[Typography.caption, { color: c.textTertiary }]}>{sub}</Text> : null}
       </View>
       <Switch
+        accessibilityLabel={label}
+        accessibilityHint={sub}
         value={value}
         onValueChange={onChange}
         trackColor={{ false: c.hair, true: c.brand.primary }}
-        thumbColor="#fff"
+        thumbColor={value ? c.textOnBrand : '#fff'}
       />
     </BandRow>
   );

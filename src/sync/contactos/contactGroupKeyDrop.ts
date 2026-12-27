@@ -1,3 +1,5 @@
+import { mismaPersona } from '@/src/store/identityAlias';
+import { syncedNow } from '@/src/utils/syncedClock';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { sealEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
 import { toHex, fromHex } from '@/src/sync/nucleo/hexBytes';
@@ -54,22 +56,16 @@ function dropPayload(d: Omit<GroupKeyDrop, 'kind' | 'signature'>): string {
   return [d.groupId, d.fromUserId, d.forUserId, d.wrappedKey, d.senderWrapPublicKey, d.epoch].join('|');
 }
 
+type FalloDeArmado = { ok: false; reason: 'no_data' | 'invalid_key' | 'network'; detail?: string };
+
 /**
- * Le manda a un contacto la clave de un grupo — versión que expone el motivo
- * del fallo (T-147 D4, ronda 2).
- *
- * `{ ok: false, reason: 'no_data' }` si no lo conocemos lo suficiente (sin
- * buzón o sin su pública) o si no tenemos la clave: en esos casos no hay nada
- * que entregar y reintentarlo no cambiaría nada. El resto de las razones son
- * las de `sendEnvelope` (`relay.ts`) — en particular `rate_limited`, que
- * `relayQueue` sabe reintentar solo (antes se perdía: `sendGroupKey` sólo
- * devolvía `boolean` y el motivo se descartaba).
+ * La entrega sellada y el buzón al que va, sin mandarla (borrar la cuenta la
+ * guarda para después de purgar, T-398).
  */
-export async function sendGroupKeyResultado(
+export async function armarEntregaDeClave(
   peerUserId: string,
   group: { id: string; name: string },
-  deviceId: string,
-): Promise<SendResult | { ok: false; reason: 'no_data' | 'invalid_key'; detail?: string }> {
+): Promise<{ ok: true; topic: string; sobre: string } | FalloDeArmado> {
   const me = useAuthStore.getState().currentUser;
   const peer = getPeer(peerUserId);
   const record = useGroupKeyStore.getState().getKey(group.id);
@@ -98,7 +94,8 @@ export async function sendGroupKeyResultado(
       senderWrapPublicKey: wrap.publicKey,
       senderIdentity: identity.publicKey,
       epoch: record.epoch,
-      sentAt: Date.now(),
+      // Hora corregida: quien la recibe la compara con las bajas.
+      sentAt: syncedNow(),
     };
 
     const drop: GroupKeyDrop = {
@@ -109,9 +106,34 @@ export async function sendGroupKeyResultado(
 
     const topic = await deriveContactTopic(peer.secret);
     const sealed = sealEnvelope(await contactKey(peer.secret), JSON.stringify(drop));
-    return await sendEnvelope(topic, sealed, deviceId);
+    return { ok: true, topic, sobre: sealed };
   } catch (e) {
     if (e instanceof RangeError) return { ok: false, reason: 'invalid_key', detail: String(e) };
+    return { ok: false, reason: 'network', detail: String(e) };
+  }
+}
+
+/**
+ * Le manda a un contacto la clave de un grupo — versión que expone el motivo
+ * del fallo (T-147 D4, ronda 2).
+ *
+ * `{ ok: false, reason: 'no_data' }` si no lo conocemos lo suficiente (sin
+ * buzón o sin su pública) o si no tenemos la clave: en esos casos no hay nada
+ * que entregar y reintentarlo no cambiaría nada. El resto de las razones son
+ * las de `sendEnvelope` (`relay.ts`) — en particular `rate_limited`, que
+ * `relayQueue` sabe reintentar solo (antes se perdía: `sendGroupKey` sólo
+ * devolvía `boolean` y el motivo se descartaba).
+ */
+export async function sendGroupKeyResultado(
+  peerUserId: string,
+  group: { id: string; name: string },
+  deviceId: string,
+): Promise<SendResult | { ok: false; reason: 'no_data' | 'invalid_key'; detail?: string }> {
+  const entrega = await armarEntregaDeClave(peerUserId, group);
+  if (!entrega.ok) return entrega;
+  try {
+    return await sendEnvelope(entrega.topic, entrega.sobre, deviceId);
+  } catch (e) {
     return { ok: false, reason: 'network', detail: String(e) };
   }
 }
@@ -148,11 +170,14 @@ export async function sendGroupKey(
  * `true` sólo si dejó una oferta nueva o cambiada: es lo que marca al grupo
  * para resolverlo en este lote.
  */
-export function registrarDropComoOferta(drop: GroupKeyDrop, myUserId: string): boolean {
+export function registrarDropComoOferta(
+  drop: GroupKeyDrop, myUserId: string, alRepetir?: () => void,
+): boolean {
   // Redundante con la criptografía —una entrega envuelta para otro no la puedo
   // abrir igual— y por eso ningún test puede matarlo. Se deja porque hace
   // explícita la intención y corta antes de gastar una operación de curva.
-  if (drop.forUserId !== myUserId || drop.fromUserId === myUserId) return false;
+  // T-353: «mío» incluye las identidades que este teléfono enlazó.
+  if (!mismaPersona(drop.forUserId, myUserId) || mismaPersona(drop.fromUserId, myUserId)) return false;
 
   const peer = getPeer(drop.fromUserId);
   if (!peer?.identityPublicKey || peer.identityPublicKey !== drop.senderIdentity) return false;
@@ -175,7 +200,10 @@ export function registrarDropComoOferta(drop: GroupKeyDrop, myUserId: string): b
 
   const local = useGroupKeyStore.getState().getKey(drop.groupId);
   if (local) {
-    if (local.key.toLowerCase() === key.toLowerCase()) return false; // ya la teníamos
+    if (local.key.toLowerCase() === key.toLowerCase()) { // ya la teníamos
+      alRepetir?.(); // no es oferta, pero sí señal de que me cuentan adentro (T-365)
+      return false;
+    }
 
     // T-132 criterio 4 (`qa/SEC3-2026-09-14.md`): esta guarda es la que hace
     // que S3-A1 NO se repita acá. Una clave local de `ensureKey`, QR o

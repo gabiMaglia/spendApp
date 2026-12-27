@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import ExpenseDetailScreen from '@/app/expense/[id]';
@@ -13,6 +13,7 @@ import { toHex } from '@/src/sync/nucleo/hexBytes';
 import { signCore } from '@/src/sync/confianza/recordSign';
 import { rememberAuthorKey, forgetAuthorKeys } from '@/src/sync/confianza/authorKeys';
 import { mergeRecord } from '@/src/store/mergeLevels';
+import { formatMoney } from '@/src/constants/currencies';
 import type { Expense, ExpenseComment, Group, User } from '@/src/types/models';
 
 /**
@@ -186,6 +187,17 @@ describe('grupo archivado: solo lectura (revisión final, Important #5b)', () =>
     expect(useExpenseStore.getState().expenses[0]!.isDeleted).toBe(false);
   });
 
+  it('T-362: archivado con la pantalla abierta, tampoco deja comentar', () => {
+    useArchiveStore.setState({ archivedIds: [], reasons: {} });
+    const { getByPlaceholderText, getByLabelText } = render(<ExpenseDetailScreen />);
+    fireEvent.changeText(getByPlaceholderText('comments.placeholder'), 'Che, esto ya cerró');
+    act(() => { useArchiveStore.getState().setArchived('g1', true, 'limit'); });
+    fireEvent.press(getByLabelText('comments.send'));
+    expect(useCommentStore.getState().comments).toHaveLength(0);
+    // Lo escrito no se pierde.
+    expect(getByPlaceholderText('comments.placeholder').props.value).toBe('Che, esto ya cerró');
+  });
+
   it('comentar en un grupo archivado no agrega el comentario: avisa que está archivado', () => {
     const { getByPlaceholderText, getByLabelText } = render(<ExpenseDetailScreen />);
 
@@ -294,5 +306,16 @@ describe('T-170 · D-3: la UI muestra quién abrió la disputa', () => {
 
     const { queryByText } = render(<ExpenseDetailScreen />);
     expect(queryByText(/authorship_disputed_title/)).toBeNull();
+  });
+});
+
+/** T-322: con varios pagadores, mi neto es lo que puse menos mi parte. */
+describe('mi balance con varios pagadores', () => {
+  it('pagado a medias: el neto es 0, no medio gasto', () => {
+    useExpenseStore.setState({ expenses: [gasto({
+      payers: [{ userId: 'ua', amount: 10000 }, { userId: 'ub', amount: 10000 }],
+    })] });
+    const { getByText } = render(<ExpenseDetailScreen />);
+    expect(getByText(`+${formatMoney(0, 'ARS')}`)).toBeTruthy();
   });
 });

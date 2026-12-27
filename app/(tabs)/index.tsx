@@ -8,7 +8,6 @@ import { useRellenoBarraPestanas } from '@/src/hooks/useRellenoBarraPestanas';
 import { router } from 'expo-router';
 
 import { Spacing } from '@/src/constants/spacing';
-import { formatMoney } from '@/src/constants/currencies';
 import { useSkinTokens } from '@/src/skins/useSkin';
 import { Panel } from '@/src/components/skin/Panel';
 import { useFabSkinStyle } from '@/src/components/skin/useFabSkinStyle';
@@ -22,7 +21,6 @@ import { useTranslation } from 'react-i18next';
 import { UnconvertedNotice } from '@/src/components/UnconvertedNotice';
 import { capitalizar } from '@/src/utils/capitalizar';
 
-import { monthLabel } from '@/src/utils/monthLabel';
 import { usePersonalDebtsAndGroups } from '@/src/screens/personal/hooks/usePersonalDebtsAndGroups';
 import { usePersonalMonthTotals } from '@/src/screens/personal/hooks/usePersonalMonthTotals';
 import { useMonthRollover } from '@/src/screens/personal/hooks/useMonthRollover';
@@ -35,9 +33,13 @@ import { MovimientosHeader } from '@/src/screens/personal/components/Movimientos
 import { MovimientosList } from '@/src/screens/personal/components/MovimientosList';
 import { MAX_MOVIMIENTOS_PERSONAL } from '@/src/screens/personal/utils/limitarMovimientos';
 import { rutaVerTodos } from '@/src/screens/personal/utils/rutaVerTodos';
+import { FilaRecurrentes } from '@/src/screens/recurrentes/components/FilaRecurrentes';
 import { useContadorDeRenders } from '@/src/hooks/useContadorDeRenders';
+import { useFormatos } from '@/src/hooks/useFormatos';
+import { usePantallaEnFoco } from '@/src/hooks/usePantallaEnFoco';
 
 export default function PersonalScreen() {
+  const { formatMoney, monthLabel } = useFormatos();
   const skin = useSkinTokens();
   // T-121: sin aire entre el header y el bloque de deuda migrado (mismo
   // criterio que tenía Inicio, T-130).
@@ -52,6 +54,7 @@ export default function PersonalScreen() {
   const [activeMonth, setActiveMonth] = useState(today);
   const [showBudgetSheet, setShowBudgetSheet] = useState(false);
   const [avisoVisto, setAvisoVisto] = useState(false);
+  const enFoco = usePantallaEnFoco();
   const atCurrentMonth = activeMonth >= today;
 
   /** Scroll del header colapsable. */
@@ -60,13 +63,24 @@ export default function PersonalScreen() {
   const barra = useRellenoBarraPestanas();
 
   const { cur, monthEntries, entriesOrdenadas, totalIncome, totalExpense, totalGroup,
-    totalSpent, positiveCarryover, pendientes, personalPending } = usePersonalMonthTotals(activeMonth);
-  const { currentUser, owedToMe, youOwe, misGrupos } = usePersonalDebtsAndGroups(cur);
+    totalSpent, positiveCarryover, pendientes, pendientesAFavor, pendiente,
+    cargandoCotizaciones } = usePersonalMonthTotals(activeMonth);
+  const { currentUser, owedToMe, youOwe, misGrupos, sinConvertirAFavor, sinConvertirEnContra,
+    deudasPendientes, meDebenPendiente } = usePersonalDebtsAndGroups();
   const movimientos = useMovimientosPersonales();
-  useMonthRollover(usePersonalStore(s => s.lastSeenMonth), owedToMe, movimientos);
-  const { budget, effectiveBudget, remaining, pct, hasBudget, disponibleTrasSaldar } = useBudgetSummary({
+  useMonthRollover(usePersonalStore(s => s.lastSeenMonth), movimientos);
+  const { budget, effectiveBudget, remaining, pct, hasBudget, owedInBudget, budgetUnavailable,
+    budgetPending, disponibleTrasSaldar, disponiblePendiente, trasSaldarPendiente } = useBudgetSummary({
     totalIncome, positiveCarryover, totalSpent, owedToMe, youOwe,
+    esMesActual: activeMonth === today,
+    pendiente: { ...pendiente, meDeben: meDebenPendiente, deudas: deudasPendientes },
   });
+  const presupuestoSinConvertir = budgetUnavailable && !budgetPending
+    ? [{ currency: budget.currency, minor: budget.monthlyAmount }] : [];
+  const aFavorSinConvertir = [...pendientesAFavor, ...(deudasPendientes ? [] : sinConvertirAFavor)];
+  const enContraSinConvertir = deudasPendientes ? [] : sinConvertirEnContra;
+  const hayAviso = !cargandoCotizaciones && pendientes.length + aFavorSinConvertir.length
+    + enContraSinConvertir.length + presupuestoSinConvertir.length > 0;
   const handleRemove = useRemoveEntry();
 
   useContadorDeRenders('Inicio', {
@@ -78,7 +92,10 @@ export default function PersonalScreen() {
   // quien prolija la primera letra, sin tocar el dato guardado.
   const firstName = capitalizar(currentUser?.name?.split(' ')[0] ?? 'vos');
 
+  const calculando = t('fx.calculating');
+  const espera = (p: boolean) => ({ pending: p, pendingLabel: calculando });
   const ingresoStat = {
+    ...espera(pendiente.ingreso),
     label: t('personal.summary_income'),
     value: `+${formatMoney(totalIncome, cur)}`,
     color: c.semantic.positive,
@@ -87,8 +104,8 @@ export default function PersonalScreen() {
   const irAVerTodos = () => router.push(rutaVerTodos(activeMonth) as never);
   const irAGrupos = () => router.navigate('/(tabs)/groups' as never);
   const gruposStat = { label: t('tabs.groups'), value: String(misGrupos.length), onPress: irAGrupos };
-  const personalStat = { label: t('personal.summary_personal'), value: formatMoney(totalExpense, cur) };
-  const gruposGastoStat = { label: t('personal.summary_groups'), value: formatMoney(totalGroup, cur), onPress: irAGrupos };
+  const personalStat = { ...espera(pendiente.personal), label: t('personal.summary_personal'), value: formatMoney(totalExpense, cur) };
+  const gruposGastoStat = { ...espera(pendiente.grupos), label: t('personal.summary_groups'), value: formatMoney(totalGroup, cur), onPress: irAGrupos };
 
   // Sin 'bottom': la tab bar ya reserva el inset del sistema (_layout.tsx); contarlo acá dejaba una franja muerta entre el contenido y la barra.
   return (
@@ -127,7 +144,10 @@ export default function PersonalScreen() {
           {/* T-121: migrado de Inicio — reusa owedToMe/youOwe, ya derivados
               de useDirectedDebts (no se duplica el cálculo). PO 2026-11-06
               (opción A): el neto grande, Te deben / Debés como desglose. */}
-          <SaldoNeto noTop owedToYou={owedToMe} youOwe={youOwe} code={cur} />
+          <SaldoNeto
+            noTop owedToYou={owedToMe} youOwe={youOwe} code={cur}
+            pending={deudasPendientes} pendingLabel={t('fx.calculating')}
+          />
 
           <NavegadorDeMes
             activeMonth={activeMonth}
@@ -143,9 +163,10 @@ export default function PersonalScreen() {
               pct={pct}
               effectiveBudget={effectiveBudget}
               cur={cur}
-              personalPending={!!personalPending}
-              includeOwedToMe={budget.includeOwedToMe}
-              owedToMe={owedToMe}
+              gastadoPendiente={pendiente.gastado}
+              disponiblePendiente={disponiblePendiente}
+              owedInBudget={owedInBudget}
+              sinCotizacion={budgetUnavailable && !budgetPending ? formatMoney(budget.monthlyAmount, budget.currency) : undefined}
               onOpenBudgetSheet={() => setShowBudgetSheet(true)}
             />
           </Panel>
@@ -169,10 +190,11 @@ export default function PersonalScreen() {
               acá NO se repiten, sólo el número que ese bloque no tiene: cuánto
               queda disponible DESPUÉS de saldar TODO. Sin `youOwe` no hay nada
               propio que saldar y por lo tanto nada nuevo que agregar acá. */}
-          {youOwe > 0 && (
+          {disponibleTrasSaldar !== null && (
             <SplitStat
               noTop
               items={[{
+                ...espera(trasSaldarPendiente),
                 label: t('personal.available_after_debts'),
                 // formatMoney() siempre devuelve el valor absoluto (T-137): el
                 // signo hay que ponerlo a mano, si no un negativo se mostraba
@@ -185,11 +207,16 @@ export default function PersonalScreen() {
             />
           )}
 
-          {pendientes.length > 0 && (
+          <FilaRecurrentes />
+
+          {hayAviso && (
             <UnconvertedNotice
-              visible={!avisoVisto}
+              visible={!avisoVisto && enFoco}
               display={cur}
               unconverted={pendientes}
+              owed={aFavorSinConvertir}
+              owing={enContraSinConvertir}
+              budget={presupuestoSinConvertir}
               onClose={() => setAvisoVisto(true)}
             />
           )}

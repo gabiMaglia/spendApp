@@ -1,11 +1,12 @@
 import { groupKeyBytes, useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
-import { publicadoMasViejoEn } from '@/src/sync/nucleo/sliceLedger';
+import { publicadoMasViejoEn, vencerHasta } from '@/src/sync/nucleo/sliceLedger';
 import { RENEWAL_WINDOW_MS } from '@/src/sync/nucleo/limites';
 import * as adaptador from '@/src/sync/adaptadores/hushsplit/adaptadorHushSplit';
 import { syncableGroupIds, publishNow, publicacionOcupada } from './agendaDePublicacion';
 import { deviceId } from './cursor';
 import { recordError } from '@/src/services/errorLog';
+import { purgadoEn } from '@/src/store/topicsPurgados';
 
 /** Entre dos intentos de renovar el mismo grupo: no es urgente, no se martilla. */
 const ENFRIAMIENTO_RENOVACION_MS = 60 * 60_000;
@@ -44,6 +45,7 @@ export async function renovarGruposVencidos(): Promise<void> {
     const record = useGroupKeyStore.getState().getKey(groupId);
     if (!key || !record) continue;
     const topic = await deriveTopic(key, record.epoch);
+    vencerHasta(adaptador.almacen, topic, deviceId(), purgadoEn(topic));
     const masViejo = publicadoMasViejoEn(adaptador.almacen, topic, deviceId());
     if (masViejo === null || ahora - masViejo <= RENEWAL_WINDOW_MS) continue;
 

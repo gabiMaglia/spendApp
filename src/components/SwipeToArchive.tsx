@@ -37,6 +37,7 @@ export function SwipeToArchive({
   const row = useRef<SwipeableMethods>(null);
 
   const color = archived ? c.brand.primary : c.semantic.neutral;
+  const encima = archived ? c.textOnBrand : c.textOnSemantic;
 
   return (
     <Swipeable
@@ -55,9 +56,9 @@ export function SwipeToArchive({
           <Ionicons
             name={archived ? 'arrow-undo-outline' : 'archive-outline'}
             size={20}
-            color="#fff"
+            color={encima}
           />
-          <Text style={[Typography.caption, styles.label]}>
+          <Text style={[Typography.caption, styles.label, { color: encima }]}>
             {archived ? t('groups.unarchive') : t('groups.archive')}
           </Text>
         </View>
@@ -74,5 +75,5 @@ const styles = StyleSheet.create({
     width: 92, marginLeft: Spacing[2],
     borderRadius: Radius.md, gap: 4,
   },
-  label: { color: '#fff', fontWeight: '600' },
+  label: { fontWeight: '600' },
 });

@@ -25,9 +25,9 @@ import { proveedoresDeCuenta } from './authStore';
  *    mis dos ids en uno solo **antes** de que la aritmética los vea. Va en los
  *    tres puntos de ENTRADA del cálculo (ADR-008 §9) y **en ningún sitio de
  *    comparación**: repartir `esYo()` por la aritmética no arregla nada y rompe
- *    plata, porque los dos ids siguen existiendo como dos nodos y la
- *    simplificación puede emitir una transferencia de una mitad de la persona a
- *    la otra (ADR-008 §4, medido).
+ *    plata, porque los dos ids siguen existiendo como dos nodos y el cálculo
+ *    puede emitir una deuda de una mitad de la persona a la otra (ADR-008 §4,
+ *    medido).
  *
  * **Lo que este módulo NO puede hacer, y hay un guard que lo impide:** llegar al
  * cable. `idCanonico` no puede aparecer en el cierre de imports del armado del
@@ -118,6 +118,21 @@ export function esYo(id: string | null | undefined): boolean {
   const uid = activeUserId();
   if (uid === null) return false;
   return id === uid || cargar().has(id);
+}
+
+/**
+ * **Con qué id figuro en este grupo** (T-337). Es el que va en la plata que se
+ * escribe (pagador, reparto, from/to): los demás no tienen mis alias, así que
+ * un id que no está en su roster es un desconocido.
+ *
+ * Con varias identidades mías en el roster gana la activa (es la que tiene
+ * perfil y claves publicadas); sin la activa, el menor de los alias, para que
+ * no dependa del orden del roster. Si no figuro, el id activo.
+ */
+export function miIdEnElGrupo(roster: readonly string[]): string {
+  const uid = activeUserId() ?? '';
+  if (roster.includes(uid)) return uid;
+  return roster.filter(esYo).sort()[0] ?? uid;
 }
 
 /**

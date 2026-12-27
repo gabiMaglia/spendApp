@@ -5,7 +5,7 @@ import { useAuthStore } from '@/src/store/authStore';
 import { withTimeout } from '@/src/utils/withTimeout';
 import { withNetworkTimeout } from './relayNetworkTimeout';
 import {
-  forceClearPersistedSession, leerDuenoDeSesion, encolarOperacionDeSesion,
+  forceClearPersistedSession, leerDuenoDeSesion, encolarOperacionDeSesion, anotarAltaDeInvitado,
 } from './relaySessionStorage';
 
 /**
@@ -131,6 +131,7 @@ async function abrirSesion(permitirCaptcha: boolean): Promise<SessionKind> {
     ultimoFallo = Date.now();
     return 'none';
   }
+  if (appId) anotarAltaDeInvitado(appId);
   return 'anonymous';
 }
 
@@ -169,8 +170,8 @@ export function ensureRelaySession(
 ): Promise<SessionKind> {
   if (enCurso) return enCurso;
   const promesa = hacerEnsure(permitirCaptcha, opciones?.ignorarCooldown ?? false);
-  enCurso = promesa.finally(() => { enCurso = null; });
-  return enCurso;
+  const propia: Promise<SessionKind> = promesa.finally(() => { if (enCurso === propia) enCurso = null; });
+  return (enCurso = propia);
 }
 
 /**
@@ -315,7 +316,12 @@ async function hacerEnsureSinCola(permitirCaptcha: boolean, ignorarCooldown: boo
     // que corría con el diseño viejo (T-147, antes de esta simplificación):
     // se purga y se abre una anónima limpia, en vez de arrastrar un JWT de
     // cuenta que el buzón ya no debe usar nunca.
-    if (data.session.user.is_anonymous) return 'anonymous';
+    if (data.session.user.is_anonymous) {
+      // T-352: quien ya tenía sesión antes de que se anotaran las altas.
+      const invitado = useAuthStore.getState().currentUser?.id;
+      if (invitado) anotarAltaDeInvitado(invitado);
+      return 'anonymous';
+    }
     await purgarSesionLocal(supabase);
     // sigue abajo: sin sesión, abre una anónima nueva.
   } else if (error) {
@@ -359,7 +365,9 @@ type ClienteAuth = NonNullable<ReturnType<typeof getRelayClient>>;
  * estaba en vuelo no se pise con este reinicio.
  */
 export function reabrirSesionAnonima(): Promise<void> {
+  enCurso = null; // T-405: la que entra no comparte la sesión pedida por la anterior
   return encolarOperacionDeSesion(async () => {
+    ultimoFallo = 0; // ni la espera tras su fallo (en la cola: va después de él)
     const supabase = getRelayClient();
     if (supabase) await purgarSesionLocal(supabase);
     else forceClearPersistedSession();

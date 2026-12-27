@@ -7,8 +7,9 @@ import { Band, useC } from '@/src/components/band/BandBase';
 import { MontoRodante } from '@/src/components/MontoRodante';
 import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney, type CurrencyCode } from '@/src/constants/currencies';
+import { type CurrencyCode } from '@/src/constants/currencies';
 import type { MontoRegistry } from '@/src/utils/montoRodanteRegistry';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * **Saldo neto con desglose** (PO 2026-11-06, opción A). El número grande es
@@ -37,18 +38,21 @@ export function SaldoNeto({
   registry?: MontoRegistry;
   /**
    * Conversión de moneda en curso (T-109, Amigos): los montos muestran `--`
-   * en vez de animar hacia un total parcial. Sólo con `ids`.
+   * en vez de un total parcial.
    */
   pending?: boolean;
   /** Texto ya traducido para el placeholder de `pending`. */
   pendingLabel?: string;
 }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useC();
   const { tono, neto, desglose } = lecturaDeSaldo(owedToYou, youOwe);
 
+  // Con la cotización en camino no se puede decir a favor de quién está.
   const etiqueta =
-    tono === 'saldado' ? t('common.settled')
+    pending ? pendingLabel
+    : tono === 'saldado' ? t('common.settled')
     : tono === 'favor'
       ? (contraparte ? t('groups.net_they_owe_you', { name: contraparte }) : t('groups.net_in_favor'))
       : (contraparte ? t('groups.net_you_owe_them', { name: contraparte }) : t('groups.net_against'));
@@ -61,8 +65,11 @@ export function SaldoNeto({
         pending={pending} pendingAccessibilityLabel={pendingLabel}
       />
     ) : (
-      <Text testID={testID} style={style} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-        {formatMoney(minor, code)}
+      <Text
+        testID={testID} style={style} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}
+        accessibilityLabel={pending ? pendingLabel : undefined}
+      >
+        {pending ? '--' : formatMoney(minor, code)}
       </Text>
     );
 

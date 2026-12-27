@@ -86,3 +86,10 @@ export function normalizePayers(payers: Payer[]): { paidById: string; payers: Pa
   }
   return { paidById: primaryPayerId(contributing), payers: contributing };
 }
+
+/** Lo que puso en el gasto quien cumpla `soyYo` (0 si no puso nada). */
+export function puestoPor(
+  expense: Parameters<typeof expensePayers>[0], soyYo: (userId: string) => boolean,
+): number {
+  return expensePayers(expense).filter(p => soyYo(p.userId)).reduce((s, p) => s + p.amount, 0);
+}

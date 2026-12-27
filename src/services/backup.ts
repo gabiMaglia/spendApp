@@ -1,30 +1,30 @@
-import type {
-  Group, Expense, Payment, User, PersonalEntry, PersonalBudget,
-  RecurringExpense, ExpenseComment,
-} from '@/src/types/models';
+import { archivarTraspasados, republicarMarcasDeTraspaso } from '@/src/services/archivarTraspasados';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useUserStore } from '@/src/store/userStore';
+import { adoptarMonedaDelPresupuesto } from '@/src/services/monedaDelPresupuesto';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
 import { useCommentStore } from '@/src/store/commentStore';
 import { useAuthStore } from '@/src/store/authStore';
-import { useGroupKeyStore, type GroupKeyRecord } from '@/src/store/groupKeyStore';
-import { useArchiveStore, type ArchiveReason } from '@/src/store/archiveStore';
+import { useGroupKeyStore } from '@/src/store/groupKeyStore';
+import { useArchiveStore } from '@/src/store/archiveStore';
 import { useSettingsStore, esMonedaSoportada, DEFAULT_DISPLAY_CURRENCY } from '@/src/store/settingsStore';
-import { useLangStore, type LanguageChoice } from '@/src/store/langStore';
+import { useLangStore } from '@/src/store/langStore';
 import { SUPPORTED_LANGUAGES, type SupportedLanguage } from '@/src/i18n';
-import { esSkinId, SKIN_INICIAL, type SkinId } from '@/src/skins/registry';
-import type { CurrencyCode } from '@/src/constants/currencies';
-import { conAlta, rosterDe } from '@/src/algorithms/roster';
-import { esYo, aliasPersistidos, restaurarAlias } from '@/src/store/identityAlias';
+import { esSkinId, SKIN_INICIAL } from '@/src/skins/registry';
+import { conAlta, quedeAfuera, rosterDe } from '@/src/algorithms/roster';
+import { esYo, misIdentidades, aliasPersistidos, restaurarAlias } from '@/src/store/identityAlias';
 import { schedulePublish, anunciarMiTarjeta } from '@/src/sync/motor/relayEngine';
+import { conservarCopias } from '@/src/sync/contactos/llegadas';
 import { marcarConTopic } from '@/src/sync/motor/pendingDrain';
 import { exportarContactos, restaurarContactos } from '@/src/sync/contactos/contactChannel';
-import type { PeerInfo } from '@/src/sync/contactos/contactPeers';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { useBloqueoStore } from '@/src/store/bloqueoStore';
+import { BACKUP_FORMAT, BACKUP_VERSION, parseBackup, type BackupFile } from './backupFormato';
+
+export { BACKUP_FORMAT, BACKUP_VERSION, parseBackup, type BackupFile };
 
 /**
  * Backup completo `.hushsplit`: exporta TODOS los datos locales a un archivo JSON
@@ -35,99 +35,6 @@ import { useBloqueoStore } from '@/src/store/bloqueoStore';
  * También refresca `authStore.currentUser` (de donde sale el nombre del perfil)
  * con el registro del usuario de sesión que venga en el backup.
  */
-
-/** Tag INTERNO del archivo; no es marca. Queda «splitp2p» a propósito: cambiarlo dejaría sin abrir los backups ya exportados. */
-export const BACKUP_FORMAT = 'splitp2p-backup' as const;
-/**
- * v2 (T-188b, decisión PO 2026-09-27): el archivo pasa a llevar `ownerId` y
- * `groupKeys` — EN CLARO, como todo el resto del archivo (T-124 SEC L-F ya
- * documentó que el backup no va cifrado). Un archivo v1 se sigue leyendo
- * (`parseBackup` acepta 1 y 2): simplemente no trae claves, y `applyBackup`
- * restaura los datos igual, sin re-entrar a ningún grupo ni adoptar nada.
- *
- * v3 (T-213, decisión PO 2026-09-28): el backup pasa a cubrir TODO lo que la
- * app persiste por cuenta — `archived`, `settings`, `contacts` y `aliases`.
- * Un archivo v1/v2 se sigue leyendo igual (`parseBackup` acepta 1, 2 y 3):
- * simplemente no trae estos campos, y `applyBackup` los trata como ausentes
- * (no toca esos stores). Ver `INCLUIDOS_BACKUP`/`EXCLUIDOS_BACKUP` más abajo
- * para el mapa completo de qué se exporta y qué se deja afuera, y por qué.
- */
-export const BACKUP_VERSION = 3 as const;
-const VERSIONES_SOPORTADAS = [1, 2, 3] as const;
-
-export interface BackupFile {
-  format:          typeof BACKUP_FORMAT;
-  version:         typeof BACKUP_VERSION | 1 | 2;
-  exportedAt:      number;
-  groups:          Group[];
-  expenses:        Expense[];
-  payments:        Payment[];
-  users:           User[];
-  personalEntries: PersonalEntry[];
-  personalBudget:  PersonalBudget;
-  /** Opcionales: los backups hechos antes de estas features no los traen. */
-  recurring?:      RecurringExpense[];
-  comments?:       ExpenseComment[];
-  /** T-188b: de quién es este archivo. Ausente en v1. */
-  ownerId?:        string;
-  /**
-   * T-188b: las claves de cifrado de cada grupo, en claro. Sin esto restaurar
-   * en OTRO teléfono deja los grupos legibles pero SIN forma de sincronizar
-   * (no hay con qué derivar el topic ni descifrar lo que llegue). Ausente en
-   * v1 — esos backups no las llevaban.
-   */
-  groupKeys?:      GroupKeyRecord[];
-  /**
-   * T-213: grupos archivados (ids + motivo de cada uno). Ausente en v1/v2.
-   * `applyBackup` sólo lo restaura para un backup PROPIO (`esYo(ownerId)`,
-   * QA defecto 3): es una preferencia del DUEÑO del archivo, no un dato del
-   * grupo — un backup ajeno no debe imponer qué archivó la otra cuenta.
-   */
-  archived?: {
-    ids:     string[];
-    reasons: Record<string, ArchiveReason>;
-  };
-  /**
-   * T-235: personas bloqueadas. Preferencia del DUEÑO (como `archived`): sólo
-   * se restaura desde un backup propio. Ausente en backups anteriores.
-   */
-  bloqueados?: string[];
-  /**
-   * T-213: preferencias persistidas de la cuenta — sólo lo que el usuario
-   * eligió, nunca estado efímero. `reduceAnimations` queda AFUERA a
-   * propósito: es un heurístico de gama del DISPOSITIVO
-   * (`esDispositivoDeGamaBaja`), no una preferencia de la cuenta — llevarlo a
-   * un teléfono distinto le impondría una elección pensada para otro
-   * hardware. Ausente en v1/v2. Mismo gate que `archived` (sólo backup
-   * propio, QA defecto 3).
-   */
-  settings?: {
-    displayCurrency:   CurrencyCode;
-    language:          LanguageChoice;
-    skin:              SkinId;
-    notifExpenses:     boolean;
-    notifDeletions:    boolean;
-    notifInvites:      boolean;
-    notifSettlements:  boolean;
-  };
-  /**
-   * T-213: el canal de contactos completo — el secreto PROPIO, en claro
-   * (igual que `groupKeys`; `export_warning_body` ya avisa), más los peers y
-   * el acuse de tarjeta enviada. Sin esto, un teléfono nuevo deja de poder
-   * sincronizar con los contactos ya agregados hasta volver a escanear su
-   * QR — el mismo caso que `groupKeys` sin claves. Ausente en v1/v2.
-   */
-  contacts?: {
-    secret:    string | null;
-    peers:     Record<string, PeerInfo>;
-    cardSent:  Record<string, string>;
-  };
-  /**
-   * T-213: identidades viejas de la misma persona (`identityAlias.ts`).
-   * Ausente en v1/v2.
-   */
-  aliases?: string[];
-}
 
 // ── T-213 · Cobertura del backup ────────────────────────────────────────────
 //
@@ -152,7 +59,7 @@ export const INCLUIDOS_BACKUP: Record<string, string> = {
   'store/groupKeyStore':   'groupKeys',
   'store/archiveStore':    'archived (ids + reasons)',
   'store/bloqueoStore':    'bloqueados (T-235)',
-  'store/settingsStore':   'settings (displayCurrency, skin, toggles de notificación — NO reduceAnimations, ver BackupFile.settings)',
+  'store/settingsStore':   'settings (displayCurrency, lastPersonalCurrency, skin, toggles de notificación — NO reduceAnimations, ver BackupFile.settings)',
   'store/identityAlias':   'aliases',
   'sync/contactos/contactPeers':     'contacts.peers + contacts.cardSent',
   'sync/contactos/contactChannel':   'contacts.secret — a diferencia de la FUSIÓN (que lo excluye porque adoptar el de otra cuenta invalidaría códigos ya mostrados), el backup SÍ lo lleva: es un archivo propio para restaurar en OTRO dispositivo, no una fusión de dos cuentas activas — no hay códigos ajenos que invalidar.',
@@ -160,18 +67,34 @@ export const INCLUIDOS_BACKUP: Record<string, string> = {
 
 /** Módulo scopeado por cuenta → por qué el backup NO lo exporta. */
 export const EXCLUIDOS_BACKUP: Record<string, string> = {
+  'sync/contactos/llegadas':
+    'group_arrivals_v1: reintentos en curso de este teléfono (T-360). Las claves sin grupo que traiga el respaldo se vuelven a anotar solas.',
+  'sync/contactos/buzonesViejos':
+    'Secretos de los buzones de identidades viejas (T-353). No van al archivo en claro: sirven para recibir entregas envueltas a las claves de ESTE aparato, que un teléfono nuevo no tiene.',
   'sync/adaptadores/hushsplit/almacen':
     'Ledger de cubos publicados y rebanadas aplicadas (T-191): caché de «¿ya lo mandé/apliqué?» de ESTE dispositivo. En otro teléfono no vale nada y sería activamente peor (declararía cubos de otro dispositivo como ya publicados); al restaurar, `marcarConTopic` fuerza una publicación y relectura completas. (T-206-A)',
+  'sync/motor/fallosPersistidos':
+    'Cuenta de reintentos de la lectura de ESTE teléfono (T-404). Restaurar vuelve a leer el buzón y cuenta de nuevo.',
+  'sync/motor/cursor':
+    'Hasta dónde leyó cada cuenta cada buzón (T-315). En otro teléfono dejaría sin bajar lo que allí no está: al restaurar se relee.',
   'store/noticeInboxStore':
     'Bandeja de avisos: estado de lectura LOCAL a este dispositivo, no data que alguien quiera "restaurar" — un backup que resucita avisos ya leídos como no-leídos sería peor que no llevarlos. Decisión PO T-213.',
   'sync/motor/pendingDrain':
     'Marcas "este grupo todavía no drenó su buzón" (T-089): estado transitorio de ESTE aparato sincronizando, no data de la cuenta. Restaurar una marca vieja en otro teléfono no tiene sentido — el drenaje real depende del buzón, no de esta marca; y `applyBackup` ya corre `marcarConTopic` sobre TODOS los grupos del backup, que es el mecanismo que la vuelve a poner cuando hace falta.',
   'sync/motor/publicacionPendiente':
     'Cola de «este grupo tiene cambios sin publicar» y «esta salida no salió» (T-252): estado de ESTE aparato sincronizando. En otro teléfono no significa nada; `applyBackup` ya dispara una publicación de cada grupo restaurado.',
+  'store/entregasStore':
+    'Claves de grupo que este aparato todavía debe entregar y las wraps ya vistas (T-356): pendientes de ESTE teléfono, atados a invitaciones que el backup tampoco lleva.',
   'store/identityStore':
     'La parte de este módulo que pasa por `writeScoped` es invitaciones/joins EN CURSO de este aparato (`invites_v1`/`pending_joins_v1`/`contact_invites_v1`/`contact_pending_claims_v1`), no data durable de la cuenta — se reconstruye re-emitiendo o re-aceptando la invitación. Las claves privadas del dispositivo (`identity_v1`/`owner_secret_v1`/`wrapkeys_v1`) son harina de otro costal: no pasan por `writeScoped` (por eso ni siquiera están en `COBERTURA_FUSION`/`EXCLUIDOS_FUSION`) y un teléfono nuevo genera las suyas — nunca se exportan.',
+  'store/misPerfilesViejos':
+    'Qué grupos ya revisé y qué vi llegar de mis perfiles viejos (T-338): se rearma al leer el buzón entero. En un teléfono nuevo tiene que empezar vacío, para que cada grupo se revise ahí.',
   'store/userScope':
     'No es data: es el mecanismo de scoping mismo (`writeScoped` está acá porque este módulo lo DEFINE). Mismo motivo que en `EXCLUIDOS_FUSION`.',
+  'services/recurrentesDelTraspaso':
+    'Diario de un traspaso en curso (T-352), traspasos hechos en ESTE teléfono y avisos de recurrentes rezagados ya descartados (T-396). No viaja en el respaldo.',
+  'services/archivarTraspasados':
+    'Qué marcas de traspaso ya publiqué (T-311, T-383): sin ella se publican una vez más, y nada más.',
   'services/runMigrateReplicated':
     'Marca one-shot "esta cuenta ya migró sus réplicas" (ADR-006), no data del usuario. Restaurarla no protege nada: la migración real ya corrió o no hace falta, y de haber quedado pendiente, `rehydrateForActiveUser` la vuelve a intentar sola.',
   'sync/confianza/authorHealth':
@@ -221,6 +144,7 @@ export function buildBackup(): BackupFile {
       notifDeletions:   useSettingsStore.getState().notifDeletions,
       notifInvites:     useSettingsStore.getState().notifInvites,
       notifSettlements: useSettingsStore.getState().notifSettlements,
+      lastPersonalCurrency: useSettingsStore.getState().lastPersonalCurrency ?? undefined,
     },
     contacts: exportarContactos(),
     aliases:  aliasPersistidos(),
@@ -230,44 +154,6 @@ export function buildBackup(): BackupFile {
 /** Serializa el backup a string JSON (indentado, para que el archivo sea legible). */
 export function serializeBackup(backup: BackupFile): string {
   return JSON.stringify(backup, null, 2);
-}
-
-const ARRAY_KEYS = ['groups', 'expenses', 'payments', 'users', 'personalEntries'] as const;
-
-/**
- * Parsea y VALIDA el contenido de un archivo `.hushsplit`. Lanza `Error` con
- * mensaje claro si el JSON es inválido, el formato/versión no coincide, o falta
- * alguna colección. No aplica nada — solo devuelve el `BackupFile` validado.
- */
-export function parseBackup(raw: string): BackupFile {
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    throw new Error('backup.error_invalid_json');
-  }
-
-  if (typeof data !== 'object' || data === null) {
-    throw new Error('backup.error_invalid_format');
-  }
-  const obj = data as Record<string, unknown>;
-
-  if (obj.format !== BACKUP_FORMAT) {
-    throw new Error('backup.error_invalid_format');
-  }
-  if (!VERSIONES_SOPORTADAS.includes(obj.version as typeof VERSIONES_SOPORTADAS[number])) {
-    throw new Error('backup.error_unsupported_version');
-  }
-  for (const key of ARRAY_KEYS) {
-    if (!Array.isArray(obj[key])) {
-      throw new Error('backup.error_invalid_format');
-    }
-  }
-  if (typeof obj.personalBudget !== 'object' || obj.personalBudget === null) {
-    throw new Error('backup.error_invalid_format');
-  }
-
-  return data as BackupFile;
 }
 
 /**
@@ -321,6 +207,7 @@ export function applyBackup(backup: BackupFile): void {
    * tiene sus stores recién reemplazados y necesita el mismo reset.
    */
   void marcarConTopic(backup.groups.map(g => g.id));
+  conservarCopias(backup.groups.map(g => g.id));
 
   // El nombre del perfil sale de authStore (no de userStore): refrescar el
   // usuario de sesión con su registro restaurado, si viene en el backup.
@@ -375,6 +262,9 @@ export function applyBackup(backup: BackupFile): void {
       useSettingsStore.getState().setNotifDeletions(s.notifDeletions);
       useSettingsStore.getState().setNotifInvites(s.notifInvites);
       useSettingsStore.getState().setNotifSettlements(s.notifSettlements);
+      if (esMonedaSoportada(s.lastPersonalCurrency)) {
+        useSettingsStore.getState().setLastPersonalCurrency(s.lastPersonalCurrency);
+      }
       // Mismo criterio: un idioma inválido no pisa el que ya estaba elegido.
       if (s.language === 'auto' || SUPPORTED_LANGUAGES.includes(s.language as SupportedLanguage)) {
         useLangStore.getState().setLanguage(s.language);
@@ -392,6 +282,9 @@ export function applyBackup(backup: BackupFile): void {
         if (!idsConClave.has(g.id)) continue;
         const local = useGroupStore.getState().getById(g.id);
         if (!local || rosterDe(local.miembros).includes(current!.id)) continue;
+        // T-408: si el respaldo me muestra afuera, me sacaron o me fui. El alta es
+        // para quien no figura; volver necesita que me sumen de nuevo.
+        if (quedeAfuera(local.miembros, [current!.id, ...misIdentidades(), ...(backup.aliases ?? [])])) continue;
 
         // `at` FRESCO (`ahora`, no el que traía el archivo): el borrado (T-187)
         // pudo haber publicado un `conBaja` más reciente que cualquier timestamp
@@ -425,6 +318,20 @@ export function applyBackup(backup: BackupFile): void {
       restaurarAlias(backup.aliases);
     }
   }
+
+  // El respaldo puede traer un traspaso sin el viejo archivado (T-311). Va al
+  // final: ya están el archivado del archivo y mis alias. Antes sale la marca
+  // que un traspaso de la 1.0.9 nunca publicó (T-383).
+  if (current) {
+    if (backup.ownerId !== undefined && esYo(backup.ownerId)) {
+      republicarMarcasDeTraspaso(current.id, { trasRestaurar: true });
+    }
+    archivarTraspasados(current.id);
+  }
+
+  // T-313: un respaldo viejo trae el presupuesto como ARS. Va al final, con las
+  // preferencias del archivo (si es mío) ya puestas.
+  adoptarMonedaDelPresupuesto();
 }
 
 /** Conveniencia: parsea desde string y aplica en un paso. */

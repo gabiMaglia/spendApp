@@ -16,11 +16,6 @@ jest.mock('@/src/sync/motor/relayEngine', () => ({
   announceGroupToContacts: jest.fn(),
 }));
 
-const mockAnnounceRecurringTraspasoBlocked = jest.fn().mockResolvedValue(1);
-jest.mock('@/src/services/notifications', () => ({
-  announceRecurringTraspasoBlocked: (...args: unknown[]) => mockAnnounceRecurringTraspasoBlocked(...args),
-}));
-
 function grupo(over: Partial<Group> = {}): Group {
   const memberIds = over.memberIds ?? ['ana', 'beto'];
   return {
@@ -75,7 +70,6 @@ beforeEach(() => {
   useGroupKeyStore.setState({ keys: [] });
   useRecurringStore.setState({ recurring: [] });
   jest.clearAllMocks();
-  mockAnnounceRecurringTraspasoBlocked.mockClear().mockResolvedValue(1);
 });
 
 describe('traspasarGrupo', () => {
@@ -130,7 +124,7 @@ describe('traspasarGrupo', () => {
     const nuevo = traspasarGrupo(viejo, 'Saldo trasladado de Viaje', 'ana');
 
     expect(useGroupKeyStore.getState().getKey(nuevo.id)).toBeDefined();
-    expect(announceGroupToContacts).toHaveBeenCalledWith(nuevo.id);
+    expect(announceGroupToContacts).toHaveBeenCalledWith(nuevo.id, { notificar: false });
   });
 
   it('re-apunta los recurrentes del grupo viejo al grupo nuevo, para que sigan generando gastos ahí', () => {
@@ -138,7 +132,7 @@ describe('traspasarGrupo', () => {
     const viejo = useGroupStore.getState().groups[0];
     const nuevo = traspasarGrupo(viejo, 'Saldo trasladado de Viaje', 'ana');
 
-    const recurrentes = useRecurringStore.getState().recurring;
+    const recurrentes = useRecurringStore.getState().recurring.filter(r => !r.isDeleted);
     expect(recurrentes.every(r => r.groupId === nuevo.id)).toBe(true);
     expect(recurrentes).toHaveLength(2);
   });
@@ -360,44 +354,11 @@ describe('traspasarGrupo', () => {
     expect(usd.splits).toEqual([{ userId: 'caro', amount: 150, isPaid: false }]);
   });
 
-  // T-172 (ítem 3, residual de T-152 ronda 2): `updateRecurring` bloquea la
-  // recurrente que no se pudo re-firmar (falta de clave privada) y devuelve
-  // `false` — antes eso sólo dejaba rastro en `errorLog`, invisible para quien
-  // hizo el traspaso. La plantilla quedaba congelada en el grupo archivado sin
-  // que nadie se enterara.
-  describe('T-172 (ítem 3): aviso cuando una recurrente queda bloqueada en el traspaso', () => {
-    it('si updateRecurring bloquea, avisa UNA vez con el grupo viejo y el nuevo', () => {
-      useRecurringStore.setState({
-        recurring: [recurrente()],
-        updateRecurring: jest.fn(() => false),
-      });
-      const viejo = useGroupStore.getState().groups[0];
-      const nuevo = traspasarGrupo(viejo, 'Saldo trasladado de Viaje', 'ana');
-
-      expect(mockAnnounceRecurringTraspasoBlocked).toHaveBeenCalledTimes(1);
-      expect(mockAnnounceRecurringTraspasoBlocked).toHaveBeenCalledWith(viejo.id, viejo.name, nuevo.id);
-    });
-
-    it('con dos recurrentes bloqueadas, avisa UNA sola vez (no una por plantilla)', () => {
-      useRecurringStore.setState({
-        recurring: [recurrente(), recurrente({ id: 'r-otro', description: 'Internet' })],
-        updateRecurring: jest.fn(() => false),
-      });
-      const viejo = useGroupStore.getState().groups[0];
-      traspasarGrupo(viejo, 'Saldo trasladado de Viaje', 'ana');
-
-      expect(mockAnnounceRecurringTraspasoBlocked).toHaveBeenCalledTimes(1);
-    });
-
-    it('si updateRecurring guarda bien, no avisa nada', () => {
-      useRecurringStore.setState({
-        recurring: [recurrente()],
-        updateRecurring: jest.fn(() => true),
-      });
-      const viejo = useGroupStore.getState().groups[0];
-      traspasarGrupo(viejo, 'Saldo trasladado de Viaje', 'ana');
-
-      expect(mockAnnounceRecurringTraspasoBlocked).not.toHaveBeenCalled();
-    });
+  // T-331: la plantilla del nuevo es un alta mía, así que no hay re-firma que
+  // se pueda bloquear (T-172): sin clave privada nace sin firma.
+  it('sin poder firmar, la plantilla igual pasa al grupo nuevo', () => {
+    useRecurringStore.setState({ recurring: [recurrente()] });
+    const nuevo = traspasarGrupo(useGroupStore.getState().groups[0], 'Saldo trasladado de Viaje', 'ana');
+    expect(useRecurringStore.getState().recurring.filter(r => !r.isDeleted).map(r => r.groupId)).toEqual([nuevo.id]);
   });
 });

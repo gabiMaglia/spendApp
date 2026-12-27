@@ -14,6 +14,7 @@ import 'react-native-get-random-values';
 import '@/src/i18n'; // inicializar i18next antes de cualquier render
 import { bootstrapSecureStorage, consumirAvisoDatosPerdidos } from '@/src/utils/secureStorage';
 import { verificarAparato } from '@/src/sync/sesion/aparatoClonado';
+import { ofrecerFusionPendiente } from '@/src/screens/auth/fusionDeInvitado';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Colors } from '@/src/constants/colors';
 import { syncAndroidNavigationBar } from '@/src/services/androidNavigationBar';
@@ -22,7 +23,9 @@ import { useAuthStore } from '@/src/store/authStore';
 import { useThemeStore } from '@/src/store/themeStore';
 import { rehydrateForActiveUser, subscribeSessionRehydrate } from '@/src/store/session';
 import { registrarVaciadoEnBackground } from '@/src/store/flushOnBackground';
-import { resumePendingDeletion } from '@/src/services/deleteAccount';
+import { iniciarReintentoDeBorrado } from '@/src/services/reintentoDeBorrado';
+import { limpiarCacheDeArchivos } from '@/src/services/cacheDeArchivos';
+import { purgarCuentasBorradas } from '@/src/services/cuentasBorradas';
 import { tomarEnlacePendiente } from '@/src/utils/enlacePendiente';
 import { useEnlacesEntrantes } from '@/src/hooks/useEnlacesEntrantes';
 import { installNotificationHandler } from '@/src/services/notifications';
@@ -84,6 +87,7 @@ function AuthGuard() {
     // activa. authStore arranca isLoading:true, así que el AuthGuard espera
     // este await.
     let active = true;
+    let bajaReintento: (() => void) | undefined;
     (async () => {
       await bootstrapSecureStorage();
       if (!active) return;
@@ -99,13 +103,17 @@ function AuthGuard() {
       if (!active) return;
       hydrate();                 // carga la sesión (cuál cuenta está activa)
       rehydrateForActiveUser();  // carga los datos SCOPEADOS de esa cuenta
+      ofrecerFusionPendiente(t);
 
       // Un borrado de cuenta que quedó a medias —sin red, o con la app cerrada
-      // en el medio— se termina acá. Va SIN await: el arranque no espera a la
-      // red, y si tampoco hay ahora, se reintenta el próximo arranque.
+      // en el medio— se termina acá. No bloquea: el arranque no espera a la
+      // red, y el reintento sigue solo mientras quede algo (T-314).
       // Va en el layout raíz y no en la re-hidratación por cuenta porque
       // después de borrar NO hay cuenta activa que la dispare.
-      void resumePendingDeletion();
+      bajaReintento = iniciarReintentoDeBorrado();
+      // Caché de sesiones anteriores (T-367) y huella vencida (T-359).
+      limpiarCacheDeArchivos();
+      purgarCuentasBorradas();
     })();
 
     // Re-hidrata al cambiar de cuenta (login / logout / switch de usuario).
@@ -114,7 +122,7 @@ function AuthGuard() {
     // fila U2 de la tabla: sin esto, una escritura programada hace menos de
     // 300ms antes de minimizar la app se podía perder.
     const unsubBackground = registrarVaciadoEnBackground();
-    return () => { active = false; unsub(); unsubBackground(); };
+    return () => { active = false; unsub(); unsubBackground(); bajaReintento?.(); };
   }, []);
 
   const entryGate = useEntryGateStore(s => s.estado);
@@ -234,6 +242,7 @@ export default function RootLayout() {
         <Stack.Screen name="groups/new"   options={{ presentation: 'fullScreenModal', headerShown: false }} />
         <Stack.Screen name="groups/join"  options={{ presentation: 'fullScreenModal', headerShown: false }} />
         <Stack.Screen name="personal/movimientos" options={{ headerShown: false }} />
+        <Stack.Screen name="personal/recurrentes" options={{ headerShown: false }} />
         <Stack.Screen name="expense/new"  options={{ presentation: 'fullScreenModal', headerShown: false }} />
         <Stack.Screen name="expense/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="settle/new"   options={{ presentation: 'fullScreenModal', headerShown: false }} />

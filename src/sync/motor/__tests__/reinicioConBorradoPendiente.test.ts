@@ -18,6 +18,7 @@ jest.mock('@/src/sync/adaptadores/supabase/relay', () => ({
 }));
 
 import { reiniciarSyncPorCambioDeCuenta } from '../relayEngine';
+import { useAuthStore } from '@/src/store/authStore';
 import { reabrirSesionAnonima } from '@/src/sync/sesion/relaySession';
 import { clearJournal, writeJournal, type DeleteJournal } from '@/src/store/deleteJournal';
 
@@ -30,6 +31,7 @@ function diario(cuentaEnServidor?: DeleteJournal['cuentaEnServidor']): DeleteJou
 beforeEach(() => {
   clearJournal();
   mockReabrir.mockClear();
+  useAuthStore.setState({ currentUser: null });
 });
 
 describe('T-269 · reinicio por cambio de cuenta con borrado pendiente', () => {
@@ -44,7 +46,20 @@ describe('T-269 · reinicio por cambio de cuenta con borrado pendiente', () => {
     expect(mockReabrir).not.toHaveBeenCalled();
   });
 
-  it.each(['borrada', 'abandonada', undefined] as const)(
+  it('pendiente pero entra alguien: cierra la sesión, que no la herede', () => {
+    writeJournal(diario('pendiente'));
+    useAuthStore.setState({ currentUser: { id: 'ub' } as any });
+    reiniciarSyncPorCambioDeCuenta();
+    expect(mockReabrir).toHaveBeenCalledTimes(1);
+  });
+
+  it('un diario de 1.0.7/1.0.9 sin el dato NO la cierra: la cuenta está sin borrar (T-389)', () => {
+    writeJournal(diario(undefined));
+    reiniciarSyncPorCambioDeCuenta();
+    expect(mockReabrir).not.toHaveBeenCalled();
+  });
+
+  it.each(['borrada', 'abandonada'] as const)(
     'con la cuenta %s en el servidor la cierra: ya no hay reintento que la use',
     (estado) => {
       writeJournal(diario(estado));

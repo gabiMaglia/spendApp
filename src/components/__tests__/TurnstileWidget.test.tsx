@@ -19,7 +19,7 @@ jest.mock('react-native-webview', () => {
     },
   };
 });
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
+jest.mock('react-i18next', () => require('@/src/test-utils/mockDeI18n').mockDeI18n());
 
 const mockRecordError = jest.fn();
 jest.mock('@/src/services/errorLog', () => ({ recordError: (e: unknown) => mockRecordError(e) }));

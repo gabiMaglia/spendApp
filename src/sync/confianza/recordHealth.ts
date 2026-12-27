@@ -63,7 +63,7 @@ import {
  */
 
 export {
-  RECORD_HEALTH_KEY, RECORD_DETAIL_MAX, clearRecordHealth, reloadRecordHealth,
+  RECORD_HEALTH_KEY, RECORD_DETAIL_MAX, clearRecordHealth, reloadRecordHealth, enLoteDeSalud,
   type RecordVerdict, type ObserveOutcome, type RecordStats, type LocalCore, type RecordObservation,
 } from './recordHealthStore';
 
@@ -202,6 +202,28 @@ export function observeRecord<K extends CoreKind>(
 
   contar(verdict, groupId, authorId, trinquete);
   return verdict;
+}
+
+/**
+ * T-320: paga por adelantado la curva que `observeRecord` va a pedir, para que
+ * un lote grande se pueda verificar de a poco. No cuenta ningún veredicto ni
+ * aplica nada: sólo llena la caché. `true` si de verdad verificó.
+ */
+export function precalentarVeredicto<K extends CoreKind>(
+  kind: K, record: CoreRecord[K], local?: LocalCore,
+): boolean {
+  if (local !== undefined && (record.rev ?? 0) <= local.rev) return false;
+  const { k, s } = record as { k?: string; s?: string };
+  const authorId = authorOf(kind, record);
+  if (!k || !s || !authorId) return false;
+  const keys = authorKeysFor(authorId, k);
+  if (!keys.includes(k) || cachedVerdict(kind, record) !== undefined) return false;
+
+  cargar();
+  const t0 = ahora();
+  verifiedCore(kind, record, keys);
+  sumarCostoVerificacion(ahora() - t0);
+  return true;
 }
 
 /**

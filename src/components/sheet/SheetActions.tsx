@@ -26,7 +26,8 @@ export function SheetButton({
     : c.bgGrouped;
   const fg = disabled ? c.textTertiary
     : variant === 'ghost' ? c.text
-    : '#fff';
+    : variant === 'danger' ? c.textOnSemantic
+    : c.textOnBrand;
 
   return (
     <Pressable

@@ -286,6 +286,19 @@ export async function announceJoinStalled(groupId: string, groupName: string, in
 }
 
 /**
+ * El pedido venció sin haber salido nunca del teléfono (T-316). Con
+ * `'contacto'`, `name` es la persona y no hay grupo.
+ */
+export async function announceClaimExpired(
+  sinEnviar: 'grupo' | 'contacto', groupId: string, name: string, inviteToken: string,
+): Promise<number> {
+  const clave = `claim_expired|${inviteToken}`;
+  if (yaSeAviso(clave)) return 0;
+  marcarAvisado(clave);
+  return announce([{ kind: 'join_claim_stalled', groupId, groupName: name, inviteToken, sinEnviar }]);
+}
+
+/**
  * Retira el aviso de demora si el ingreso terminó completándose (T-172,
  * ítem 2 — ronda 2/5, D1 del verificador). El invariante es que el aviso
  * nunca puede quedar contradiciendo un ingreso exitoso: `redeem()` llama
@@ -306,18 +319,4 @@ export function resolveJoinStalled(inviteToken: string): void {
     useNoticeInboxStore.getState().markReadWhere(i =>
       i.notice.kind === 'join_claim_stalled' && i.notice.inviteToken === inviteToken);
   } catch { /* ver comentario de arriba */ }
-}
-
-/**
- * Avisa que un traspaso de grupo (T-058) dejó una o más recurrentes SIN
- * mover, bloqueadas por falta de firma (T-172, ítem 3; residual de T-152
- * ronda 2, D2 aplicado acá). Sin dedupe persistido: cada traspaso es un
- * evento propio que ocurre una sola vez, a diferencia de una invitación que
- * se relee en cada sync — el llamador (`groupTraspaso.ts`) ya agrupa todas
- * las plantillas bloqueadas de un mismo traspaso en un solo llamado.
- */
-export async function announceRecurringTraspasoBlocked(
-  groupId: string, groupName: string, newGroupId: string,
-): Promise<number> {
-  return announce([{ kind: 'group_traspaso_recurring_blocked', groupId, groupName, newGroupId }]);
 }

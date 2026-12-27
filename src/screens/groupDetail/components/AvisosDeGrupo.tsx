@@ -6,7 +6,7 @@ import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { SyncWarningBanner } from '@/src/components/SyncWarningBanner';
 import { claveDeFalloDeSync, type useGroupSyncFailure } from '@/src/hooks/useSyncFailure';
-import { debeAvisar } from '@/src/algorithms/groupExpenseLimit';
+import { debeAvisar, estaBloqueado } from '@/src/algorithms/groupExpenseLimit';
 import { useColors } from '@/src/skins/useSkin';
 
 /**
@@ -42,16 +42,18 @@ export function AvisosDeGrupo({
         />
       )}
 
-      {debeAvisar(cantidadGastos) && !grupoArchivado && (
+      {(debeAvisar(cantidadGastos) || estaBloqueado(cantidadGastos)) && !grupoArchivado && (
         <View testID="traspaso-banner" style={[styles.avisoTraspaso, { backgroundColor: c.semantic.warningSoft }]}>
           <Text style={[Typography.bodyS, { color: c.semantic.warning }]}>
-            {t('groups.limit_warning_body', { count: cantidadGastos })}
+            {estaBloqueado(cantidadGastos)
+              ? t('groups.limit_blocked_detail')
+              : t('groups.limit_warning_body', { count: cantidadGastos })}
           </Text>
           <Pressable
             onPress={onTraspasar}
             style={[styles.avisoBtn, { backgroundColor: c.brand.primary }]}
           >
-            <Text style={{ color: '#fff', fontWeight: '700' }}>{t('groups.limit_warning_action')}</Text>
+            <Text style={{ color: c.textOnBrand, fontWeight: '700' }}>{t('groups.limit_warning_action')}</Text>
           </Pressable>
         </View>
       )}

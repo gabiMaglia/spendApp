@@ -5,7 +5,7 @@ import {
   recargarAlias, sembrarAliasDesdeIndice,
 } from '../identityAlias';
 import { calculateBalances } from '@/src/algorithms/calculateBalances';
-import { simplifyDebts } from '@/src/algorithms/simplifyDebts';
+import { deudasDelGrupo } from '@/src/algorithms/deudasDelGrupo';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import type { Expense, User } from '@/src/types/models';
 
@@ -21,8 +21,8 @@ import type { Expense, User } from '@/src/types/models';
  * Lo que se rompía sin alias, y lo que estos tests fijan:
  *  - los grupos heredados **desaparecían** del dashboard (`memberIds` no
  *    contenía el id activo);
- *  - los saldos aparecían **partidos en dos personas**, y `simplifyDebts` podía
- *    emitirle a alguien una transferencia hacia sí mismo.
+ *  - los saldos aparecían **partidos en dos personas**, y la app podía
+ *    pedirle a alguien que se pagara a sí mismo.
  *
  * Los tests 3, 4 y 5 tocan plata y son los que se verificaron en rojo: con la
  * canonicalización revertida, los tres caen.
@@ -180,7 +180,7 @@ describe('la plata', () => {
   it('NUNCA emite una transferencia de una mitad de la persona a la otra', () => {
     // El fixture es el caso peligroso a propósito: una identidad queda en
     // POSITIVO (puse el asado con la vieja) y la otra en NEGATIVO (debo un
-    // gasto cargado con la nueva). Sin canonicalizar, la simplificación ve dos
+    // gasto cargado con la nueva). Sin canonicalizar, el saldo ve dos
     // personas con signos opuestos y le manda plata de una a la otra — o sea,
     // la app le pide a alguien que se pague a sí mismo.
     const debo = gasto({
@@ -194,12 +194,16 @@ describe('la plata', () => {
     mergeAccounts(VIEJA, NUEVA);
     entraComo(NUEVA);
 
+    // Un solo saldo por persona: con dos, la app le pediría pagarse a sí misma.
     const balances = calculateBalances([asado, debo], [VIEJA, NUEVA, AJENO]);
-    const txs = simplifyDebts(balances, 'ARS');
+    expect(balances.filter(b => mismaPersona(b.userId, NUEVA))).toHaveLength(1);
 
-    expect(txs.length).toBeGreaterThan(0);
-    for (const tx of txs) {
-      expect(mismaPersona(tx.fromUserId, tx.toUserId)).toBe(false);
+    const deudas = deudasDelGrupo([asado, debo], [], [VIEJA, NUEVA, AJENO]);
+    expect(deudas.length).toBeGreaterThan(0);
+    for (const d of deudas) {
+      expect(mismaPersona(d.deudor, d.acreedor)).toBe(false);
+      // Sin unir los ids, la mitad vieja aparecería como un deudor o acreedor más.
+      expect([d.deudor, d.acreedor]).not.toContain(VIEJA);
     }
   });
 });
@@ -208,7 +212,7 @@ describe('la plata', () => {
  * **La invariante, como propiedad y no como dos ejemplos.**
  *
  * Para todo conjunto de gastos y todo particionamiento de un miembro en dos
- * alias: Σ de los balances se conserva, y no existe transferencia entre dos
+ * alias: Σ de los balances se conserva, y no existe deuda entre dos
  * identidades de la misma persona. Un test de dos casos elegidos a mano no
  * probaría nada acá — es lo que dice el ADR y es plata.
  */
@@ -267,9 +271,13 @@ describe('propiedad: partir a una persona en dos ids no crea ni destruye plata',
         .reduce((t, b) => t + b.amount, 0);
       expect(unido.find(b => b.userId === NUEVA)!.amount).toBe(mitades);
 
-      // Y ninguna transferencia va de la persona hacia sí misma.
-      for (const tx of simplifyDebts(unido, 'ARS')) {
-        expect(mismaPersona(tx.fromUserId, tx.toUserId)).toBe(false);
+      // Y ninguna deuda va de la persona hacia sí misma.
+      const deudas = deudasDelGrupo(gastos, [], [VIEJA, NUEVA, ...GENTE]);
+      expect(deudas.length).toBeGreaterThan(0);
+      for (const d of deudas) {
+        expect(mismaPersona(d.deudor, d.acreedor)).toBe(false);
+        // Sin unir los ids, la mitad vieja aparecería como un deudor o acreedor más.
+        expect([d.deudor, d.acreedor]).not.toContain(VIEJA);
       }
     });
   }

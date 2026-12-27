@@ -8,6 +8,7 @@ import { useRellenoBarraPestanas } from '@/src/hooks/useRellenoBarraPestanas';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
+import { AvisoTotalParcial } from '@/src/components/AvisoTotalParcial';
 import { Fab, FabRow } from '@/src/components/Fab';
 import { EmptyState } from '@/src/components/EmptyState';
 import { TabHeader } from '@/src/components/TabHeader';
@@ -43,7 +44,10 @@ export default function GroupsScreen() {
     currentUser, tabActual, setTab, visibles, idsActivos, gastos,
     canUnarchive, handleOpenGroup, handleArchiveAction,
   } = useGroupsList();
-  const { cur, owedToYou, youOwe } = useGroupsBalances(currentUser?.id ?? '');
+  const {
+    cur, owedToYou, youOwe, sinConvertirAFavor, sinConvertirEnContra, cargandoCotizaciones,
+    saldoPendiente,
+  } = useGroupsBalances(currentUser?.id ?? '');
 
   useContadorDeRenders('Grupos', { visiblesCount: visibles.length, tabActual, owedToYou, youOwe });
 
@@ -93,6 +97,7 @@ export default function GroupsScreen() {
                 owedToYou={owedToYou}
                 youOwe={youOwe}
                 cur={cur}
+                pendiente={saldoPendiente}
               />
               <GroupsTabSelector value={tabActual} onChange={setTab} />
             </>
@@ -108,6 +113,10 @@ export default function GroupsScreen() {
       </View>
 
       <TabHeader title={t('groups.title')} progress={progress} />
+
+      <AvisoTotalParcial
+        display={cur} owed={sinConvertirAFavor} owing={sinConvertirEnContra} cargando={cargandoCotizaciones}
+      />
 
       <FabRow>
         <Fab

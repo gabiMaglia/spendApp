@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, type SharedValue } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Spacing } from '@/src/constants/spacing';
@@ -316,17 +317,24 @@ export function DetailHeader({
   /** `close` en pantallas de formulario que se cierran, no que vuelven. */
   icon?: keyof typeof Ionicons.glyphMap;
 }) {
+  const { t } = useTranslation();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const skin = useSkinTokens();
 
   const barra = (
     <View style={[detail.bar, skin.flags.soft && detail.barAero]}>
-      <Pressable onPress={onBack} hitSlop={12} style={detail.side}>
+      <Pressable
+        onPress={onBack}
+        hitSlop={12}
+        style={detail.side}
+        accessibilityRole="button"
+        accessibilityLabel={t(icon === 'close' ? 'common.close' : 'common.go_back')}
+      >
         <Ionicons name={icon} size={22} color={c.text} />
       </Pressable>
-      <Text numberOfLines={1} style={[detail.title, { color: c.text }]}>{title}</Text>
-      <View style={[detail.side, { alignItems: 'flex-end' }]}>{right}</View>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[detail.title, { color: c.text }]}>{title}</Text>
+      <View style={detail.accion}>{right}</View>
     </View>
   );
 
@@ -361,5 +369,7 @@ const detail = StyleSheet.create({
   },
   // 56, no 32: la acción derecha suele ser una palabra ("Crear", "Guardar").
   side:  { width: 56, justifyContent: 'center' },
+  // `minWidth`: el lápiz y el tacho del gasto (44 cada uno) no entran en 56.
+  accion: { minWidth: 56, justifyContent: 'center', alignItems: 'flex-end' },
   title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', letterSpacing: -0.2 },
 });

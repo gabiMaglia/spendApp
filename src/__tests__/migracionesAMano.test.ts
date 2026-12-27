@@ -38,7 +38,11 @@ describe('las migraciones se pueden correr dos veces', () => {
       }
     }
     for (const m of sql.matchAll(/add constraint (\w+)/gi)) {
-      if (!new RegExp(`drop constraint if exists ${m[1]}`, 'i').test(sql)) {
+      // La otra forma válida (014): preguntarle al catálogo antes. No suelta el
+      // constraint al re-correr, así que no pierde un `validate` ya hecho.
+      const preguntaAntes = new RegExp(
+        `if not exists \\(select 1 from pg_constraint[^;]*conname = '${m[1]}'[^;]*\\) then[^;]*add constraint ${m[1]}\\b`, 'i');
+      if (!new RegExp(`drop constraint if exists ${m[1]}`, 'i').test(sql) && !preguntaAntes.test(sql)) {
         ofensas.push(`add constraint ${m[1]} sin su "drop ... if exists"`);
       }
     }

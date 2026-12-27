@@ -96,6 +96,15 @@ let idiomaDeSalida: AppLang = 'es';
  */
 export function setFormatLanguage(lang: AppLang): void {
   idiomaDeSalida = lang;
+  oyentesDeIdioma.forEach(avisar => avisar());
+}
+
+const oyentesDeIdioma = new Set<() => void>();
+
+/** Para los hooks: el compilador de React no ve que la variable cambió (T-375). */
+export function subscribeFormatLanguage(avisar: () => void): () => void {
+  oyentesDeIdioma.add(avisar);
+  return () => { oyentesDeIdioma.delete(avisar); };
 }
 
 export function getFormatLanguage(): AppLang {
@@ -138,6 +147,11 @@ export function getCachedNumberFormat(locale: string, decimales: number): Intl.N
     numberFormatCache.set(key, formatter);
   }
   return formatter;
+}
+
+/** Un porcentaje en el idioma de la app, hasta dos decimales y sin el «%». */
+export function formatPercent(pct: number): string {
+  return new Intl.NumberFormat(getFormatLocale(), { maximumFractionDigits: 2 }).format(pct);
 }
 
 /**

@@ -1,19 +1,18 @@
 import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
-import { useCommentStore } from '@/src/store/commentStore';
-import { useRecurringStore } from '@/src/store/recurringStore';
-import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { activeUserId } from '@/src/store/userScope';
 import { esYo } from '@/src/store/identityAlias';
-import { derivadosDelGrupo } from '@/src/algorithms/movimientosDerivados';
+import { syncedNow } from '@/src/utils/syncedClock';
+import { cuotasAnuladasAlSalir, derivadosDelGrupo } from '@/src/algorithms/movimientosDerivados';
+import { borrarCopiaDeGrupo } from './borrarCopiaDeGrupo';
 import { marcarConTopic } from '@/src/sync/motor/pendingDrain';
 import {
   marcarSalidaPendiente, limpiarSalidaPendiente, salidasPendientes,
   estaPublicacionPendiente, limpiarPublicacionPendiente,
 } from '@/src/sync/motor/publicacionPendiente';
-import { olvidarOfertas } from '@/src/sync/invitaciones/groupKeyOffers';
+import { removePendingJoinsDeGrupo } from '@/src/store/identityStore';
 
 /**
  * **Salir de un grupo, en el orden que importa** (T-089 · §5).
@@ -54,6 +53,8 @@ export async function salirDelGrupo(groupId: string, userId: string): Promise<vo
   // con todo lo no publicado, se perdía para siempre— y el motor reintenta y
   // completa la salida cuando la publicación por fin sale.
   marcarSalidaPendiente(groupId);
+  // T-356: acá y no en la purga, que puede tardar: un link nuevo tocado en el medio queda.
+  removePendingJoinsDeGrupo(groupId);
 
   let salio = false;
   try {
@@ -124,57 +125,16 @@ export function purgarGrupoLocalmente(groupId: string): void {
       expenses: useExpenseStore.getState().expenses,
       payments: usePaymentStore.getState().payments,
       groups: useGroupStore.getState().groups,
-      me, groupId,
+      me, groupId, guardados: usePersonalStore.getState().entries,
     });
     if (congelados.length > 0) usePersonalStore.getState().mergeEntries(congelados);
   }
 
-  /**
-   * Los comentarios no tienen `groupId`: cuelgan del gasto. Así que los ids de
-   * los gastos de este grupo se calculan **antes** de purgarlos — después ya no
-   * hay contra qué resolverlos.
-   */
-  const gastosDelGrupo = new Set(
-    useExpenseStore.getState().expenses.filter(e => e.groupId === groupId).map(e => e.id),
-  );
+  const anuladas = cuotasAnuladasAlSalir({
+    expenses: useExpenseStore.getState().expenses, groups: useGroupStore.getState().groups,
+    groupId, now: syncedNow(),
+  });
+  if (anuladas.length > 0) usePersonalStore.getState().mergeEntries(anuladas);
 
-  reemplazar(useExpenseStore, 'expenses', s => s.expenses.filter(e => e.groupId !== groupId),
-    (st, v) => st.mergeExpenses(v));
-  reemplazar(usePaymentStore, 'payments', s => s.payments.filter(p => p.groupId !== groupId),
-    (st, v) => st.mergePayments(v));
-  reemplazar(useRecurringStore, 'recurring', s => s.recurring.filter(r => r.groupId !== groupId),
-    (st, v) => st.mergeRecurring(v));
-  reemplazar(useCommentStore, 'comments', s => s.comments.filter(c => !gastosDelGrupo.has(c.expenseId)),
-    (st, v) => st.mergeComments(v));
-  reemplazar(useGroupStore, 'groups', s => s.groups.filter(g => g.id !== groupId),
-    (st, v) => st.mergeGroups(v));
-
-  // La clave del grupo: sin ella este teléfono ya no puede abrir sus sobres.
-  // El cursor del topic lo olvidó `marcarConTopic` antes de llegar acá.
-  useGroupKeyStore.getState().forgetKey(groupId);
-
-  // Y las ofertas de clave de ese grupo (T-136): sin la copia local no queda
-  // nada que elegir, y una oferta vieja adoptada haría «elegible» una clave
-  // que el grupo ya no tiene. `olvidarOfertas` también limpia el conflicto
-  // forzado del grupo.
-  olvidarOfertas(groupId);
-}
-
-/**
- * Vaciar y volver a mergear a los sobrevivientes.
- *
- * Es exactamente la técnica de `applyBackup` (`src/services/backup.ts`) y por el
- * mismo motivo: el merge sobre una lista vacía agrega todo, así que el resultado
- * es la lista que se le pasa — y **se persiste**, porque persistir es lo que
- * hacen los `mergeX`. No hace falta agregarle un método nuevo a cada store.
- */
-function reemplazar<S, K extends string>(
-  store: { getState: () => S; setState: (p: Record<K, never[]>) => void },
-  campo: K,
-  sobrevivientes: (s: S) => unknown[],
-  volverAMeter: (s: S, v: never[]) => void,
-): void {
-  const quedan = sobrevivientes(store.getState()) as never[];
-  store.setState({ [campo]: [] } as Record<K, never[]>);
-  volverAMeter(store.getState(), quedan);
+  borrarCopiaDeGrupo(groupId);
 }

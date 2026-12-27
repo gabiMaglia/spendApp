@@ -91,7 +91,7 @@ export function ActivityFeedItem({
         right={
           item.showBadge && todayNewCount > 0 ? (
             <View style={[styles.unseenBadge, { backgroundColor: c.brand.primary }]}>
-              <Text style={{ color: '#fff', fontSize: 10, fontWeight: '700' }}>
+              <Text style={{ color: c.textOnBrand, fontSize: 10, fontWeight: '700' }}>
                 {t('activity.unseen_count', { count: todayNewCount })}
               </Text>
             </View>

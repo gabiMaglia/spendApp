@@ -1,8 +1,9 @@
 import { MemoryStorage } from '@/src/utils/createStorage';
 import { useAuthStore } from '../authStore';
 import {
-  readScoped, writeScopedLazy, flushScopedWrites, discardScopedWrites, SCOPED_WRITE_DELAY_MS,
+  readScoped, writeScopedLazy, flushScopedWrites, intentarVaciado, discardScopedWrites, SCOPED_WRITE_DELAY_MS,
 } from '../userScope';
+import { listErrors, clearErrors } from '@/src/services/errorLog';
 import type { User } from '@/src/types/models';
 
 const A = { id: 'userA' } as User;
@@ -17,6 +18,89 @@ describe('userScope — escritor diferido (T-156)', () => {
   afterEach(() => {
     discardScopedWrites();
     jest.useRealTimers();
+  });
+
+  // T-343: con el disco lleno `set` tira; la escritura no se puede descartar.
+  it('si la escritura falla, el vaciado siguiente la reintenta', () => {
+    const st = new MemoryStorage();
+    setActive(A);
+    jest.spyOn(st, 'set').mockImplementationOnce(() => { throw new Error('disco lleno'); });
+    writeScopedLazy(st, 'data', () => JSON.stringify(['x']));
+
+    expect(() => flushScopedWrites()).toThrow('disco lleno');
+    flushScopedWrites();
+
+    expect(readScoped(st, 'data')).toBe(JSON.stringify(['x']));
+  });
+
+  describe('T-347 · disco lleno: ninguna lectura se rompe por una escritura pendiente', () => {
+    const llenar = (st: MemoryStorage) =>
+      jest.spyOn(st, 'set').mockImplementation(() => { throw new Error('disco lleno'); });
+    const escribir = (st: MemoryStorage, base: string, valor: string) =>
+      writeScopedLazy(st, base, () => valor);
+
+    it('la lectura devuelve lo pendiente sin tirar', () => {
+      const st = new MemoryStorage();
+      setActive(A);
+      llenar(st);
+      escribir(st, 'data', 'nuevo');
+
+      expect(readScoped(st, 'data')).toBe('nuevo');
+    });
+
+    it('el temporizador no revienta y reintenta solo hasta guardar', () => {
+      const st = new MemoryStorage();
+      setActive(A);
+      const espia = llenar(st);
+      escribir(st, 'data', 'nuevo');
+
+      expect(() => jest.advanceTimersByTime(SCOPED_WRITE_DELAY_MS)).not.toThrow();
+      espia.mockRestore();
+      jest.advanceTimersByTime(60_000);
+
+      expect(st.getString('data::u:userA')).toBe('nuevo');
+    });
+
+    it('deja UN rastro al fallar y otro al recuperarse, sin claves ni cuentas', () => {
+      const st = new MemoryStorage();
+      setActive(A);
+      const espia = llenar(st);
+      clearErrors();
+      escribir(st, 'data', 'x');
+
+      jest.advanceTimersByTime(SCOPED_WRITE_DELAY_MS + 20_000);
+      escribir(st, 'data', 'y');
+      jest.advanceTimersByTime(20_000);
+      expect(listErrors()).toHaveLength(1);
+      expect(JSON.stringify(listErrors())).not.toContain('userA');
+
+      espia.mockRestore();
+      jest.advanceTimersByTime(20_000);
+      expect(listErrors().map(e => e.message)).toEqual([
+        'storage.escritura_diferida_recuperada', 'storage.escritura_diferida_fallo',
+      ]);
+    });
+
+    it('el volcado del background y del cambio de cuenta no tira', () => {
+      const st = new MemoryStorage();
+      setActive(A);
+      llenar(st);
+      escribir(st, 'data', 'x');
+
+      expect(() => intentarVaciado()).not.toThrow();
+    });
+
+    it('el volcado sigue avisando, pero guarda todo lo demás', () => {
+      const lleno = new MemoryStorage();
+      const sano = new MemoryStorage();
+      setActive(A);
+      llenar(lleno);
+      escribir(lleno, 'data', 'x');
+      escribir(sano, 'data', 'y');
+
+      expect(() => flushScopedWrites()).toThrow('disco lleno');
+      expect(sano.getString('data::u:userA')).toBe('y');
+    });
   });
 
   // U1: N escrituras seguidas → 1 storage.set con el ÚLTIMO valor, ~300ms después.

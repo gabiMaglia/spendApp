@@ -3,8 +3,10 @@ import { router } from 'expo-router';
 import { v4 as uuidv4 } from 'uuid';
 import { useTranslation } from 'react-i18next';
 
+import { useAvisoDeSaldoSinCobrar } from '@/src/hooks/useAvisoDeSaldoSinCobrar';
 import { hapticDestructivo } from '@/src/utils/haptics';
 import { motivoDeExceso } from '@/src/services/topeDeRegistro';
+import { rechazaCambios } from '@/src/services/grupoCerrado';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import type { Expense, ExpenseComment, User } from '@/src/types/models';
@@ -15,24 +17,24 @@ import type { Expense, ExpenseComment, User } from '@/src/types/models';
  * T-223: salió de `app/expense/[id].tsx`.
  */
 export function useAccionesDeGasto({
-  id, expense, currentUser, grupoArchivado, addComment, removeCommentsForExpense,
+  id, expense, currentUser, addComment, removeComment, removeCommentsForExpense,
 }: {
   id: string | undefined;
   expense: Expense | undefined;
   currentUser: User | null;
-  grupoArchivado: boolean;
   addComment: (comment: ExpenseComment) => void;
+  removeComment: (id: string) => void;
   removeCommentsForExpense: (expenseId: string) => void;
 }) {
   const { t } = useTranslation();
   const updateExpense = useExpenseStore(s => s.updateExpense);
+  const avisarSaldo = useAvisoDeSaldoSinCobrar();
 
-  function handleAddComment(text: string) {
-    if (grupoArchivado) {
-      Alert.alert(t('groups.archived_readonly_title'), t('groups.archived_readonly_hint'));
-      return;
-    }
-    if (!currentUser || !id) return;
+  const cerrado = () => rechazaCambios(expense?.groupId, currentUser?.id, t);
+
+  /** `false` = no entró: el borrador se queda en el campo. */
+  function handleAddComment(text: string): boolean {
+    if (!currentUser || !id || cerrado()) return false;
     const now = syncedNow();
     const nuevo = {
       id:        uuidv4(),
@@ -47,9 +49,14 @@ export function useAccionesDeGasto({
     const motivo = motivoDeExceso(nuevo);
     if (motivo) {
       Alert.alert(t('sync.record_too_big_title'), t(motivo));
-      return;
+      return false;
     }
     addComment(nuevo);
+    return true;
+  }
+
+  function handleDeleteComment(commentId: string) {
+    if (!cerrado()) removeComment(commentId);
   }
 
   /**
@@ -57,24 +64,25 @@ export function useAccionesDeGasto({
    * creador (T-186: se sacó el modo «con acuerdo»).
    */
   function borrarGasto() {
-    if (!currentUser || !expense) return;
-    updateExpense(expense.id, {
+    if (!currentUser || !expense || cerrado()) return;
+    const escribir = () => { if (!cerrado()) borrar(expense.id, currentUser.id); };
+    if (!avisarSaldo(expense.id, { isDeleted: true }, escribir)) escribir();
+  }
+
+  function borrar(expenseId: string, userId: string) {
+    updateExpense(expenseId, {
       isDeleted: true,
       // Etiqueta LWW sin firma para que Actividad muestre quién borró.
-      deletedById: currentUser.id,
+      deletedById: userId,
     });
     // Cascada: si no, los comentarios quedan huérfanos apuntando a un gasto
     // inexistente y viajando en cada sync.
-    removeCommentsForExpense(expense.id);
+    removeCommentsForExpense(expenseId);
     router.back();
   }
 
   function handleRequestDelete() {
-    if (grupoArchivado) {
-      Alert.alert(t('groups.archived_readonly_title'), t('groups.archived_readonly_hint'));
-      return;
-    }
-    if (!currentUser || !expense) return;
+    if (!currentUser || !expense || cerrado()) return;
     hapticDestructivo();
 
     Alert.alert(
@@ -87,5 +95,5 @@ export function useAccionesDeGasto({
     );
   }
 
-  return { handleAddComment, handleRequestDelete };
+  return { handleAddComment, handleDeleteComment, handleRequestDelete };
 }

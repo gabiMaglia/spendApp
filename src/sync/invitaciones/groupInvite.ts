@@ -1,3 +1,4 @@
+import { syncedNow } from '@/src/utils/syncedClock';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import * as Crypto from 'expo-crypto';
 import { enlaceCompacto, enlaceCompartible, rutaDeEnlace } from '@/src/utils/appLink';
@@ -97,13 +98,18 @@ export type GroupInvite = {
    * interactivo de `join.tsx` sondeó varias veces en pocos segundos".
    */
   firstAttemptAt?: number;
+  /** T-316, sólo en la copia pendiente: el reclamo todavía no salió. */
+  claimUnsent?: boolean;
+  /** T-316: cuenta con la que salió. Mientras coincida no se vuelve a mandar. */
+  claimSentBy?: string;
 };
 
 export function createInvite(
   groupId: string,
   groupName: string,
   inviterPublicKey: string,
-  now: number = Date.now(),
+  // Hora corregida: se compara con las bajas del roster, que también lo están.
+  now: number = syncedNow(),
 ): GroupInvite {
   return {
     groupId,
@@ -172,7 +178,15 @@ export function parseInviteLink(link: string): GroupInvite | null {
  * dato que venga del link: si no, alguien reescribe `e` y la invitación no
  * caduca nunca.
  */
-export function isInviteExpired(invite: GroupInvite, now: number = Date.now()): boolean {
+/** Lo que un sobre vive en el buzón: pasado eso, esperar o reintentar no sirve. */
+export const BUZON_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Cuándo se emitió, sin campo nuevo: todas duran lo mismo (regla #9). */
+export function inviteCreadaEn(invite: GroupInvite): number {
+  return invite.expiresAt - INVITE_TTL_MS;
+}
+
+export function isInviteExpired(invite: GroupInvite, now: number = syncedNow()): boolean {
   return now > invite.expiresAt;
 }
 

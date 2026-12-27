@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next';
 
 import { ActionButton } from '@/src/components/ActionButton';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney } from '@/src/constants/currencies';
 import type { CurrencyCode } from '@/src/constants/currencies';
 import { useColors } from '@/src/skins/useSkin';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * «Saldar todo» vs «de a uno» (ADR-006, decisión 2). T-223: salió de
@@ -23,6 +23,7 @@ export function SelectorModoSaldo({
   onTodo: () => void;
   onUno: () => void;
 }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
 

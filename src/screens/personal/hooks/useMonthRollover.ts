@@ -1,31 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { v4 as uuidv4 } from 'uuid';
 import { AppState } from 'react-native';
 import { useAuthStore } from '@/src/store/authStore';
-import { usePersonalStore, toMonthKey, currentMonthKey } from '@/src/store/personalStore';
+import { usePersonalStore, currentMonthKey } from '@/src/store/personalStore';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { monthLabel } from '@/src/utils/monthLabel';
-import { calcularArrastre, monedasDelMes } from '@/src/screens/personal/utils/arrastreMensual';
+import { cerrarMeses } from '@/src/screens/personal/utils/arrastreMensual';
 import { ensureRates, readCache, type FxCache } from '@/src/services/fx';
+import { ponerRecurrentesAlDia } from '@/src/store/session';
+import { trasLaProximaLectura, ultimaLectura } from '@/src/sync/motor/lecturaTerminada';
 import type { PersonalEntry } from '@/src/types/models';
 
 /**
- * Al cruzar de mes, arma la entrada "carryover" con el sobrante (o excedido)
- * del mes anterior. Sin cambios de comportamiento respecto del original
- * (ADR-005/006) — sólo sacado del componente (PO 2026-09-23).
+ * Al cruzar de mes, arma una entrada "carryover" por cada mes sin cerrar, con
+ * su sobrante (o excedido) en la moneda del presupuesto (ADR-005/006, T-313).
  *
  * T-256 · EXCEPCIÓN del PO (2026-11-04) a la regla 7: un mes con movimientos en
  * varias monedas se arrastra convirtiendo todo a la moneda del presupuesto con
  * la cotización del cierre («si convertí y llevá»). Sin cotización se pospone.
- *
- * `owedToMe` llega por ref: el efecto sólo debe correr cuando cambia
- * `lastSeenMonth`, no cada vez que cambia la deuda (que se recalcula seguido).
  */
 export function useMonthRollover(
-  lastSeenMonth: string | undefined, owedToMe: number, movimientos: readonly PersonalEntry[],
+  lastSeenMonth: string | undefined, movimientos: readonly PersonalEntry[],
 ) {
-  const owedToMeRef = useRef(owedToMe);
-  useEffect(() => { owedToMeRef.current = owedToMe; }, [owedToMe]);
   // T-229: el mes anterior se cierra con guardados + derivados (gastos y pagos).
   const movimientosRef = useRef(movimientos);
   useEffect(() => { movimientosRef.current = movimientos; }, [movimientos]);
@@ -36,9 +31,21 @@ export function useMonthRollover(
   // al volver a primer plano, que es cuando suele haber vuelto la red.
   const [intento, setIntento] = useState(0);
   const userId = useAuthStore(s => s.currentUser?.id ?? '');
+  // T-387: no se cierra sin haber intentado leer el buzón, al abrir y al volver.
+  // `leidoPara` es la cuenta ya leída; `null` mientras se espera.
+  const [leidoPara, setLeidoPara] = useState<string | null>(() => (ultimaLectura() ? userId : null));
+  const volvio = useRef(false);
+  const leido = leidoPara === userId;
+  useEffect(() => {
+    if (leido) return;
+    if (!volvio.current && ultimaLectura()) { setLeidoPara(userId); return; }
+    return trasLaProximaLectura(() => setLeidoPara(userId));
+  }, [leido, userId]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', estado => {
       if (estado !== 'active') return;
+      volvio.current = true;
+      setLeidoPara(null);
       pidioRef.current = null;
       setIntento(n => n + 1);
     });
@@ -47,50 +54,41 @@ export function useMonthRollover(
 
   useEffect(() => {
     const thisMonth = currentMonthKey();
-    if (!lastSeenMonth || lastSeenMonth >= thisMonth) return;
+    // Se lee del store: la prop sólo dispara el efecto y puede venir atrasada.
+    const { budget, lastSeenMonth: desde, addEntry, setLastSeenMonth } = usePersonalStore.getState();
+    if (!desde || desde >= thisMonth || !leido) return;
+    // Las cuotas vencidas entran antes del cierre: se vuelve a correr con ellas.
+    if (ponerRecurrentesAlDia()) { setIntento(n => n + 1); return; }
 
-    const { budget: curBudget, addEntry: add, setLastSeenMonth: setSeen } = usePersonalStore.getState();
-    const allEntries = movimientosRef.current;
-    const cy = curBudget.currency;
-
-    const alreadyCarried = allEntries.some(
-      e => !e.isDeleted && e.kind === 'carryover' && toMonthKey(e.date) === thisMonth,
-    );
-    if (alreadyCarried) { setSeen(thisMonth); return; }
-
-    const r = calcularArrastre({
-      entries: allEntries, month: lastSeenMonth, budget: curBudget,
-      owedToMe: owedToMeRef.current, fx,
+    const { arrastres, visto, faltan } = cerrarMeses({
+      entries: [...movimientosRef.current, ...usePersonalStore.getState().entries.filter(e => e.isDeleted)],
+      desde, hasta: thisMonth, budget, fx,
     });
-    if (r.status === 'pendiente') {
-      // Sin cotización no se cierra el mes: se pide una vez y, si llega, el
-      // efecto vuelve a correr por el cambio de `fx`.
-      const clave = `${userId}:${lastSeenMonth}`;
-      if (pidioRef.current !== clave) {
-        pidioRef.current = clave;
-        void ensureRates([cy, ...monedasDelMes(allEntries, lastSeenMonth)], cy).then(setFx);
-      }
-      return;
-    }
-    const prevRemaining = r.remaining;
-
-    if (Math.abs(prevRemaining) >= 0.01) {
-      const firstOfMonth = new Date(`${thisMonth}-01T12:00:00`).getTime();
-      add({
-        id:                  uuidv4(),
+    for (const a of arrastres) {
+      addEntry({
+        // El mismo en cualquier teléfono y en cualquier cuenta (T-326).
+        id:                  `carry_${a.mes}`,
         kind:                'carryover',
-        isPositiveCarryover: prevRemaining > 0,
-        description:         `Saldo de ${monthLabel(lastSeenMonth)}`,
-        amount:              Math.abs(prevRemaining),
-        currency:            cy,
+        isPositiveCarryover: a.remaining > 0,
+        // Formato fijo: `descripcionDeEntrada` lo traduce al mostrar.
+        description:         `Saldo de ${monthLabel(a.cerrado, 'es')}`,
+        amount:              Math.abs(a.remaining),
+        currency:            budget.currency,
         category:            'other',
-        date:                firstOfMonth,
+        date:                new Date(`${a.mes}-01T12:00:00`).getTime(),
         createdAt:           Date.now(),
         updatedAt:           syncedNow(),
         isDeleted:           false,
       });
     }
+    if (visto !== desde) setLastSeenMonth(visto);
 
-    setSeen(thisMonth);
-  }, [lastSeenMonth, fx, intento, userId]);
+    // Sin cotización no se cierra ese mes: se pide una vez y, si llega, el
+    // efecto vuelve a correr por el cambio de `fx`.
+    const clave = `${userId}:${visto}`;
+    if (faltan.length > 0 && pidioRef.current !== clave) {
+      pidioRef.current = clave;
+      void ensureRates([budget.currency, ...faltan], budget.currency).then(setFx);
+    }
+  }, [lastSeenMonth, fx, intento, userId, leido]);
 }

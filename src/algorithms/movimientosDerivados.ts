@@ -1,6 +1,8 @@
 import type { Expense, Group, Payment, PersonalEntry } from '@/src/types/models';
+import { cuotaHeredada, yaContadaPorHeredera } from '@/src/algorithms/cuotasHeredadas';
 import { expensePayers } from '@/src/algorithms/payers';
 import { pagosQueCuentan } from '@/src/algorithms/settlementStatus';
+import { esGastoDeTraspaso } from '@/src/algorithms/traspaso';
 import { idCanonico, mismaPersona } from '@/src/store/identityAlias';
 
 type Fuentes = {
@@ -8,6 +10,8 @@ type Fuentes = {
   payments: readonly Payment[];
   groups: readonly Group[];
   me: string;
+  /** Lo guardado en Personal: lo congelado al salir de un grupo (T-370). */
+  guardados?: readonly PersonalEntry[];
 };
 
 /**
@@ -19,12 +23,15 @@ type Fuentes = {
  * gasté. `sourceGroupName` sale de `groups` sólo para mostrar (y para que un
  * movimiento congelado al salir del grupo conserve el nombre).
  */
-export function movimientosDerivados({ expenses, payments, groups, me }: Fuentes): PersonalEntry[] {
+export function movimientosDerivados(
+  { expenses, payments, groups, me, guardados = [] }: Fuentes,
+): PersonalEntry[] {
+  const yaContada = yaContadaPorHeredera(guardados, groups);
   const nombreDe = new Map(groups.map(g => [g.id, g.name]));
   const out: PersonalEntry[] = [];
 
   for (const e of expenses) {
-    if (e.isDeleted || e.groupId === '') continue;
+    if (e.isDeleted || e.groupId === '' || esGastoDeTraspaso(e, groups) || cuotaHeredada(e, groups) || yaContada(e)) continue;
     const puse = expensePayers(e)
       .filter(p => mismaPersona(p.userId, me))
       .reduce((s, p) => s + p.amount, 0);
@@ -64,4 +71,21 @@ export function derivadosDelGrupo(p: Fuentes & { groupId: string }): PersonalEnt
     expenses: p.expenses.filter(e => e.groupId === p.groupId),
     payments: pagosQueCuentan(p.payments, p.groups.find(g => g.id === p.groupId)),
   });
+}
+
+/**
+ * T-366: al salir del grupo nuevo se va la plantilla heredera, y las cuotas del
+ * viejo que no se contaban volverían a contar. Quedan anuladas con su id.
+ */
+export function cuotasAnuladasAlSalir(
+  p: { expenses: readonly Expense[]; groups: readonly Group[]; groupId: string; now: number },
+): PersonalEntry[] {
+  const viejos = new Set(p.groups.filter(g => g.supersededByGroupId === p.groupId).map(g => g.id));
+  return p.expenses
+    .filter(e => viejos.has(e.groupId) && cuotaHeredada(e, p.groups))
+    .map(e => ({
+      id: `rep_${e.id}`, kind: 'group_replicated', description: e.description, amount: e.amount,
+      currency: e.currency, category: e.category, date: e.date, createdAt: e.createdAt,
+      updatedAt: p.now, isDeleted: true,
+    }));
 }

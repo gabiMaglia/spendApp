@@ -4,19 +4,23 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 
 import { compartirArchivoTemporal } from '@/src/services/compartirArchivoTemporal';
+import { borrarArchivo } from '@/src/services/cacheDeArchivos';
 import {
   buildBackup, serializeBackup, parseBackup, applyBackup, backupFileName,
 } from '@/src/services/backup';
 import { listErrors } from '@/src/services/errorLog';
 import { exportarDiagnostico } from '@/src/services/exportDiagnostico';
+import { useExportarCsv } from '@/src/screens/cuenta/hooks/useExportarCsv';
 import { useLiveValue } from '@/src/hooks/useLiveValue';
 import { esYo } from '@/src/store/identityAlias';
 import { respaldoDeInvitadoAdoptable, adoptarRespaldoDeInvitado } from '@/src/services/adoptarRespaldoDeInvitado';
 import { claveDeErrorDeImport } from '@/src/screens/cuenta/perfilDeCuenta';
+import { almacenDegradado } from '@/src/utils/secureStorage';
 
 /** Exportar/importar el respaldo y exportar el diagnóstico de errores. */
 export function useRespaldo() {
   const { t } = useTranslation();
+  const csv = useExportarCsv();
 
   // T-124 · SEC L-F: el respaldo trae nombre/email/gastos/comentarios de OTRAS
   // personas del grupo, en claro. El usuario tiene que saberlo ANTES de
@@ -88,10 +92,19 @@ export function useRespaldo() {
   }
 
   async function handleImport() {
+    // Con un bucket caído el respaldo propio se lee como ajeno y entra sin claves
+    // ni membresía: no se importa nada (T-374).
+    if (almacenDegradado()) {
+      Alert.alert(t('backup.import_error_title'), t('backup.sin_almacen'));
+      return;
+    }
     try {
       const res = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
       if (res.canceled || !res.assets?.[0]) return;
-      const raw = await new File(res.assets[0].uri).text();
+      // T-367: la copia está en claro; se borra apenas se leyó, salga como salga.
+      const { uri } = res.assets[0];
+      let raw: string;
+      try { raw = await new File(uri).text(); } finally { borrarArchivo(uri); }
       const backup = parseBackup(raw);
 
       // T-249: un invitado sin datos que restaura el respaldo de SU identidad de
@@ -141,5 +154,5 @@ export function useRespaldo() {
     }
   }
 
-  return { handleExport, handleImport, handleExportDiagnostico, erroresAnotados };
+  return { handleExport, handleImport, handleExportDiagnostico, erroresAnotados, ...csv };
 }

@@ -8,8 +8,10 @@ import { ensureIdentity } from '@/src/store/identityStore';
 import { groupKeyBytes } from '@/src/store/groupKeyStore';
 import { useUserStore } from '@/src/store/userStore';
 import { leerCubo, registrarCubo } from '@/src/sync/nucleo/sliceLedger';
+import { activeUserId } from '@/src/store/userScope';
 import { almacen } from './almacen';
 import { digestOfJson } from '@/src/sync/nucleo/manifest';
+import { avatarValido } from '@/src/services/avatarSize';
 import { TIMEOUT_ENVIO_MS, RENEWAL_WINDOW_MS } from '@/src/sync/nucleo/limites';
 
 /**
@@ -108,10 +110,15 @@ export async function publishAvatarIfOwn(
   if (!key) return;
 
   const propio = useUserStore.getState().getUserById(currentUserId);
-  if (!propio?.avatar) return; // sin foto propia, nada que referenciar
+  // Sin foto propia, nada que referenciar. Una inválida (una URL que quedó
+  // guardada de antes de T-319) no se publica: 1.0.7 y 1.0.9 la dibujarían.
+  if (!avatarValido(propio?.avatar)) return;
 
+  // T-343: la foto y su registro son de ESTA cuenta.
+  const cuenta = activeUserId();
   const digest = await digestOfJson(propio.avatar);
   const topic = await deriveAvatarTopic(key, currentUserId, digest);
+  if (activeUserId() !== cuenta) return;
 
   const ahora = Date.now();
   const entradaLedger = leerCubo(almacen, topic, deviceId, AVATAR_LEDGER_CKEY);
@@ -139,7 +146,8 @@ export async function publishAvatarIfOwn(
     setTimeout(() => { controller.abort(); resolve(TIMEOUT); }, AVATAR_TIMEOUT_MS);
   });
   const resultado = await Promise.race([cruda, venciendo]);
-  if (resultado !== TIMEOUT && resultado.ok) {
+  // T-343: el ledger es por cuenta.
+  if (resultado !== TIMEOUT && resultado.ok && activeUserId() === cuenta) {
     registrarCubo(almacen, topic, deviceId, AVATAR_LEDGER_CKEY, digest, ahora);
   }
 }
@@ -190,7 +198,9 @@ export async function fetchAvatarIfMissing(
   intentosDeFetch.set(marcadorIntento, ahora);
 
   const topic = await deriveAvatarTopic(key, userId, avatarDigest);
+  const cuenta = activeUserId();
   const resultado = await fetchSince(topic, 0);
+  if (activeUserId() !== cuenta) return; // T-315: `local` es del perfil de la cuenta anterior
   if (!resultado.ok || resultado.envelopes.length === 0) return; // sigue pendiente; se reintenta pasada la ventana
 
   const ultimo = resultado.envelopes[resultado.envelopes.length - 1]!;
@@ -198,6 +208,12 @@ export async function fetchAvatarIfMissing(
   if (!abierto) return;
   const avatar = openEnvelope(key, abierto.sealed);
   if (!avatar) return;
+  // T-333: una foto que no pasa no va a pasar la próxima vez. No se vuelve a
+  // pedir ESTA versión; una foto nueva trae otro digest y se pide igual.
+  if (!avatarValido(avatar)) {
+    intentosDeFetch.set(marcadorIntento, Number.POSITIVE_INFINITY);
+    return;
+  }
 
   useUserStore.getState().addOrUpdateUser({ ...local, avatar, avatarDigest });
 }

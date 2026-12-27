@@ -29,7 +29,7 @@ const SOMBRA_ESPACIO = 12;
  * leerse como UNA sola tarjeta continua — sólo la fila `primera`/`unica`
  * lleva el margen superior y el radio de arriba, sólo `ultima`/`unica` el
  * radio de abajo, y `media`/`ultima` llevan un divisor arriba (mismo look
- * que `BandStack`). Sin `segmento`, el comportamiento es EXACTAMENTE el de
+ * que un panel entero). Sin `segmento`, el comportamiento es EXACTAMENTE el de
  * siempre (panel completo, sin cambios).
  */
 export function Panel({

@@ -7,12 +7,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { Typography } from '@/src/constants/typography';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
+import { rechazaAltas } from '@/src/services/grupoCerrado';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
-import { useUserStore } from '@/src/store/userStore';
-import { useGroupExpenseCount } from '@/src/store/selectors';
+import { useGroupExpenseCount, useGrupoArchivado, useNombres } from '@/src/store/selectors';
 import { useTotalesDelGrupo } from '@/src/store/selectoresDeDeuda';
-import { useArchiveStore } from '@/src/store/archiveStore';
 import { useGroupSyncFailure } from '@/src/hooks/useSyncFailure';
 import { useManifestGap } from '@/src/hooks/useManifestGap';
 import { InvitarPorUsernameSheet } from '@/src/screens/groups/components/InvitarPorUsernameSheet';
@@ -22,7 +21,8 @@ import { useTranslation } from 'react-i18next';
 import { esYo } from '@/src/store/identityAlias';
 import { useColors } from '@/src/skins/useSkin';
 import { useContadorDeRenders } from '@/src/hooks/useContadorDeRenders';
-import { armarTimeline, deudasDeGrupo, lineasDeDeudas } from '@/src/screens/groupDetail/detalleDeGrupo';
+import { useVentanaPorScroll } from '@/src/hooks/useVentanaPorScroll';
+import { armarTimeline } from '@/src/screens/groupDetail/detalleDeGrupo';
 import { useAltaDeMiembro } from '@/src/screens/groupDetail/hooks/useAltaDeMiembro';
 import { useAccionesDeGrupo } from '@/src/screens/groupDetail/hooks/useAccionesDeGrupo';
 import { AvisosDeGrupo } from '@/src/screens/groupDetail/components/AvisosDeGrupo';
@@ -31,8 +31,11 @@ import { MiembrosDeGrupo } from '@/src/screens/groupDetail/components/MiembrosDe
 import { TimelineDeGrupo } from '@/src/screens/groupDetail/components/TimelineDeGrupo';
 import { TraspasoManual } from '@/src/screens/groupDetail/components/TraspasoManual';
 import { BotonesDeGrupo } from '@/src/screens/groupDetail/components/BotonesDeGrupo';
+import { RecurrentesRezagados } from '@/src/screens/groupDetail/components/RecurrentesRezagados';
+import { SaldoPendienteDeGrupo } from '@/src/screens/groupDetail/components/SaldoPendienteDeGrupo';
 import { MenuDeGrupo } from '@/src/screens/groupDetail/components/MenuDeGrupo';
 import { HojaDeTraspaso } from '@/src/screens/groupDetail/components/HojaDeTraspaso';
+import { useGruposParaDeudas } from '@/src/store/gruposParaDeudas';
 
 export default function GroupDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -45,25 +48,28 @@ export default function GroupDetailScreen() {
 
   const { currentUser } = useAuthStore();
   const group        = useGroupStore(s => s.groups.find(g => g.id === id));
-  const isArchivedFn  = useArchiveStore(s => s.isArchived);
   // Un grupo ya archivado (incluido el irrevocable por límite, T-058) no
   // puede seguir traspasándose: re-traspasarlo reescribiría
   // `supersededByGroupId` sobre un grupo que ya lo tiene y produciría un
   // segundo grupo nuevo duplicado. Tampoco tiene sentido el aviso del límite
   // acá dentro: no se puede cargar ni un gasto más (guard de `expense/new.tsx`).
-  const grupoArchivado = group ? isArchivedFn(group.id) : false;
+  const grupoArchivado = useGrupoArchivado(group?.id);
   const allExpenses  = useExpenseStore(s => s.expenses);
+  const allGroups    = useGruposParaDeudas();
 
   const allPayments = usePaymentStore(s => s.payments);
-  const getUserName = useUserStore(s => s.getUserName);
+  const getUserName = useNombres();
 
   const [inviteVisible, setInviteVisible] = useState(false);
-  const { handleAddContact, handleAddMemberSinApp } = useAltaDeMiembro(group, () => setInviteVisible(false));
+  const { handleAddContact, handleAddMemberSinApp } = useAltaDeMiembro(group, () => setInviteVisible(false), inviteVisible);
 
   const timeline = useMemo(() => armarTimeline(allExpenses, allPayments, id), [allExpenses, allPayments, id]);
 
-  const gastosDelTimeline = timeline.flatMap(i => (i.type === 'expense' ? [i.data] : []));
-  const pagosDelTimeline  = timeline.flatMap(i => (i.type === 'payment' ? [i.data] : []));
+  // T-320: se montan y verifican sólo las filas de la ventana. Totales y deudas
+  // salen de los stores, nunca de acá.
+  const { visibles, onScroll } = useVentanaPorScroll(timeline, id ?? '');
+  const gastosDelTimeline = visibles.flatMap(i => (i.type === 'expense' ? [i.data] : []));
+  const pagosDelTimeline  = visibles.flatMap(i => (i.type === 'payment' ? [i.data] : []));
   const marcaDeGasto = useRecordTrust('expense', gastosDelTimeline);
   const marcaDePago  = useRecordTrust('payment', pagosDelTimeline);
 
@@ -89,7 +95,7 @@ export default function GroupDetailScreen() {
   });
 
   const { handleShareInvite, handleLeave, handleExpel } = useAccionesDeGrupo({
-    group, currentUser, allExpenses, allPayments, getUserName,
+    group, currentUser, getUserName,
   });
 
   if (!group) {
@@ -108,11 +114,6 @@ export default function GroupDetailScreen() {
   // Grupo de dos: el saldo nombra a la otra persona («Marina te debe»).
   const otros = group.memberIds.filter(uid => !esYo(uid));
   const contraparte = soyMiembro && otros.length === 1 ? getUserName(otros[0]).split(' ')[0] : undefined;
-  // T-228: borrar el grupo avisa quién le debe a quién.
-  const avisoDeDeudas = lineasDeDeudas(
-    deudasDeGrupo(allExpenses, allPayments, group), getUserName,
-    t as unknown as (k: string, o: Record<string, string>) => string,
-  );
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.safe, { backgroundColor: c.bg }]}>
@@ -132,7 +133,7 @@ export default function GroupDetailScreen() {
         }
       />
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: relleno, paddingBottom: 150 }}>
+      <ScrollView onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: relleno, paddingBottom: 150 }}>
         <AvisosDeGrupo
           falloDeSync={falloDeSync}
           manifiestoIncompleto={manifiestoIncompleto}
@@ -145,10 +146,17 @@ export default function GroupDetailScreen() {
           groupId={group.id} currency={group.currency} owedToYou={owedToYou} youOwe={youOwe} contraparte={contraparte}
         />
 
+        <SaldoPendienteDeGrupo
+          group={group} groups={allGroups} expenses={allExpenses} payments={allPayments} getUserName={getUserName}
+        />
+
+        <RecurrentesRezagados key={group.id} group={group} />
+
         <MiembrosDeGrupo uids={group.memberIds} getUserName={getUserName} onPressMember={handleExpel} />
 
         <TimelineDeGrupo
-          timeline={timeline}
+          timeline={visibles}
+          total={timeline.length}
           currentUserId={currentUser?.id ?? ''}
           getUserName={getUserName}
           marcaDeGasto={marcaDeGasto}
@@ -169,10 +177,9 @@ export default function GroupDetailScreen() {
         onClose={() => setMenuVisible(false)}
         group={group}
         currentUser={currentUser}
-        onAddPerson={() => setInviteVisible(true)}
+        onAddPerson={() => { if (!rechazaAltas(group.id, currentUser?.id, t)) setInviteVisible(true); }}
         onShareInvite={() => { void handleShareInvite(); }}
         onLeave={handleLeave}
-        lineasDeDeudas={avisoDeDeudas}
       />
 
       <HojaDeTraspaso

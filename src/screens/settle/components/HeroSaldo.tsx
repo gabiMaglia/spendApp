@@ -8,10 +8,10 @@ import { FondoMarmol } from '@/src/components/FondoMarmol';
 import { MontoEditable } from '@/src/components/MontoEditable';
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney } from '@/src/constants/currencies';
 import type { CurrencyCode } from '@/src/constants/currencies';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useColors } from '@/src/skins/useSkin';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 /**
  * Tarjeta héroe del monto a saldar, con lo pendiente, el atajo MAX y los
@@ -30,6 +30,7 @@ export function HeroSaldo({
   maxAmount: number | undefined;
   onMax: () => void;
 }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
   const scheme = useColorScheme() ?? 'light';
@@ -109,9 +110,9 @@ export function HeroSaldo({
           <Ionicons
             name={exceedsMax ? 'warning-outline' : 'information-circle-outline'}
             size={13}
-            color={exceedsMax ? c.semantic.negative : c.textTertiary}
+            color={exceedsMax ? c.semantic.negativeOnSoft : c.textTertiary}
           />
-          <Text style={[Typography.caption, { color: exceedsMax ? c.semantic.negative : c.textTertiary }]}>
+          <Text style={[Typography.caption, { color: exceedsMax ? c.semantic.negativeOnSoft : c.textTertiary }]}>
             {exceedsMax
               ? t('settle.max_exceeded', { amount: formatMoney(maxAmount, currency) })
               : t('settle.pending_balance', { amount: formatMoney(maxAmount, currency) })

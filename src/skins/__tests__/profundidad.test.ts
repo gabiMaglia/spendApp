@@ -29,7 +29,7 @@ describe('T-292 profundidad del Aero', () => {
     expect(contarSombras(resolveSkin('default', 'light').elevation.e2.boxShadow)).toBe(1);
   });
 
-  it.each(['ExpenseCard.tsx', 'GroupCard.tsx'].map(f => `src/components/${f}`)
+  it.each(['GroupCard.tsx'].map(f => `src/components/${f}`)
     .concat('src/screens/activity/components/EventRow.tsx'))(
     'la fila %s no usa la elevación doble (e2/e3)', archivo => {
       const src = readFileSync(join(__dirname, '../../..', archivo), 'utf8');

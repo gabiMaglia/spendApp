@@ -4,10 +4,11 @@ import { useTranslation } from 'react-i18next';
 
 import { Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
-import { formatMoney, type CurrencyCode } from '@/src/constants/currencies';
+import { type CurrencyCode } from '@/src/constants/currencies';
 import { useColors } from '@/src/skins/useSkin';
 import type { MetricasDelMes } from '@/src/algorithms/metricasDelMes';
 import { BloqueMetricas } from '@/src/screens/activity/metricas/BloqueMetricas';
+import { useFormatos } from '@/src/hooks/useFormatos';
 
 const ALTO = 72;
 
@@ -20,6 +21,7 @@ export function BloqueSemanas({
   /** Semana en curso (sólo en el mes actual); va destacada. */
   semanaActual: 0 | 1 | 2 | 3 | null;
 }) {
+  const { formatMoney } = useFormatos();
   const { t } = useTranslation();
   const c = useColors();
   const max = Math.max(...semanas);

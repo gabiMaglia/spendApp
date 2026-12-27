@@ -57,6 +57,8 @@ export const Colors = {
     textTertiary:  '#666D74',
     textDisabled:  '#BFC4C8',
     textOnBrand:   '#FFFFFF',
+    // T-317: lo que va sobre un `semantic.*` pleno (contador, botón de borrar…).
+    textOnSemantic: '#FFFFFF',
     textOnAccent:  '#14171A',
     gray: {
       50:  '#FBFAF8',
@@ -131,6 +133,7 @@ export const Colors = {
     // claro — el texto que va ENCIMA tiene que ser oscuro igual, pero de la
     // misma familia (azul, no verde) para no desentonar.
     textOnBrand:   '#132430',
+    textOnSemantic: '#132430',
     textOnAccent:  '#14171A',
     gray: {
       50:  '#0F1112',

@@ -177,7 +177,7 @@ describe('TEC-01 · una rebanada que falla al aplicarse', () => {
     if (!r.ok) return;
     expect(r.cursor).toBe(sobres);
     expect(r.skipped).toBeGreaterThanOrEqual(1);
-    expect(listErrors().filter(e => e.message.includes('permanente'))).toHaveLength(DRAIN_MAX_REINTENTOS);
+    expect(listErrors().filter(e => e.message.startsWith('sync.apply_failed'))).toHaveLength(DRAIN_MAX_REINTENTOS);
     // Los gastos de las OTRAS rebanadas sí entraron.
     expect(useExpenseStore.getState().expenses.length).toBeGreaterThan(100);
     expect(useExpenseStore.getState().expenses.some(e => e.id === 'e000')).toBe(false);

@@ -18,6 +18,7 @@ function armar(over: Partial<DepsRegistroPush> = {}) {
   const deps: DepsRegistroPush = {
     relayConfigurado: () => true,
     haySesionDeApp: () => true,
+    sesionCargada: () => true,
     permiso: async () => true,
     tokenExpo: async () => T1,
     topics: async () => [topic(2), topic(1)],
@@ -180,8 +181,9 @@ describe('baja', () => {
     t.deps.hayRegistro.escribir(true);
     const enVuelo = t.reg.sincronizar();
     await jest.advanceTimersByTimeAsync(0); // ya está esperando el token
-    await t.reg.darDeBaja();
+    const baja = t.reg.darDeBaja(); // espera su turno detrás del alta
     soltar(T1);
+    await baja;
     await enVuelo;
     expect(t.registrar).not.toHaveBeenCalled();
   });
@@ -249,5 +251,107 @@ describe('debounce de pedir()', () => {
     t.reg.detener();
     await jest.advanceTimersByTimeAsync(5_000);
     expect(t.registrar).not.toHaveBeenCalled();
+  });
+});
+
+describe('baja pendiente (T-321: cerrar sesión sin internet)', () => {
+  const sinRed: ResultadoRpc = { ok: false, mensaje: 'Failed to fetch' };
+
+  async function cerrarSesionSinRed(t: ReturnType<typeof armar>) {
+    await t.reg.sincronizar();
+    t.desregistrar.mockResolvedValue(sinRed);
+    const p = t.reg.darDeBaja();
+    Object.assign(t.deps, { haySesionDeApp: () => false });
+    await jest.advanceTimersByTimeAsync(10_000);
+    await p;
+    t.desregistrar.mockClear();
+    t.registrar.mockClear();
+  }
+
+  it('al volver la conexión se reintenta sola, aunque haya pasado una hora', async () => {
+    const t = armar();
+    await cerrarSesionSinRed(t);
+    await jest.advanceTimersByTimeAsync(HORA);
+    expect(t.marca()).toBe(true);
+
+    t.desregistrar.mockResolvedValue({ ok: true });
+    await jest.advanceTimersByTimeAsync(10 * 60_000);
+
+    expect(t.marca()).toBe(false);
+    expect(t.registrar).not.toHaveBeenCalled();
+  });
+
+  it('al abrir la app sin sesión, con la marca puesta, se da de baja', async () => {
+    const t = armar({ haySesionDeApp: () => false });
+    t.deps.hayRegistro.escribir(true);
+    await t.reg.sincronizar();
+    expect(t.desregistrar).toHaveBeenCalledWith('s'.repeat(64));
+    expect(t.marca()).toBe(false);
+  });
+
+  it('mientras la sesión todavía no se cargó no da de baja nada', async () => {
+    const t = armar({ haySesionDeApp: () => false, sesionCargada: () => false });
+    t.deps.hayRegistro.escribir(true);
+    await t.reg.sincronizar();
+    expect(t.desregistrar).not.toHaveBeenCalled();
+  });
+
+  it('si entra otra cuenta, la baja pendiente no toca su registro', async () => {
+    const t = armar();
+    await cerrarSesionSinRed(t);
+
+    Object.assign(t.deps, { haySesionDeApp: () => true });
+    t.desregistrar.mockResolvedValue({ ok: true });
+    await t.reg.sincronizar();
+    await jest.advanceTimersByTimeAsync(HORA);
+
+    expect(t.registrar).toHaveBeenCalledTimes(1);
+    expect(t.desregistrar).not.toHaveBeenCalled();
+    expect(t.marca()).toBe(true);
+  });
+
+  it('borrar la cuenta sin red no vuelve a registrar al que se está yendo', async () => {
+    const t = armar();
+    await t.reg.sincronizar();
+    t.desregistrar.mockResolvedValue(sinRed);
+    const p = t.reg.darDeBaja();
+    await jest.advanceTimersByTimeAsync(HORA);
+    await p;
+    expect(t.registrar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('cuándo deja de insistir con la baja (T-351)', () => {
+  const sinRed: ResultadoRpc = { ok: false, mensaje: 'Failed to fetch' };
+
+  it.each(['42501', 'PGRST202'])('con %s no la reintenta sin fin', async code => {
+    const t = armar();
+    await t.reg.sincronizar();
+    t.desregistrar.mockResolvedValue({ ok: false, code });
+    const p = t.reg.darDeBaja();
+    Object.assign(t.deps, { haySesionDeApp: () => false });
+    await jest.advanceTimersByTimeAsync(10_000);
+    await p;
+    t.desregistrar.mockClear();
+
+    await jest.advanceTimersByTimeAsync(HORA);
+
+    expect(t.desregistrar).not.toHaveBeenCalled();
+  });
+
+  it('si entra alguien mientras insiste, no toca su registro', async () => {
+    const t = armar({ haySesionDeApp: () => false });
+    t.deps.hayRegistro.escribir(true);
+    t.desregistrar.mockImplementationOnce(async () => {
+      Object.assign(t.deps, { haySesionDeApp: () => true });
+      return sinRed;
+    });
+
+    const p = t.reg.darDeBaja();
+    await jest.advanceTimersByTimeAsync(10_000);
+    await p;
+
+    expect(t.desregistrar).toHaveBeenCalledTimes(1);
+    expect(t.marca()).toBe(true);
   });
 });

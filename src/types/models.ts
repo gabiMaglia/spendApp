@@ -367,6 +367,8 @@ export interface PersonalBudget {
   currency: CurrencyCode;
   monthlyAmount: number;    // 0 = sin presupuesto configurado
   includeOwedToMe: boolean; // si lo que me deben cuenta como parte del presupuesto
+  /** `currency` ya es la de la persona (T-313). Ausente en los guardados por ≤1.0.9. */
+  currencyChosen?: boolean;
 }
 
 // ── Balance ──────────────────────────────────────────────────────────────────
@@ -378,11 +380,4 @@ export interface Balance {
 export interface BalanceByCurrency {
   userId: string;
   balances: { currency: CurrencyCode; amount: number }[];
-}
-
-export interface Transaction {
-  fromUserId: string;
-  toUserId: string;
-  amount: number;
-  currency: CurrencyCode;
 }

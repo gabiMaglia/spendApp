@@ -37,8 +37,8 @@ export type AbanicoCubosProps<V> = {
 /**
  * Cubos que salen del control (T-283): en columna junto al cubo de la tarjeta o, con
  * `orientacion='fila'`, en una fila abajo/arriba del chip (T-282). Sin recuadro: cubos
- * flotando sobre el velo. Comparte con `MenuAnclado` el velo, el guard de
- * elección, la medición del ancla y el desmontaje, no la forma.
+ * flotando sobre el velo. El velo, el guard de elección, la medición del
+ * ancla y el desmontaje viven en hooks aparte.
  */
 export function AbanicoCubos<V>({
   visible, onClose, ancla, opciones, seleccionado, onElegir, accessibilityLabel, etiquetaCerrar, orientacion = 'columna', pie, testID,

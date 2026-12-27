@@ -88,7 +88,7 @@ export function Band({
   // no dibuja sus hairlines ni su fondo (salvo `sunken`, con el tono del skin).
   const panel = useContext(PanelContext);
   // Aero (etapa 2): una banda suelta se dibuja como panel. `style` va al panel
-  // (es layout: flexGrow, márgenes). Bandas que deben ir juntas: `BandStack`.
+  // (es layout: flexGrow, márgenes). Bandas que van juntas: `Panel` con `segmento`.
   if (soft && !panel) {
     return (
       <Panel style={style} segmento={segmento}>

@@ -2,17 +2,16 @@ import { useMemo } from 'react';
 import { useAuthStore } from '@/src/store/authStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { esYo } from '@/src/store/identityAlias';
-import { useDirectedDebts, useGlobalPersonBalances } from '@/src/store/selectors';
-import { totalIOwe, totalOwedToMe } from '@/src/algorithms/directedDebts';
-import type { CurrencyCode } from '@/src/constants/currencies';
+import { useDirectedDebts } from '@/src/store/selectors';
+import { useFx } from '@/src/store/useFx';
+import { sumarDeudas } from '@/src/services/fxTotals';
 
-/** "Te deben"/"Debés" (dirección de deuda, ADR-006) y la cantidad de grupos activos del usuario. */
-export function usePersonalDebtsAndGroups(cur: CurrencyCode) {
+/** "Te deben"/"Debés" (ADR-006) en la moneda de pantalla, y mis grupos activos. */
+export function usePersonalDebtsAndGroups() {
   const { currentUser } = useAuthStore();
-  useGlobalPersonBalances(currentUser?.id ?? '');
   const deudas = useDirectedDebts(currentUser?.id ?? '');
-  const owedToMe = useMemo(() => totalOwedToMe(deudas, cur), [deudas, cur]);
-  const youOwe   = useMemo(() => totalIOwe(deudas, cur), [deudas, cur]);
+  const { fx, display, loading } = useFx();
+  const { deben, debo } = useMemo(() => sumarDeudas(deudas, display, fx), [deudas, display, fx]);
 
   const groups = useGroupStore(st => st.groups);
   const misGrupos = useMemo(
@@ -20,5 +19,13 @@ export function usePersonalDebtsAndGroups(cur: CurrencyCode) {
     [groups, currentUser],
   );
 
-  return { currentUser, owedToMe, youOwe, misGrupos };
+  return {
+    currentUser, misGrupos,
+    owedToMe: deben.totalMinor,
+    youOwe: debo.totalMinor,
+    sinConvertirAFavor: deben.unconverted,
+    sinConvertirEnContra: debo.unconverted,
+    deudasPendientes: loading && (deben.pending || debo.pending),
+    meDebenPendiente: loading && deben.pending,
+  };
 }

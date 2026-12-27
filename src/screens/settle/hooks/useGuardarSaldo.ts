@@ -3,9 +3,11 @@ import { useTranslation } from 'react-i18next';
 
 import type { CurrencyCode } from '@/src/constants/currencies';
 import { pagosDelReparto, repartoParejo, type Acreedor } from '@/src/algorithms/repartoSaldo';
+import { rechazaCambios } from '@/src/services/grupoCerrado';
 import { motivoDeExceso } from '@/src/services/topeDeRegistro';
 import { hapticExito, hapticAdvertencia } from '@/src/utils/haptics';
 import { useMomentoExito } from '@/src/hooks/useMomentoExito';
+import { useUnaSolaVez } from '@/src/hooks/useUnaSolaVez';
 import { useUserStore } from '@/src/store/userStore';
 import { armarPago } from '@/src/screens/settle/armarPago';
 import type { Payment, User } from '@/src/types/models';
@@ -44,9 +46,13 @@ export function useGuardarSaldo({
     mostrar({ montos: [{ minor: total, code: currency }], titulo: t('settle.done_title'), detalle: aQuien });
   }
 
-  function handleSave() {
-    if (!canSave || !currentUser) return;
-    if (exceedsMax) { hapticAdvertencia(); return; }
+  const handleSave = useUnaSolaVez(guardar);
+
+  /** Devuelve true si escribió algún pago. */
+  function guardar(): boolean {
+    if (!canSave || !currentUser) return false;
+    if (exceedsMax) { hapticAdvertencia(); return false; }
+    if (rechazaCambios(groupId, currentUser.id, t)) return false;
 
     // Modo "todo": un pago por acreedor. Si el monto no cubre la deuda entera,
     // se reparte parejo — la app OFRECE ese reparto, no lo impone: el usuario
@@ -61,12 +67,12 @@ export function useGuardarSaldo({
       const motivo = pagos.map(motivoDeExceso).find(m => m !== null) ?? null;
       if (motivo) {
         Alert.alert(t('sync.record_too_big_title'), t(motivo));
-        return;
+        return false;
       }
       hapticExito();
       for (const pago of pagos) addPayment(pago);
       cerrarConMomento(pagos);
-      return;
+      return true;
     }
 
     const nuevo = armarPago(
@@ -75,11 +81,12 @@ export function useGuardarSaldo({
     const motivo = motivoDeExceso(nuevo);
     if (motivo) {
       Alert.alert(t('sync.record_too_big_title'), t(motivo));
-      return;
+      return false;
     }
     hapticExito();
     addPayment(nuevo);
     cerrarConMomento([nuevo]);
+    return true;
   }
 
   return { handleSave, momento };

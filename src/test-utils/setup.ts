@@ -22,19 +22,10 @@ for (const clave of Object.keys(process.env)) {
 }
 
 // i18n: devuelve la clave como valor para que los tests no dependan de traducciones
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, opts?: Record<string, unknown>) => {
-      if (opts && Object.keys(opts).length > 0) {
-        return `${key}(${JSON.stringify(opts)})`;
-      }
-      return key;
-    },
-    i18n: { changeLanguage: jest.fn(), language: 'es' },
-  }),
-  initReactI18next: { type: '3rdParty', init: jest.fn() },
-  Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
-}));
+jest.mock('react-i18next', () => require('@/src/test-utils/mockDeI18n').mockDeI18n(
+  (key: string, opts?: Record<string, unknown>) =>
+    (opts && Object.keys(opts).length > 0 ? `${key}(${JSON.stringify(opts)})` : key),
+));
 
 // MMKV: mock en memoria para tests.
 //
