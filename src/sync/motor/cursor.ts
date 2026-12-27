@@ -37,8 +37,11 @@ export function readCursor(topic: string): number {
  * de la cuenta, así que nunca fue compartido. Releerlo podría re-adoptar la
  * clave de un grupo del que ya se salió.
  */
-export function readCursorDeContactos(topic: string): number {
-  return aNumero(readScoped(storage, base(topic)) ?? storage.getString(CURSOR_PREFIX + topic));
+export function readCursorDeContactos(topic: string, identidadesViejas: readonly string[] = []): number {
+  const propio = readScoped(storage, base(topic)) ?? storage.getString(CURSOR_PREFIX + topic);
+  if (propio !== undefined) return aNumero(propio);
+  // T-353: el buzón de una identidad vieja se retoma donde ella lo dejó.
+  return Math.max(0, ...identidadesViejas.map(uid => aNumero(storage.getString(`${base(topic)}::u:${uid}`))));
 }
 
 export function writeCursor(topic: string, seq: number): void {
