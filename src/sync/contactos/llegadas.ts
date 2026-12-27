@@ -151,10 +151,14 @@ async function recibir(cuenta: string | null, groupId: string, llegada: Llegada)
   await drainNow(groupId, ok => { leido = ok; });
   if (activeUserId() !== cuenta) return false;
 
+  // Mientras bajaba pudo cambiar: un respaldo restaurado la vuelve copia propia,
+  // y otra lectura a la vez pudo haberla sacado (avisa sólo la que la saca).
+  const vigente = leer()[groupId];
+  if (!vigente) return false;
+  llegada = vigente;
+
   const grupo = useGroupStore.getState().getById(groupId);
   if (grupo && !meFui(groupId)) {
-    // Dos lecturas a la vez: avisa sólo la que saca la anotación.
-    if (!leer()[groupId]) return false;
     guardar(groupId, undefined);
     return !grupo.isDeleted;
   }
@@ -169,7 +173,7 @@ async function recibir(cuenta: string | null, groupId: string, llegada: Llegada)
   if (llegada.avisar) {
     // Se olvida el cursor para que un alta posterior se lea desde cero.
     await marcarConTopic([groupId]);
-    if (activeUserId() !== cuenta) return false;
+    if (activeUserId() !== cuenta || leer()[groupId]?.copia !== false) return false;
     // Sin congelar en Personal: lo mío ya se congeló al salir.
     borrarCopiaDeGrupo(groupId);
   }

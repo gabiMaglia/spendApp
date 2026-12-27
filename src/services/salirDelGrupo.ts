@@ -4,7 +4,8 @@ import { usePaymentStore } from '@/src/store/paymentStore';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { activeUserId } from '@/src/store/userScope';
 import { esYo } from '@/src/store/identityAlias';
-import { derivadosDelGrupo } from '@/src/algorithms/movimientosDerivados';
+import { syncedNow } from '@/src/utils/syncedClock';
+import { cuotasAnuladasAlSalir, derivadosDelGrupo } from '@/src/algorithms/movimientosDerivados';
 import { borrarCopiaDeGrupo } from './borrarCopiaDeGrupo';
 import { marcarConTopic } from '@/src/sync/motor/pendingDrain';
 import {
@@ -125,6 +126,12 @@ export function purgarGrupoLocalmente(groupId: string): void {
     });
     if (congelados.length > 0) usePersonalStore.getState().mergeEntries(congelados);
   }
+
+  const anuladas = cuotasAnuladasAlSalir({
+    expenses: useExpenseStore.getState().expenses, groups: useGroupStore.getState().groups,
+    groupId, now: syncedNow(),
+  });
+  if (anuladas.length > 0) usePersonalStore.getState().mergeEntries(anuladas);
 
   borrarCopiaDeGrupo(groupId);
 }

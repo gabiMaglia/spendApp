@@ -10,9 +10,8 @@ import { useGroupStore } from '@/src/store/groupStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useUserStore } from '@/src/store/userStore';
-import { useGroupExpenseCount } from '@/src/store/selectors';
+import { useGroupExpenseCount, useGrupoArchivado } from '@/src/store/selectors';
 import { useTotalesDelGrupo } from '@/src/store/selectoresDeDeuda';
-import { useArchiveStore } from '@/src/store/archiveStore';
 import { useGroupSyncFailure } from '@/src/hooks/useSyncFailure';
 import { useManifestGap } from '@/src/hooks/useManifestGap';
 import { InvitarPorUsernameSheet } from '@/src/screens/groups/components/InvitarPorUsernameSheet';
@@ -47,13 +46,12 @@ export default function GroupDetailScreen() {
 
   const { currentUser } = useAuthStore();
   const group        = useGroupStore(s => s.groups.find(g => g.id === id));
-  const isArchivedFn  = useArchiveStore(s => s.isArchived);
   // Un grupo ya archivado (incluido el irrevocable por límite, T-058) no
   // puede seguir traspasándose: re-traspasarlo reescribiría
   // `supersededByGroupId` sobre un grupo que ya lo tiene y produciría un
   // segundo grupo nuevo duplicado. Tampoco tiene sentido el aviso del límite
   // acá dentro: no se puede cargar ni un gasto más (guard de `expense/new.tsx`).
-  const grupoArchivado = group ? isArchivedFn(group.id) : false;
+  const grupoArchivado = useGrupoArchivado(group?.id);
   const allExpenses  = useExpenseStore(s => s.expenses);
   const allGroups    = useGroupStore(s => s.groups);
 

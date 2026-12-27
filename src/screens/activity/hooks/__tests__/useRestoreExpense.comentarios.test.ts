@@ -2,6 +2,7 @@ import { renderHook } from '@testing-library/react-native';
 import { useRestoreExpense } from '../useRestoreExpense';
 import { useCommentStore } from '@/src/store/commentStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
+import { useGroupStore } from '@/src/store/groupStore';
 import { mergeByIdLevels } from '@/src/store/mergeLevels';
 import { syncedNow } from '@/src/utils/syncedClock';
 import type { Expense, ExpenseComment, User } from '@/src/types/models';
@@ -44,6 +45,7 @@ function restaurar() {
 
 beforeEach(() => {
   reloj.mockReturnValue(T0);
+  useGroupStore.setState({ groups: [{ id: 'g1', memberIds: ['ua', 'ub'], isDeleted: false } as never] });
   useExpenseStore.setState({ expenses: [gasto()] });
   useCommentStore.setState({
     comments: [comentario('a'), comentario('b'), comentario('c'), comentario('otro', { expenseId: 'e2' })],

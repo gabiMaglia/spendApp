@@ -13,7 +13,7 @@ export type Recurrente = { plantilla: RecurringExpense; grupo?: Group; archivado
 export function useRecurrentes(): Recurrente[] {
   const recurring = useRecurringStore(s => s.recurring);
   const groups = useGroupStore(s => s.groups);
-  const isArchived = useArchiveStore(s => s.isArchived);
+  const archivedIds = useArchiveStore(s => s.archivedIds);
   const yo = useAuthStore(s => s.currentUser?.id) ?? '';
 
   return useMemo(() => recurring.flatMap((plantilla): Recurrente[] => {
@@ -22,6 +22,6 @@ export function useRecurrentes(): Recurrente[] {
     if (plantilla.groupId === '') return [{ plantilla, archivado: false }];
     const grupo = groups.find(g => g.id === plantilla.groupId);
     if (!grupo || grupo.isDeleted || !grupo.memberIds.some(m => mismaPersona(m, yo))) return [];
-    return [{ plantilla, grupo, archivado: isArchived(grupo.id) }];
-  }), [recurring, groups, isArchived, yo]);
+    return [{ plantilla, grupo, archivado: archivedIds.includes(grupo.id) }];
+  }), [recurring, groups, archivedIds, yo]);
 }

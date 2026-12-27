@@ -7,6 +7,7 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { publishToGroup } from '@/src/sync/motor/relaySync';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
+import { drainContactsNow } from '@/src/sync/contactos/motorDeContactos';
 import { sendGroupKey } from '@/src/sync/contactos/contactChannel';
 import { olvidarOfertas } from '@/src/sync/invitaciones/groupKeyOffers';
 import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
@@ -41,6 +42,7 @@ jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
   const buzon = {
     red: true, sobres: new Map<string, { seq: number; payload: string }[]>(), seq: 0,
     caidos: new Set<string>(), pedidos: [] as string[],
+    enVuelo: undefined as { topic: string; hacer: () => void } | undefined,
   };
   return {
     __buzon: buzon,
@@ -55,6 +57,11 @@ jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
     },
     fetchSince: async (topic: string, desde: number) => {
       buzon.pedidos.push(topic);
+      if (buzon.enVuelo?.topic === topic) {
+        const { hacer } = buzon.enVuelo;
+        buzon.enVuelo = undefined;
+        hacer();
+      }
       if (buzon.caidos.has(topic)) return { ok: false, reason: 'network' };
       const envelopes = (buzon.sobres.get(topic) ?? []).filter(s => s.seq > desde);
       return { ok: true, envelopes, cursor: envelopes.at(-1)?.seq ?? desde };
@@ -170,6 +177,14 @@ describe('la primera bajada falla', () => {
   });
 });
 
+it('tres lecturas de contactos a la vez avisan una sola vez', async () => {
+  await quedanDeContactos();
+  await anaLoSumaAUnGrupo();
+  tomar('inv');
+  await Promise.all([1, 2, 3].map(() => drainContactsNow(async () => {})));
+  expect(teSumaron()).toBe(1);
+});
+
 describe('el buzón del grupo está vacío', () => {
   it('espacia los reintentos', async () => {
     await anaMandaSinPublicar();
@@ -196,6 +211,8 @@ describe('el buzón del grupo está vacío', () => {
 
   it('pasado el plazo suelta la clave, y un reenvío posterior la trae', async () => {
     await anaMandaSinPublicar();
+    await abreCadaSemana(4);
+    expect(useGroupKeyStore.getState().getKey('grupo-2')).toBeDefined();
     await abreCadaSemana(5);
     expect(useGroupKeyStore.getState().getKey('grupo-2')).toBeUndefined();
     await betoAbreLaApp();
@@ -281,6 +298,22 @@ describe('restaurar un respaldo con una llegada pendiente', () => {
     applyBackup(respaldo);
     await asentarMarcas();
     await betoAbreLaApp();
+    expect(grupo()).toBeDefined();
+    expect(useExpenseStore.getState().expenses.map(e => e.id)).toContain('mio');
+  });
+
+  it('tampoco si se restaura mientras la bajada está en vuelo', async () => {
+    await losDosAdentro();
+    tomar('inv');
+    useExpenseStore.getState().addExpense(gastoMio());
+    const respaldo = buildBackup();
+    await betoSale();
+    await anaReenvia();
+    await sinBajada();
+    buzon.enVuelo = { topic, hacer: () => { applyBackup(respaldo); } };
+    salto = DIA;
+    await betoAbreLaApp();
+    expect(buzon.enVuelo).toBeUndefined();
     expect(grupo()).toBeDefined();
     expect(useExpenseStore.getState().expenses.map(e => e.id)).toContain('mio');
   });

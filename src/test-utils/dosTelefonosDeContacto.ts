@@ -31,6 +31,8 @@ export const buzon = (jest.requireMock('@/src/sync/adaptadores/supabase/relay') 
   __buzon: {
     red: boolean; sobres: Map<string, { seq: number; payload: string }[]>;
     caidos: Set<string>; pedidos: string[];
+    /** Lo que pasa en el teléfono mientras espera la respuesta de ese topic, una vez. */
+    enVuelo?: { topic: string; hacer: () => void };
   };
 }).__buzon;
 
@@ -103,6 +105,8 @@ export async function pedir(pedido: () => Promise<boolean>): Promise<void> {
 }
 
 export function reiniciarTelefonos(): void {
+  // Lo que el test anterior dejó sin escribir no puede caer sobre los buckets limpios.
+  flushScopedWrites();
   for (const id of SECURE_IDS) createSecureStorage(id).clearAll();
   telefonos.ana.clear();
   telefonos.inv.clear();
@@ -110,6 +114,7 @@ export function reiniciarTelefonos(): void {
   buzon.red = true;
   buzon.caidos.clear();
   buzon.pedidos.length = 0;
+  buzon.enVuelo = undefined;
   enMano = 'inv';
   tomar('ana');
   entrar(ANA);
