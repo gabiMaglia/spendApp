@@ -150,6 +150,10 @@ export const kSalidaPendiente = ranura('groupkeys', SALIDA_PENDIENTE_BASE);
 export const ANUNCIO_PENDIENTE_BASE = 'pending_announce_v1';
 export const kAnuncioPendiente = ranura('groupkeys', ANUNCIO_PENDIENTE_BASE);
 
+/** T-360: grupos que están por llegar. Las lee `sync/contactos/llegadas.ts`. */
+export const LLEGADAS_BASE = 'group_arrivals_v1';
+export const kLlegadas = ranura('groupkeys', LLEGADAS_BASE);
+
 /**
  * Invitaciones emitidas y joins aceptados-pendientes (T-098 · SEC L-4). Pasaron
  * a scopearse por cuenta recién en esa ronda; se declaran con `ranura()` como

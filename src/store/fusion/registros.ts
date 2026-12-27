@@ -4,7 +4,10 @@ import { mergeAccountData, type MergeReport, type ReglaDeFusion } from '../merge
 import { mergeProviderUser } from '@/src/utils/mergeProviderUser';
 import { fusionarPersonalesDeCuenta } from '../mergePersonalPure';
 import type { User } from '@/src/types/models';
-import { SETTINGS_KEYS, SETTINGS_STRING_KEYS, kSetting, kGroupKeys, kContactPeers, kPersonalBudget, kProfile } from './ranuras';
+import type { Llegada } from '@/src/sync/contactos/llegadas';
+import {
+  SETTINGS_KEYS, SETTINGS_STRING_KEYS, RANURAS_FUSION, kSetting, kGroupKeys, kContactPeers, kPersonalBudget, kProfile, kLlegadas,
+} from './ranuras';
 
 /**
  * Las preferencias son booleanos sueltos, no una lista, así que tampoco pasan
@@ -199,4 +202,55 @@ export function mergeProfiles(fromAccountId: string, toAccountId: string): void 
   });
 
   storage.set(kProfile(toAccountId), JSON.stringify(merged));
+}
+
+/**
+ * Llegadas pendientes (T-407). La marca `releer` de un reingreso no se rearma
+ * sola: sin esto, quien enlaza antes del reintento no entra hasta que le
+ * reenvían la clave.
+ *
+ * Con anotación en las dos cuentas vale lo que pida cualquiera, y el sello más
+ * nuevo: es el último «te sumaron», y una baja posterior a él la sigue
+ * anulando (T-394). La anotación no mete a nadie: eso lo decide el roster.
+ */
+export function mergeLlegadas(fromAccountId: string, toAccountId: string): void {
+  if (fromAccountId === toAccountId) return;
+  const storage = createSecureStorage('groupkeys');
+
+  const leer = (uid: string): Record<string, Llegada> => {
+    try {
+      const v = JSON.parse(storage.getString(kLlegadas(uid)) ?? '{}');
+      return v && typeof v === 'object' ? v : {};
+    } catch {
+      return {}; // scope corrupto: no puede tumbar el resto de la fusión
+    }
+  };
+
+  const origen = Object.entries(leer(fromAccountId));
+  if (origen.length === 0) return;
+
+  let propios: { id: string }[] = [];
+  try {
+    const grupos = RANURAS_FUSION.find(r => r.nombre === 'groups/data_v1')!;
+    propios = JSON.parse(grupos.storage().getString(grupos.key(toAccountId)) ?? '[]');
+  } catch { /* sin lista: vale lo anotado */ }
+
+  const destino = leer(toAccountId);
+  for (const [groupId, o] of origen) {
+    const d = destino[groupId];
+    // Con copia en la cuenta destino no se borra nada, y se relee: su cursor
+    // puede estar pasado del alta.
+    const copia = o.copia || Boolean(d?.copia) || propios.some(g => g.id === groupId);
+    const sellos = [o.sello, d?.sello].filter(s => s !== undefined);
+    destino[groupId] = {
+      copia,
+      releer: copia,
+      avisar: o.avisar || Boolean(d?.avisar),
+      abandonada: Boolean(o.abandonada) && (d ? Boolean(d.abandonada) : true),
+      sello: sellos.length > 0 ? Math.max(...sellos) : undefined,
+      proximo: 0,
+      espera: 0,
+    };
+  }
+  storage.set(kLlegadas(toAccountId), JSON.stringify(destino));
 }

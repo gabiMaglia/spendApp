@@ -17,12 +17,13 @@ import { mergeAlias, mergePendingDrain, mergeArchived, mergeBloqueos, mergeNotic
 import {
   mergeInviteList, viveDeGrupo, mergeInvites, mergePendingJoins, mergeContactInvites, mergePendingContactClaims,
 } from './fusion/invitaciones';
-import { mergeSettings, mergeGroupKeys, mergeContactPeers, mergePersonal, mergeProfiles } from './fusion/registros';
+import { mergeSettings, mergeGroupKeys, mergeContactPeers, mergePersonal, mergeProfiles, mergeLlegadas } from './fusion/registros';
 import { recordMerge } from './fusion/purga';
 
 export {
   RANURAS_FUSION, MERGEABLE_STORES, ALIAS_BASE, PENDIENTE_DRENAJE_BASE,
   PUBLICACION_PENDIENTE_BASE, SALIDA_PENDIENTE_BASE, ANUNCIO_PENDIENTE_BASE,
+  LLEGADAS_BASE,
 } from './fusion/ranuras';
 export { MERGE_GRACE_DAYS, olvidarFusionesDe, barrerScope, purgeMergedScopes } from './fusion/purga';
 export { COBERTURA_FUSION, EXCLUIDOS_FUSION } from './fusion/cobertura';
@@ -67,6 +68,8 @@ export function mergeAccounts(fromAccountId: string, toAccountId: string): Merge
   mergeInviteList<Entrega>(kEntregas, fromAccountId, toAccountId, () => true); // T-356: no vencen
   mergeContactInvites(fromAccountId, toAccountId);
   mergePendingContactClaims(fromAccountId, toAccountId);
+  // T-407: al final; repetir una fusión cortada no puede reanotar lo ya avisado.
+  mergeLlegadas(fromAccountId, toAccountId);
   recordMerge(fromAccountId);
   return report;
 }
