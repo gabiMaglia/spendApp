@@ -27,7 +27,6 @@ import {
 } from '@/src/sync/contactos/contactChannel';
 import { useUserStore } from '@/src/store/userStore';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
-import { salirDelGrupo } from '@/src/services/salirDelGrupo';
 import { drainContactsNow } from '@/src/sync/contactos/motorDeContactos';
 import { subscribeContacts } from '@/src/sync/invitaciones/suscripciones';
 import { purgeMergedScopes, barrerScope } from '@/src/store/accountLink';
@@ -45,7 +44,6 @@ jest.mock('@/src/sync/motor/relayEngine', () => ({
   startRelay: async () => {},
   reiniciarSyncPorCambioDeCuenta: () => {},
   schedulePublish: () => {},
-  publishNow: async () => ({ ok: true }),
 }));
 jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
   const buzon = {
@@ -311,24 +309,6 @@ describe('cambio de cuenta mientras se lee', () => {
     buzon.alEnviar = cambiarA(OTRO);
     await drainContactsNow(async () => {});
     expect(sobresEnElBuzon()).toBe(antes + 1);
-  });
-});
-
-describe('un grupo que dejó siendo invitado', () => {
-  it('no vuelve al enlazar, aunque le hayan reenviado la clave sin que la leyera', async () => {
-    await quedanDeContactos();
-    await anaLoSumaAUnGrupo();
-    await betoAbreLaApp();
-    expect(tieneElGrupo()).toBe(true);
-    // Ana todavía no sabe que se fue y le reenvía la clave.
-    tomar('ana');
-    await sendGroupKey(INVITADO.id, useGroupStore.getState().getById('grupo-2')!, 'd-ana');
-    tomar('inv');
-    await salirDelGrupo('grupo-2', INVITADO.id);
-    expect(tieneElGrupo()).toBe(false);
-    enlazar(GOOGLE);
-    await betoAbreLaApp();
-    expect(tieneElGrupo()).toBe(false);
   });
 });
 

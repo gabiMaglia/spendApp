@@ -12,6 +12,7 @@ import { secretosViejos } from './buzonesViejos';
 import { misIdentidades } from '@/src/store/identityAlias';
 import { encolar } from '@/src/sync/motor/relayQueue';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
+import { anotarLlegadas, anotarReenvios, recibirPendientes } from './llegadas';
 import { readCursorDeContactos, writeCursor, deviceId } from '@/src/sync/motor/cursor';
 import { flushScopedWrites, activeUserId } from '@/src/store/userScope';
 import { syncableGroupIds, publishNow } from '@/src/sync/motor/agendaDePublicacion';
@@ -234,16 +235,36 @@ export async function drainContactsNow(startRelay: () => Promise<void>): Promise
   const cuenta = activeUserId();
   const viejos = secretosViejos();
   const identidades = misIdentidades().slice(1);
-  let novedades = await drenarBuzon(cuenta, secret, [], startRelay);
+  let novedades = await drenarBuzon(cuenta, secret, []);
   for (const viejo of viejos) {
     if (activeUserId() !== cuenta) break;
-    novedades += await drenarBuzon(cuenta, viejo, identidades, startRelay);
+    novedades += await drenarBuzon(cuenta, viejo, identidades);
   }
-  return novedades;
+  return novedades + await recibirYAvisar(cuenta, startRelay);
+}
+
+/** Baja los grupos que están por llegar, los escucha y avisa. */
+async function recibirYAvisar(cuenta: string | null, startRelay: () => Promise<void>): Promise<number> {
+  try {
+    const entraron = await recibirPendientes(cuenta);
+    if (entraron.length === 0) return 0;
+    void startRelay();
+
+    // T-010: va DESPUÉS de drenar — recién ahí el grupo tiene nombre.
+    const avisos = entraron.filter(e => e.avisar).map(({ groupId }) => ({
+      kind: 'joined' as const,
+      groupId,
+      groupName: useGroupStore.getState().getById(groupId)?.name ?? '',
+    })).filter(n => n.groupName !== '');
+    if (avisos.length > 0) void announce(avisos);
+    return entraron.length;
+  } catch {
+    return 0; // se reintenta en la próxima lectura
+  }
 }
 
 async function drenarBuzon(
-  cuenta: string | null, secret: string, identidadesViejas: string[], startRelay: () => Promise<void>,
+  cuenta: string | null, secret: string, identidadesViejas: string[],
 ): Promise<number> {
   try {
     const topic = await deriveContactTopic(secret);
@@ -253,29 +274,15 @@ async function drenarBuzon(
     if (activeUserId() !== cuenta) return 0; // T-315: el cursor es de la cuenta que leyó
     flushScopedWrites();
     writeCursor(topic, r.cursor);
+    anotarLlegadas(r.joinedGroups);
+    anotarReenvios(r.reenviados);
 
     // T-136: va ANTES del drainNow/joined-groups — ese bloque puede tirar y
     // se comería el aviso de un conflicto de clave ya persistido.
     await avisarConflictosDelDrenaje(r);
     if (activeUserId() !== cuenta) return 0;
 
-    // Llegó la clave de un grupo nuevo: bajar su contenido y quedarse escuchando.
-    if (r.joinedGroups.length > 0) {
-      for (const groupId of r.joinedGroups) {
-        await drainNow(groupId);
-        if (activeUserId() !== cuenta) return 0;
-      }
-      void startRelay();
-
-      // T-010: va DESPUÉS de drenar — recién ahí el grupo tiene nombre.
-      void announce(r.joinedGroups.map(groupId => ({
-        kind: 'joined' as const,
-        groupId,
-        groupName: useGroupStore.getState().getById(groupId)?.name ?? '',
-      })).filter(n => n.groupName !== ''));
-    }
-
-    return r.added + r.joinedGroups.length + r.conflictedGroups.length;
+    return r.added + r.conflictedGroups.length;
   } catch {
     return 0; // offline: se reintenta al próximo arranque o aviso
   }

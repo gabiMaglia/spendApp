@@ -839,6 +839,8 @@ export const EXCLUIDOS_FUSION: Record<string, string> = {
     'No es data: es el mecanismo de scoping. `writeScoped` está acá porque este módulo lo DEFINE, no porque guarde algo propio.',
   'sync/contactos/contactChannel':
     'contact_secret_v1 es MI buzón de contacto, estable por diseño (T-192: separado de contact_peers_v1/card_sent_v1, que sí se fusionan — ver sync/contactos/contactPeers). Adoptar el secreto de la cuenta origen invalidaría los códigos QR que esa cuenta ya mostró en persona; cada cuenta conserva el propio. (T-206-A: mudanza)',
+  'sync/contactos/llegadas':
+    'group_arrivals_v1: reintentos de grupos que están por llegar (T-360). Se rearman solos desde las claves sin grupo, que sí se fusionan; la purga y el borrado de cuenta la barren por sufijo.',
   'sync/contactos/buzonesViejos':
     'contact_secrets_viejos_v1: se arma solo, al leerlo, desde los scopes de mis identidades viejas (T-353). Fusionarlo sería copiarlo dos veces; la purga y el borrado de cuenta lo barren por sufijo.',
   'store/misPerfilesViejos':
