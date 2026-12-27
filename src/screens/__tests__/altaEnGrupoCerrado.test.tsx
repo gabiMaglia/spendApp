@@ -73,3 +73,39 @@ it('en un grupo abierto se suma y se invita como siempre', async () => {
   expect(enStore().memberIds).toEqual(['yo', 'ana']);
   expect(Share.share).toHaveBeenCalledTimes(1);
 });
+
+describe('T-380: expulsar desde un grupo ya traspasado', () => {
+  const conAna = (over: Partial<Group> = {}) => grupo({
+    memberIds: ['yo', 'ana'], miembros: { yo: { estado: 'in', at: 0 }, ana: { estado: 'in', at: 0 } }, ...over,
+  });
+  const traspasar = () => useGroupStore.setState({ groups: [conAna({ supersededByGroupId: 'g2' })] });
+  const confirmar = () => {
+    const botones = jest.mocked(Alert.alert).mock.calls.at(-1)![2]!;
+    act(() => { botones.find(b => b.style === 'destructive')!.onPress!(); });
+  };
+  beforeEach(() => useGroupStore.setState({ groups: [conAna()] }));
+
+  it('al tocar: avisa que está cerrado y no pide confirmación', () => {
+    traspasar();
+    const menu = acciones();
+    act(() => { menu.current.handleExpel('ana'); });
+    expect(Alert.alert).toHaveBeenCalledTimes(1);
+    expect(Alert.alert).toHaveBeenCalledWith('groups.archived_readonly_title', 'groups.archived_readonly_hint');
+  });
+
+  it('al confirmar: si el traspaso llegó con el aviso abierto, no expulsa', () => {
+    const menu = acciones();
+    act(() => { menu.current.handleExpel('ana'); });
+    traspasar();
+    confirmar();
+    expect(enStore().memberIds).toEqual(['yo', 'ana']);
+    expect(Alert.alert).toHaveBeenLastCalledWith('groups.archived_readonly_title', 'groups.archived_readonly_hint');
+  });
+
+  it('en un grupo abierto se expulsa como siempre', () => {
+    const menu = acciones();
+    act(() => { menu.current.handleExpel('ana'); });
+    confirmar();
+    expect(enStore().memberIds).toEqual(['yo']);
+  });
+});

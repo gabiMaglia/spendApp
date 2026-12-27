@@ -149,6 +149,8 @@ export function useAccionesDeGrupo({
    */
   function handleExpel(uid: string) {
     if (!group || !currentUser || !esYo(group.createdById) || uid === group.createdById) return;
+    // En uno traspasado no hay deuda que lo frene y seguiría en el nuevo (T-380).
+    if (rechazaAltas(group.id, currentUser.id, t)) return;
 
     const nombre = getUserName(uid);
     const deudas = deudasDeGrupo(allExpenses, allPayments, group, useGroupStore.getState().groups);
@@ -175,6 +177,8 @@ export function useAccionesDeGrupo({
           text: t('group_detail.expel_confirm'),
           style: 'destructive',
           onPress: () => {
+            // El traspaso de otro puede haber llegado con el aviso abierto.
+            if (rechazaAltas(group.id, currentUser.id, t)) return;
             if (expulsar(group.id, uid) === 'ok') hapticExito();
           },
         },

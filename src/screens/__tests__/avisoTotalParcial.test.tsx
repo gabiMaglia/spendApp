@@ -101,6 +101,16 @@ describe('Personal (T-351)', () => {
     expect(render(<PersonalScreen />).queryByText('fx.partial_title')).toBeNull();
   });
 
+  it('con la pestaña sin foco no salta encima de otra pantalla (T-381)', async () => {
+    const navegacion = { isFocused: () => false, addListener: () => () => {} };
+    const r = render(
+      <NavigationContext.Provider value={navegacion as never}><PersonalScreen /></NavigationContext.Provider>,
+    );
+    await waitFor(() => expect(cotizar).toHaveBeenCalled());
+    await act(async () => {});
+    expect(r.queryByTestId('unconverted-USD')).toBeNull();
+  });
+
   it('si la cotización no llega, avisa', async () => {
     const r = render(<PersonalScreen />);
     expect(await r.findByTestId('unconverted-USD')).toBeTruthy();
