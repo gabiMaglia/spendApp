@@ -20,6 +20,7 @@ import {
 } from './groupKeyOffers';
 import { avisarConflictoDeClave } from './keyConflictNotice';
 import { admit, entregasDiferidas } from './inviteAdmit';
+import { reintentarPendientes } from './entregaDeClave';
 import { enviarUnaVez, anotarFrenoPorRitmo } from './enviarUnaVez';
 
 /** T-138-bis: ver `processAllInvites`. */
@@ -143,7 +144,9 @@ async function enviarReclamo(invite: GroupInvite, me: User, deviceId: string): P
  */
 export async function processInvite(invite: GroupInvite, deviceId: string): Promise<string[]> {
   const me = useAuthStore.getState().currentUser;
-  if (!me || isInviteExpired(invite)) return [];
+  // T-356: vencida, quien ya pidió entrar sigue mirando; la clave puede llegar tarde.
+  const pedidoMio = () => listPendingJoins().some(i => i.token === invite.token && i.claimSentBy === me?.id);
+  if (!me || (isInviteExpired(invite) && !pedidoMio())) return [];
 
   let topic: string;
   try {
@@ -163,7 +166,7 @@ export async function processInvite(invite: GroupInvite, deviceId: string): Prom
     try {
       const claim = await openClaim(invite.token, envelope.payload);
       if (claim) {
-        if (!await admit(claim, invite, topic, deviceId, me.id)) continue;
+        if (!await admit(claim, invite, deviceId, me.id)) continue;
         continue;
       }
 
@@ -285,11 +288,12 @@ export async function processAllInvites(deviceId: string): Promise<string[]> {
 }
 
 /**
- * T-347: reclamos admitidos sin entregar la clave. Se reprocesan en cada vuelta
- * del poll; el propio `admit` los saca de la lista cuando salen.
+ * T-347 / T-356: lo que quedó sin entregar, en cada vuelta del poll. Primero los
+ * reclamos que `admit` no llegó a mirar, después las claves que no salieron.
  */
 export async function reintentarEntregas(deviceId: string): Promise<void> {
   for (const invite of entregasDiferidas()) {
     await withTimeout(processInvite(invite, deviceId), INVITE_TIMEOUT_MS, []);
   }
+  await reintentarPendientes(deviceId);
 }

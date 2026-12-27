@@ -203,6 +203,14 @@ function escribirPendientes(key: string, all: Pendiente[]): void {
 }
 
 /**
+ * T-356: un pedido que salió puede recibir la clave después de vencido el link.
+ * Se lo sigue esperando mientras el buzón conserva sobres (30 días).
+ */
+function esperaClave(i: Pendiente): boolean {
+  return Boolean(i.claimSentBy) && i.expiresAt > Date.now() - 30 * 24 * 60 * 60_000;
+}
+
+/**
  * T-316: se guarda justo antes de mandar, así que queda «sin enviar» salvo que
  * ya haya salido alguna vez (incluye las de versiones anteriores, sin marca, en
  * cuanto se reintentan). Las vencidas sin enviar se conservan hasta que se
@@ -211,7 +219,7 @@ function escribirPendientes(key: string, all: Pendiente[]): void {
 function guardarPendiente<T extends Pendiente>(key: string, invite: T, extra?: (previa?: T) => Partial<T>): void {
   const all = readScopedJson<T[]>(key, []);
   const previa = all.find(i => i.token === invite.token);
-  const vivas = all.filter(i => (i.expiresAt > Date.now() || i.claimUnsent) && i.token !== invite.token);
+  const vivas = all.filter(i => (i.expiresAt > Date.now() || i.claimUnsent || esperaClave(i)) && i.token !== invite.token);
   const marca = { claimUnsent: !previa?.claimSentBy, claimSentBy: previa?.claimSentBy };
   escribirPendientes(key, [...vivas, { ...invite, ...marca, ...extra?.(previa) }]);
 }
@@ -234,7 +242,8 @@ export const sacarJoinsVencidosSinEnviar = () => sacarVencidosSinEnviar<GroupInv
 export const sacarContactosVencidosSinEnviar = () => sacarVencidosSinEnviar<ContactInvite>(K_CONTACT_PENDING);
 
 export function listPendingJoins(): GroupInvite[] {
-  return readScopedJson<GroupInvite[]>(K_PENDING, []).filter(i => i.expiresAt > Date.now());
+  return readScopedJson<(GroupInvite & Pendiente)[]>(K_PENDING, [])
+    .filter(i => i.expiresAt > Date.now() || esperaClave(i));
 }
 
 /** Se llama al adoptar la clave: el ingreso ya no está pendiente. */

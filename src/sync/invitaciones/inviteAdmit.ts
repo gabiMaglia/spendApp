@@ -1,20 +1,20 @@
 import { useUserStore } from '@/src/store/userStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
-import { ensureIdentity, ensureWrapKeypair, findInviteToken, markInviteClaimed } from '@/src/store/identityStore';
-import { publishNow } from '@/src/sync/motor/agendaDePublicacion';
+import { findInviteToken, markInviteClaimed } from '@/src/store/identityStore';
+import { guardarEntrega, yaLeEntregueA } from '@/src/store/entregasStore';
+import { entregarClave } from './entregaDeClave';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { getPeer } from '@/src/sync/contactos/contactChannel';
-import { sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
-import { sealGrant, wrapGroupKey, type GroupInvite, type InviteClaim } from './groupInvite';
+import type { GroupInvite, InviteClaim } from './groupInvite';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { recordError } from '@/src/services/errorLog';
 import { announceInviteFull } from '@/src/services/notifications';
 import { admiteUnMiembroMas } from '@/src/sync/nucleo/topes';
 import { conAlta } from '@/src/algorithms/roster';
 
-/** Reclamos cuya clave quedó sin entregar (T-347). En memoria: el arranque reprocesa todo. */
+/** Reclamos sin admitir por no haber podido leer el grupo (T-354). En memoria: el arranque reprocesa todo. */
 const diferidas = new Map<string, GroupInvite>();
 export const entregasDiferidas = (): GroupInvite[] => [...diferidas.values()];
 
@@ -33,7 +33,6 @@ export const entregasDiferidas = (): GroupInvite[] => [...diferidas.values()];
 export async function admit(
   claim: InviteClaim,
   invite: GroupInvite,
-  topic: string,
   deviceId: string,
   myUserId: string,
 ): Promise<boolean> {
@@ -74,7 +73,8 @@ export async function admit(
   // link no puede fabricar una entrega válida porque no la tiene.
   const record = useGroupKeyStore.getState().getKey(claim.groupId);
   const group = useGroupStore.getState().getById(claim.groupId);
-  if (!record || !group || group.isDeleted || !group.memberIds.includes(myUserId)) return false;
+  // T-357: traspasado, el grupo viejo ya no suma a nadie.
+  if (!record || !group || group.isDeleted || group.supersededByGroupId || !group.memberIds.includes(myUserId)) return false;
 
   // T-354: quien ya entró con este link y quedó afuera (expulsado o salió) no
   // vuelve por él: el reclamo sigue en el buzón y se relee. Necesita uno nuevo.
@@ -118,7 +118,10 @@ export async function admit(
       actual.claimedWrapKey !== undefined &&
       actual.claimedWrapKey.toLowerCase() === claim.wrapPublicKey.toLowerCase();
 
-    if (!esReintentoDelMismoReclamante) {
+    // T-356: la wrap a la que ya le entregué por un link vale igual que la
+    // pinneada: es quien pidió entonces, con un link nuevo porque no le llegó.
+    if (!esReintentoDelMismoReclamante
+      && !yaLeEntregueA(group.id, claim.userId, claim.wrapPublicKey, claim.identityPublicKey)) {
       const pinneada = getPeer(claim.userId);
       const coincide = !!pinneada?.wrapPublicKey && !!pinneada.identityPublicKey
         && pinneada.wrapPublicKey.toLowerCase() === claim.wrapPublicKey.toLowerCase()
@@ -170,29 +173,15 @@ export async function admit(
     });
   }
 
-  // Primero el estado del grupo, después la llave para leerlo. Al revés, el
-  // invitado abriría un buzón vacío y se quedaría sin grupo.
-  // Sólo `pending_drain` retiene la clave (un respaldo restaurado recién); otro
-  // fallo, de red o de cuota, lo reintenta la cola de publicación.
-  const publicado = await publishNow(group.id);
-  if (!publicado.ok && publicado.reason === 'pending_drain') {
-    diferidas.set(invite.token, invite);
-    return false;
-  }
-
-  const wrap = ensureWrapKeypair();
-  const identity = ensureIdentity();
-
-  const sealed = await sealGrant(invite.token, {
-    groupId: group.id,
-    forUserId: claim.userId,
-    wrappedKey: wrapGroupKey(record.key, claim.wrapPublicKey, wrap.privateKey),
-    senderWrapPublicKey: wrap.publicKey,
-    grantedByIdentity: identity.publicKey,
-    epoch: record.epoch,
-    grantedAt: Date.now(),
-  }, identity.privateKey);
-
-  await sendEnvelope(topic, sealed, deviceId);
+  // T-356: se anota antes de intentar; si no sale, el poll la reintenta.
+  const entrega = {
+    ...invite,
+    userId: claim.userId,
+    wrapPublicKey: claim.wrapPublicKey,
+    identityPublicKey: claim.identityPublicKey,
+    enviada: false,
+  };
+  guardarEntrega(entrega);
+  await entregarClave(entrega, deviceId);
   return true;
 }

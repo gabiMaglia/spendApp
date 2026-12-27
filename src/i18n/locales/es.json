@@ -723,7 +723,7 @@
     "joined_body": "Te uniste a «{{group}}». Los gastos se sincronizan solos.",
     "open_group": "Ver el grupo",
     "pending_title": "Tu pedido quedó enviado",
-    "pending_body": "Falta que quien te invitó abra la app para darte acceso. Cuando pase, el grupo te va a aparecer solo — no hace falta que hagas nada más.",
+    "pending_body": "Falta que quien te invitó abra la app para darte acceso. Cuando pase, el grupo te va a aparecer solo — no hace falta que hagas nada más. Si en un día no te aparece, pedile un link nuevo.",
     "unsent_title": "Tu pedido todavía no salió",
     "unsent_body": "Se va a mandar cuando tengas conexión. Queda guardado aunque cierres la app, y si el link vence antes (48 horas) te avisamos.",
     "unsent_no_session_body": "Este teléfono todavía no pudo verificarse, así que no puede mandar tu pedido. Revisá tu conexión, o verificalo desde los ajustes de tu cuenta (el engranaje), en «Este teléfono no pudo conectarse». Queda guardado, y si el link vence antes (48 horas) te avisamos.",
