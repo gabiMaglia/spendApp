@@ -1,6 +1,7 @@
 import { readJournal, writeJournal, type DeleteJournal } from '@/src/store/deleteJournal';
 import { conservarFinales } from '@/src/store/estadoPorReponer';
-import { deleteMyAccount, deleteMyEnvelopes, sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
+import { anotarPurga } from '@/src/store/topicsPurgados';
+import { deleteMyAccount, deleteMyEnvelopes, fetchSince, sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
 import { permitirEnvio } from '@/src/sync/adaptadores/supabase/compuerta';
 import { olvidarCursor } from '@/src/sync/motor/relayEngine';
 import { recordError } from './errorLog';
@@ -23,8 +24,10 @@ import { signOutOfDirectory } from '@/src/sync/sesion/directoryAuth';
  * el medio, lo hecho no se repite.
  *
  * No se purga sin haber podido enviar antes un sobre de datos (T-395). Un topic
- * sale de la lista con la purga y la publicación hechas; cortado en el medio, el
- * reintento vuelve a purgar y publica.
+ * sale de la lista con la purga y la publicación hechas; ya purgado, el
+ * reintento sólo manda lo que falta. La cuota no es una falla: corta la pasada.
+ * Sólo tras `DIAS_CON_FALLA` días fallando con red se purga sin haber enviado
+ * (T-397): lo prometido sobre nombre y foto pesa más, y se avisa.
  */
 export function purgar(diario: DeleteJournal, puedeSeguir = async () => true): Promise<void> {
   // Una sola a la vez por diario: dos corridas publicarían el estado final dos veces.
@@ -54,6 +57,7 @@ async function purgarPendientes(
   diario: DeleteJournal, puedeSeguir: () => Promise<boolean>, vigente: () => boolean,
 ): Promise<void> {
   const sigue = async () => (await puedeSeguir()) && vigente();
+  diario.frenadoPorCuota = false;
   for (const topic of [...diario.pendientes]) {
     // Entre un topic y otro pudo cancelarse o entrar alguien.
     if (cancelados.has(claveDe(diario))) return;
@@ -62,58 +66,104 @@ async function purgarPendientes(
     const conSesion = !!diario.finales?.[topic] || diario.preparado === undefined;
     if (!(conSesion ? await puedeSeguir() : nadieMas(diario))) continue;
     if (!vigente()) return;
-    // Sin red o sin cuota, purgar le sacaría al grupo lo que nadie leyó (T-395).
-    const prueba = await publicar(diario, topic, diario.sinPerfil?.[topic]?.slice(0, 1) ?? [], sigue);
-    if (!vigente()) return;
-    if (prueba === 'sin_cuota') break;
-    if (prueba === 'pendiente') continue;
-    let r;
-    try {
-      r = await deleteMyEnvelopes(topic);
-    } catch {
-      continue;   // se reintenta después
-    }
-    if (!vigente()) return;
 
-    if (r.ok || r.reason === 'no_pledge') {
+    // Purgar de nuevo lo ya purgado repetiría lo enviado y no terminaría nunca.
+    if (!diario.vaciados?.includes(topic)) {
+      // Sin estado final no hay con qué reponer: cuenta como una falla más.
+      const armado = !diario.sinArmar?.includes(topic);
+      // Sin red o sin cuota, purgar le sacaría al grupo lo que nadie leyó (T-395).
+      const prueba = armado
+        ? await publicar(diario, topic, diario.sinPerfil?.[topic]?.slice(0, 1) ?? [], sigue)
+        : 'pendiente';
+      if (!vigente()) return;
+      if (prueba === 'sin_cuota') { diario.frenadoPorCuota = true; break; }
+      if (prueba === 'cortado') continue;
+      if (prueba === 'pendiente') {
+        await anotarFalla(diario, topic);
+        if (!vigente()) return;
+        if (!agotado(diario)) { guardar(diario); continue; }
+      }
+
+      let r;
+      try {
+        r = await deleteMyEnvelopes(topic);
+      } catch {
+        continue;   // se reintenta después
+      }
+      if (!vigente()) return;
+      if (r.ok) {
+        anotarPurga(topic);
+        diario.vaciados = [...(diario.vaciados ?? []), topic];
+        if (prueba !== 'hecho') diario.sinLimpiar = true;
+      } else if (r.reason === 'not_configured') {
+        // Sin relay configurado no hay nada que purgar y reintentar cada topic es
+        // ruido: se corta la fase entera y todo queda pendiente.
+        break;
+      } else if (r.reason !== 'no_pledge') {
+        await anotarFalla(diario, topic);
+        guardar(diario);
+        continue;
+      }
       // `no_pledge`: este aparato no tiene con qué probar que escribió eso
       // (reinstalación, sobres anteriores a T-088). Reintentarlo no lo arregla:
       // lo levanta el TTL de 30 días.
-      const envio = await publicar(diario, topic, diario.finales?.[topic] ?? [], sigue);
-      if (!vigente()) return;
-      // Con la cuota agotada no se sigue: purgar sin poder reponer deja al grupo sin nada.
-      if (envio === 'sin_cuota') break;
-      if (envio === 'pendiente') continue;
-      quitar(diario, topic);
-      if (r.ok) diario.purgados += 1;
-    } else if (r.reason === 'not_configured') {
-      // Sin relay configurado no hay nada que purgar y reintentar cada topic es
-      // ruido: se corta la fase entera y todo queda pendiente.
-      break;
     }
-    // 'network' ⇒ queda pendiente y se reintenta al arrancar.
 
+    const envio = await publicar(diario, topic, diario.finales?.[topic] ?? [], sigue,
+      () => {
+        // La corrida colgada que vuelve no pisa lo que anotó la nueva (T-352).
+        if (!vigente()) return;
+        diario.finales![topic] = diario.finales![topic]!.slice(1);
+        guardar(diario);
+      });
+    if (!vigente()) return;
+    // Con la cuota agotada no se sigue: purgar sin poder reponer deja al grupo sin nada.
+    if (envio === 'sin_cuota') { diario.frenadoPorCuota = true; break; }
+    if (envio === 'pendiente') await anotarFalla(diario, topic);
+    if (envio !== 'hecho') { guardar(diario); continue; }
+    if (diario.vaciados?.includes(topic)) diario.purgados += 1;
+    quitar(diario, topic);
     guardar(diario);
   }
   guardar(diario);
 }
 
+/** `'cortado'`: cambió quién está adentro; no es una falla del envío. */
 async function publicar(
   diario: DeleteJournal, topic: string, sobres: string[], puedeSeguir: () => Promise<boolean>,
-): Promise<'hecho' | 'pendiente' | 'sin_cuota'> {
+  alEnviar?: () => void,
+): Promise<'hecho' | 'pendiente' | 'sin_cuota' | 'cortado'> {
   for (const sobre of sobres) {
     // Antes de CADA envío: entre uno y otro puede cambiar la sesión.
-    if (!(await puedeSeguir())) return 'pendiente';
+    if (!(await puedeSeguir())) return 'cortado';
     try {
       // Sin compactar (los pedazos no se reemplazan entre sí) y sin timbre push.
       const r = await permitirEnvio(() => sendEnvelope(topic, sobre, diario.emisor ?? '', false, undefined, undefined, false));
-      if (r.ok || r.reason === 'too_large') continue;
-      return r.reason === 'rate_limited' ? 'sin_cuota' : 'pendiente';
+      if (!r.ok && r.reason !== 'too_large') return r.reason === 'rate_limited' ? 'sin_cuota' : 'pendiente';
     } catch {
       return 'pendiente';
     }
+    alEnviar?.();
   }
   return 'hecho';
+}
+
+/** Días distintos fallando con red a partir de los cuales se deja de esperar. */
+export const DIAS_CON_FALLA = 7;
+
+const agotado = (d: DeleteJournal) => (d.diasConFalla?.length ?? 0) >= DIAS_CON_FALLA;
+
+/**
+ * Sin red no se gasta plazo: el día sólo cuenta si leer el buzón sí anda. No
+ * abrir la app tampoco lo gasta, porque se cuentan días con un intento fallido.
+ */
+async function anotarFalla(diario: DeleteJournal, topic: string): Promise<void> {
+  const dia = Math.floor(Date.now() / 86_400_000);
+  if (diario.diasConFalla?.includes(dia)) return;
+  try {
+    const lectura = await fetchSince(topic, Number.MAX_SAFE_INTEGER);
+    if (lectura.ok) diario.diasConFalla = [...(diario.diasConFalla ?? []), dia];
+  } catch { /* sin lectura no hay prueba de red: no cuenta */ }
 }
 
 function quitar(diario: DeleteJournal, topic: string): void {
@@ -155,6 +205,7 @@ export function guardar(diario: DeleteJournal): void {
  */
 export function abandonar(diario: DeleteJournal, porque: string): void {
   conservarFinales(diario);
+  if (diario.pendientes.some(t => !diario.vaciados?.includes(t))) diario.sinLimpiar = true;
   diario.pendientes = [];
   delete diario.finales;
   delete diario.sinPerfil;
@@ -210,7 +261,7 @@ const MAX_INTENTOS_SIN_SESION = 5;
 /** La respuesta de Auth a un token de un usuario ya borrado (no la de «falta la función»). */
 const USUARIO_INEXISTENTE = /user_not_found|user from sub claim in jwt does not exist|user not found/i;
 
-/** Pasado esto, la cuenta del servidor se borra aunque no se haya publicado todo. */
+/** Pasado esto, sin la sesión de quien borró, se deja de esperarla. */
 export const PLAZO_BORRADO_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
@@ -241,12 +292,14 @@ export async function completarEnServidor(diario: DeleteJournal, presupuestoMs: 
 
 /** `true` si la cuenta del servidor quedó resuelta en esta llamada. */
 export async function borrarCuentaSiToca(diario: DeleteJournal): Promise<boolean> {
-  const vencido = Date.now() - diario.startedAt >= PLAZO_BORRADO_MS;
-  // Sin relay no hay nada que publicar primero.
-  if (diario.pendientes.length > 0 && !vencido && isRelayConfigured()) return false;
+  // Sin relay no hay nada que publicar primero. Lo frenado por cuota siempre espera.
+  const esperar = !!diario.frenadoPorCuota || !agotado(diario);
+  if (diario.pendientes.length > 0 && esperar && isRelayConfigured()) return false;
   if ((await duenioDeLaSesion(diario)) !== 'propia') return false;
   if (!(await borrarCuentaDelServidor(diario))) return false;
-  if (vencido && diario.pendientes.length > 0) abandonar(diario, 'plazo vencido con envíos pendientes');
+  // Sin relay (sólo builds sin buzón) no hay fallas que contar: vale el plazo.
+  const sinBuzon = !isRelayConfigured() && Date.now() - diario.startedAt >= PLAZO_BORRADO_MS;
+  if (diario.pendientes.length > 0 && (!esperar || sinBuzon)) abandonar(diario, 'sin poder publicar lo pendiente');
   return true;
 }
 

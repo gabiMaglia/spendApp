@@ -8,12 +8,16 @@ import type { DeleteJournal } from '@/src/store/deleteJournal';
  */
 const storage = createSecureStorage('auth');
 const KEY = 'acct::por_reponer';
+/** Como el buzón: pasados 30 días se deja de intentar y no queda nada anotado. */
+const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type PorReponer = {
   accountId: string;
   topic: string;
   emisor: string;
   sobres: string[];
+  /** Cuándo se pidió el borrado. */
+  desde: number;
   /** Qué sale en vez de `sobres` (con «Cuenta borrada») si esa cuenta volvió. */
   siVuelve?: string[];
 };
@@ -21,7 +25,10 @@ export type PorReponer = {
 export function leerPorReponer(): PorReponer[] {
   try {
     const v: unknown = JSON.parse(storage.getString(KEY) ?? '[]');
-    return Array.isArray(v) ? (v as PorReponer[]).filter(d => Array.isArray(d?.sobres)) : [];
+    if (!Array.isArray(v)) return [];
+    const vigentes = (v as PorReponer[]).filter(d => Array.isArray(d?.sobres) && Date.now() - d.desde < TTL_MS);
+    if (vigentes.length < v.length) guardarLista(vigentes);
+    return vigentes;
   } catch {
     return [];
   }
@@ -49,6 +56,7 @@ export function conservarFinales(diario: DeleteJournal, volvio = false): void {
       accountId: diario.accountId,
       topic,
       emisor: diario.emisor ?? '',
+      desde: diario.startedAt,
       sobres: volvio ? datos ?? sobres : sobres,
       siVuelve: volvio ? undefined : datos,
     });

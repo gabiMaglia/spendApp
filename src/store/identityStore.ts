@@ -1,4 +1,5 @@
 import * as Crypto from 'expo-crypto';
+import { syncedNow } from '@/src/utils/syncedClock';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped } from '@/src/store/userScope';
@@ -138,12 +139,12 @@ export function olvidarIdentidadDelAparato(): void {
 export function saveInvite(invite: GroupInvite): void {
   const all = readScopedJson<GroupInvite[]>(K_INVITES, []);
   // Se purgan las vencidas al guardar: sin esto la lista crece para siempre.
-  const vivas = all.filter(i => i.expiresAt > Date.now() && i.token !== invite.token);
+  const vivas = all.filter(i => i.expiresAt > syncedNow() && i.token !== invite.token);
   writeScoped(storage, K_INVITES, JSON.stringify([...vivas, invite]));
 }
 
 export function listInvites(): GroupInvite[] {
-  return readScopedJson<GroupInvite[]>(K_INVITES, []).filter(i => i.expiresAt > Date.now());
+  return readScopedJson<GroupInvite[]>(K_INVITES, []).filter(i => i.expiresAt > syncedNow());
 }
 
 /** T-314: una invitación vence antes que sus sobres, que viven 30 días en el buzón. */
@@ -207,7 +208,7 @@ function escribirPendientes(key: string, all: Pendiente[]): void {
  * Se lo sigue esperando mientras el buzón conserva sobres (30 días).
  */
 function esperaClave(i: Pendiente): boolean {
-  return Boolean(i.claimSentBy) && i.expiresAt > Date.now() - BUZON_TTL_MS;
+  return Boolean(i.claimSentBy) && i.expiresAt > syncedNow() - BUZON_TTL_MS;
 }
 
 /**
@@ -219,7 +220,7 @@ function esperaClave(i: Pendiente): boolean {
 function guardarPendiente<T extends Pendiente>(key: string, invite: T, extra?: (previa?: T) => Partial<T>): void {
   const all = readScopedJson<T[]>(key, []);
   const previa = all.find(i => i.token === invite.token);
-  const vivas = all.filter(i => (i.expiresAt > Date.now() || i.claimUnsent || esperaClave(i)) && i.token !== invite.token);
+  const vivas = all.filter(i => (i.expiresAt > syncedNow() || i.claimUnsent || esperaClave(i)) && i.token !== invite.token);
   const marca = { claimUnsent: !previa?.claimSentBy, claimSentBy: previa?.claimSentBy };
   escribirPendientes(key, [...vivas, { ...invite, ...marca, ...extra?.(previa) }]);
 }
@@ -231,7 +232,7 @@ function marcarEnviado(key: string, token: string, userId: string): void {
 
 function sacarVencidosSinEnviar<T extends Pendiente>(key: string): T[] {
   const all = readScopedJson<T[]>(key, []);
-  const vencidas = all.filter(i => i.claimUnsent && i.expiresAt <= Date.now());
+  const vencidas = all.filter(i => i.claimUnsent && i.expiresAt <= syncedNow());
   if (vencidas.length > 0) escribirPendientes(key, all.filter(i => !vencidas.includes(i)));
   return vencidas;
 }
@@ -243,7 +244,7 @@ export const sacarContactosVencidosSinEnviar = () => sacarVencidosSinEnviar<Cont
 
 export function listPendingJoins(): GroupInvite[] {
   return readScopedJson<(GroupInvite & Pendiente)[]>(K_PENDING, [])
-    .filter(i => i.expiresAt > Date.now() || esperaClave(i));
+    .filter(i => i.expiresAt > syncedNow() || esperaClave(i));
 }
 
 /** Se llama al adoptar la clave: el ingreso ya no está pendiente. */
@@ -267,7 +268,7 @@ type JoinUsado = GroupInvite & { bajaPrevia?: number };
  */
 export function marcarJoinUsado(invite: GroupInvite, bajaPrevia: number): void {
   const vivas = readScopedJson<JoinUsado[]>(K_USED_JOINS, [])
-    .filter(i => i.expiresAt > Date.now() && i.token !== invite.token);
+    .filter(i => i.expiresAt > syncedNow() && i.token !== invite.token);
   writeScoped(storage, K_USED_JOINS, JSON.stringify([...vivas, { ...invite, bajaPrevia }]));
 }
 

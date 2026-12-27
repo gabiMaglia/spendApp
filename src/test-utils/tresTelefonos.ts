@@ -14,7 +14,7 @@ import { usePersonalStore } from '@/src/store/personalStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { useGroupKeyStore, groupKeyBytes } from '@/src/store/groupKeyStore';
 import { deriveTopic } from '@/src/sync/nucleo/envelopeCrypto';
-import { flushScopedWrites, discardScopedWrites } from '@/src/store/userScope';
+import { flushScopedWrites, discardScopedWrites, liberarScope } from '@/src/store/userScope';
 import { olvidarGeneraciones } from '@/src/sync/motor/pendingDrain';
 import { olvidarVersionesDePublicacion } from '@/src/sync/motor/publicacionPendiente';
 import {
@@ -47,7 +47,7 @@ export const ID = {
 type Quien = keyof typeof ID;
 
 export const usuario = (id: string, name = id) =>
-  ({ id, name, email: '', authProvider: 'guest' as const, createdAt: 1, updatedAt: 1, isDeleted: false });
+  ({ id, name, email: '', authProvider: 'google' as const, createdAt: 1, updatedAt: 1, isDeleted: false });
 
 type Foto = Map<string, Map<string, { s?: string; b?: boolean }>>;
 const fotos = new Map<string, Foto>();
@@ -91,6 +91,14 @@ export function en(x: Quien) {
   hidratar();
 }
 
+/** Otra cuenta entra en el mismo teléfono: mismo aparato, otro scope. */
+export function cambiarCuenta(x: Quien) {
+  parar(); flushScopedWrites();
+  liberarScope(ID[x]);
+  useAuthStore.setState({ currentUser: usuario(ID[x], nombres.get(ID[x])) });
+  hidratar();
+}
+
 /** Abrir la app: arranque completo y reintentos de publicación. */
 export async function abrir() {
   __resetReenvioClaves();
@@ -122,14 +130,14 @@ export function gasto() {
   return desc;
 }
 
-function contactos(x: Quien, y: Quien) {
+export function contactos(x: Quien, y: Quien) {
   en(x); const cx = myContactCard()!;
   en(y); const cy = myContactCard()!;
   savePeerFromCard(cx.userId, { secret: cx.contactSecret, wrapPublicKey: cx.wrapPublicKey, identityPublicKey: cx.identityPublicKey });
   en(x); savePeerFromCard(cy.userId, { secret: cy.contactSecret, wrapPublicKey: cy.wrapPublicKey, identityPublicKey: cy.identityPublicKey });
 }
 
-async function sumarPorContacto(x: Quien) {
+export async function sumarPorContacto(x: Quien) {
   useGroupStore.getState().updateGroup(G, { miembros: conAlta(grupo()!, ID[x], syncedNow()).miembros });
   await announceGroupToContacts(G);
   await esperarCola();
@@ -139,7 +147,7 @@ async function sumarPorContacto(x: Quien) {
 export async function grupoConGastoSinLeer(nombreDeA: string) {
   parar(); discardScopedWrites(); actual = ''; fotos.clear(); nombres.set(ID.A, nombreDeA); trabajos.length = 0;
   useAuthStore.setState({ currentUser: null }); poner(undefined);
-  Object.assign(M, { box: [], seq: 0, falla: null, cortarAlPurgar: false, purgaDe: ID.A });
+  Object.assign(M, { box: [], seq: 0, falla: null, cortarAlPurgar: false, purgaFalla: false, intentos: 0, cupo: Infinity, cuentasBorradas: 0, purgaDe: ID.A });
   en('A');
   useUserStore.getState().mergeUsers([usuario(ID.A, nombreDeA)]);
   const temaDelGrupo = () => deriveTopic(groupKeyBytes(G)!, useGroupKeyStore.getState().keys[0]!.epoch);

@@ -1,3 +1,4 @@
+import { syncedNow } from '@/src/utils/syncedClock';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import * as Crypto from 'expo-crypto';
 import { enlaceCompacto, enlaceCompartible, rutaDeEnlace } from '@/src/utils/appLink';
@@ -107,7 +108,8 @@ export function createInvite(
   groupId: string,
   groupName: string,
   inviterPublicKey: string,
-  now: number = Date.now(),
+  // Hora corregida: se compara con las bajas del roster, que también lo están.
+  now: number = syncedNow(),
 ): GroupInvite {
   return {
     groupId,
@@ -184,7 +186,7 @@ export function inviteCreadaEn(invite: GroupInvite): number {
   return invite.expiresAt - INVITE_TTL_MS;
 }
 
-export function isInviteExpired(invite: GroupInvite, now: number = Date.now()): boolean {
+export function isInviteExpired(invite: GroupInvite, now: number = syncedNow()): boolean {
   return now > invite.expiresAt;
 }
 

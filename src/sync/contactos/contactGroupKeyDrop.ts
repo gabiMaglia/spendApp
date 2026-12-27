@@ -55,22 +55,16 @@ function dropPayload(d: Omit<GroupKeyDrop, 'kind' | 'signature'>): string {
   return [d.groupId, d.fromUserId, d.forUserId, d.wrappedKey, d.senderWrapPublicKey, d.epoch].join('|');
 }
 
+type FalloDeArmado = { ok: false; reason: 'no_data' | 'invalid_key' | 'network'; detail?: string };
+
 /**
- * Le manda a un contacto la clave de un grupo — versión que expone el motivo
- * del fallo (T-147 D4, ronda 2).
- *
- * `{ ok: false, reason: 'no_data' }` si no lo conocemos lo suficiente (sin
- * buzón o sin su pública) o si no tenemos la clave: en esos casos no hay nada
- * que entregar y reintentarlo no cambiaría nada. El resto de las razones son
- * las de `sendEnvelope` (`relay.ts`) — en particular `rate_limited`, que
- * `relayQueue` sabe reintentar solo (antes se perdía: `sendGroupKey` sólo
- * devolvía `boolean` y el motivo se descartaba).
+ * La entrega sellada y el buzón al que va, sin mandarla (borrar la cuenta la
+ * guarda para después de purgar, T-398).
  */
-export async function sendGroupKeyResultado(
+export async function armarEntregaDeClave(
   peerUserId: string,
   group: { id: string; name: string },
-  deviceId: string,
-): Promise<SendResult | { ok: false; reason: 'no_data' | 'invalid_key'; detail?: string }> {
+): Promise<{ ok: true; topic: string; sobre: string } | FalloDeArmado> {
   const me = useAuthStore.getState().currentUser;
   const peer = getPeer(peerUserId);
   const record = useGroupKeyStore.getState().getKey(group.id);
@@ -110,9 +104,34 @@ export async function sendGroupKeyResultado(
 
     const topic = await deriveContactTopic(peer.secret);
     const sealed = sealEnvelope(await contactKey(peer.secret), JSON.stringify(drop));
-    return await sendEnvelope(topic, sealed, deviceId);
+    return { ok: true, topic, sobre: sealed };
   } catch (e) {
     if (e instanceof RangeError) return { ok: false, reason: 'invalid_key', detail: String(e) };
+    return { ok: false, reason: 'network', detail: String(e) };
+  }
+}
+
+/**
+ * Le manda a un contacto la clave de un grupo — versión que expone el motivo
+ * del fallo (T-147 D4, ronda 2).
+ *
+ * `{ ok: false, reason: 'no_data' }` si no lo conocemos lo suficiente (sin
+ * buzón o sin su pública) o si no tenemos la clave: en esos casos no hay nada
+ * que entregar y reintentarlo no cambiaría nada. El resto de las razones son
+ * las de `sendEnvelope` (`relay.ts`) — en particular `rate_limited`, que
+ * `relayQueue` sabe reintentar solo (antes se perdía: `sendGroupKey` sólo
+ * devolvía `boolean` y el motivo se descartaba).
+ */
+export async function sendGroupKeyResultado(
+  peerUserId: string,
+  group: { id: string; name: string },
+  deviceId: string,
+): Promise<SendResult | { ok: false; reason: 'no_data' | 'invalid_key'; detail?: string }> {
+  const entrega = await armarEntregaDeClave(peerUserId, group);
+  if (!entrega.ok) return entrega;
+  try {
+    return await sendEnvelope(entrega.topic, entrega.sobre, deviceId);
+  } catch (e) {
     return { ok: false, reason: 'network', detail: String(e) };
   }
 }

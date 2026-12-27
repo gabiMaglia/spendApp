@@ -2,17 +2,25 @@ import { useAuthStore } from '@/src/store/authStore';
 import type { User } from '@/src/types/models';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useGroupStore } from '@/src/store/groupStore';
+import { esYo, mismaPersona } from '@/src/store/identityAlias';
+import { conAlta } from '@/src/algorithms/roster';
+import { syncedNow, SKEW_WARN_MS } from '@/src/utils/syncedClock';
 import { miBajaEn } from './miBaja';
-import { mismaPersona } from '@/src/store/identityAlias';
 import {
   ensureIdentity, ensureWrapKeypair,
   savePendingJoin, removePendingJoin, listInvites, listPendingJoins, marcarJoinEnviado,
-  msDesdePrimerReclamo, marcarJoinUsado, removePendingJoinsDeGrupo,
+  msDesdePrimerReclamo, marcarJoinUsado, removePendingJoinsDeGrupo, joinYaUsado, bajaAlCanjear,
 } from '@/src/store/identityStore';
+import { anotarEntradaPorLink, releerPorMiCuenta, meFui } from '@/src/sync/contactos/llegadas';
+import { salidasPendientes } from '@/src/sync/motor/publicacionPendiente';
+import { publishNow } from '@/src/sync/motor/agendaDePublicacion';
+import { ejecutarGanchoPostSync } from '@/src/sync/motor/ganchoPostSync';
+import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
+import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { sendEnvelope, fetchSince } from '@/src/sync/adaptadores/supabase/relay';
 import {
   deriveInviteTopic, sealClaim, openClaim, openGrant,
-  unwrapGroupKey, isInviteExpired,
+  unwrapGroupKey, isInviteExpired, inviteCreadaEn,
   type GroupInvite, type InviteClaim, type InviteGrant,
 } from './groupInvite';
 import { withTimeout } from '@/src/utils/withTimeout';
@@ -85,9 +93,11 @@ const MAX_ENVELOPES = 50;
  * `true` si está en el buzón. Con `false`, o quedó pendiente (lo reintenta
  * `reclamosPendientes`) o no puede salir nunca y no queda guardado.
  */
-export function publishClaim(invite: GroupInvite, deviceId: string): Promise<boolean> {
+export async function publishClaim(invite: GroupInvite, deviceId: string): Promise<boolean> {
   const me = useAuthStore.getState().currentUser;
-  if (!me || isInviteExpired(invite)) return Promise.resolve(false);
+  if (!me || isInviteExpired(invite)) return false;
+  // T-382: fuera del límite del envío; una lectura lenta no es un pedido fallido.
+  if (await withTimeout(releerSiVuelvo(invite), INVITE_TIMEOUT_MS, false)) return true;
   return enviarUnaVez(`g:${me.id}:${invite.token}`, () => enviarReclamo(invite, me, deviceId));
 }
 
@@ -115,6 +125,10 @@ async function enviarReclamo(invite: GroupInvite, me: User, deviceId: string): P
   const sigoSiendoYo = () => useAuthStore.getState().currentUser?.id === me.id;
 
   try {
+    // T-382: mi salida sin publicar sale antes que el pedido. Si llegara después
+    // de que me admitan, le ganaría al alta y quedaba afuera.
+    if (!await completarMiSalida(invite)) return false;
+    if (cerrarSiYaEstoy(invite)) return true;
     const topic = await deriveInviteTopic(invite.token);
     const sobre = await sealClaim(invite.token, claim);
     if (!sigoSiendoYo()) return false;
@@ -127,6 +141,57 @@ async function enviarReclamo(invite: GroupInvite, me: User, deviceId: string): P
   } catch {
     return false;
   }
+}
+
+/**
+ * T-382: el link es de antes de que yo quedara afuera, así que no me devuelve.
+ * El margen cubre links de la 1.0.9, sellados con el reloj crudo de quien
+ * invita; admitir o no sigue siendo cosa de quien invita.
+ */
+function linkAnteriorAMiBaja(invite: GroupInvite): boolean {
+  const baja = miBajaEn(useGroupStore.getState().getById(invite.groupId));
+  return baja > inviteCreadaEn(invite) + SKEW_WARN_MS || (joinYaUsado(invite.token) && baja > bajaAlCanjear(invite.token));
+}
+
+/** Si el grupo ya me cuenta adentro, el link no tiene nada más que pedir. */
+function cerrarSiYaEstoy(invite: GroupInvite): boolean {
+  const grupo = useGroupStore.getState().getById(invite.groupId);
+  // Sin la clave el link sigue haciendo falta.
+  if (!grupo?.memberIds.some(esYo) || !useGroupKeyStore.getState().getKey(invite.groupId)) return false;
+  marcarJoinUsado(invite, miBajaEn(grupo));
+  removePendingJoinsDeGrupo(invite.groupId);
+  resolveJoinStalled(invite.token);
+  return true;
+}
+
+/**
+ * T-382: con un link posterior a mi baja y la clave en la mano, releo sin
+ * esperar a nadie: quien invita puede tenerme ya adentro y no mandar nada.
+ */
+async function releerSiVuelvo(invite: GroupInvite): Promise<boolean> {
+  const { groupId } = invite;
+  if (!useGroupKeyStore.getState().getKey(groupId) || !meFui(groupId)
+    || salidasPendientes().includes(groupId) || linkAnteriorAMiBaja(invite)) return false;
+  await releerPorMiCuenta(groupId);
+  return cerrarSiYaEstoy(invite);
+}
+
+/** `true` si no me queda ninguna salida de este grupo por publicar. */
+async function completarMiSalida(invite: GroupInvite): Promise<boolean> {
+  const { groupId } = invite;
+  if (!salidasPendientes().includes(groupId)) return true;
+  // Trabada por la compuerta de T-089, primero hay que leer.
+  if (estaPendienteDeDrenaje(groupId)) await drainNow(groupId);
+  const r = await publishNow(groupId);
+  // Una salida que no entra en un sobre no sale nunca: nadie la vio, se deshace.
+  const grupo = useGroupStore.getState().getById(groupId);
+  const me = useAuthStore.getState().currentUser;
+  if (!r.ok && r.reason === 'too_large' && grupo && me && !linkAnteriorAMiBaja(invite)) {
+    useGroupStore.getState().updateGroup(groupId, { miembros: conAlta(grupo, me.id, syncedNow()).miembros });
+  }
+  // Por el gancho: importar `salirDelGrupo` mete la canonicalización en el sobre.
+  await ejecutarGanchoPostSync();
+  return !salidasPendientes().includes(groupId);
 }
 
 /**
@@ -187,7 +252,8 @@ export async function processInvite(invite: GroupInvite, deviceId: string): Prom
   // cerrar el ingreso.
   if (!adoptados.includes(invite.groupId)) {
     const esperando = msDesdePrimerReclamo(invite.token);
-    if (esperando !== null && esperando >= JOIN_STALL_NOTICE_AFTER_MS) {
+    // Pude haber entrado sin entrega (releyendo): ahí no hay demora que avisar.
+    if (esperando !== null && !cerrarSiYaEstoy(invite) && esperando >= JOIN_STALL_NOTICE_AFTER_MS) {
       void announceJoinStalled(invite.groupId, invite.groupName, invite.token);
     }
   }
@@ -196,7 +262,7 @@ export async function processInvite(invite: GroupInvite, deviceId: string): Prom
 }
 
 /**
- * Lado del que entra: abre la clave y la adopta. `true` si adoptó algo nuevo.
+ * Lado del que entra: abre la clave y la adopta. `true` si acaba de entrar.
  *
  * T-136 · ADR-013: si ya hay clave local y vino de CONTACTO, un grant con otra
  * clave no se cierra en silencio — queda como oferta de la invitación y se
@@ -228,15 +294,22 @@ async function redeem(grant: InviteGrant, invite: GroupInvite, myUserId: string)
       });
       if (nueva) await avisarConflictoDeClave(grant.groupId, invite.groupName);
     }
+    // T-382: la misma clave y mi copia me da por fuera: me volvieron a admitir.
+    // Una entrega de un link canjeado antes de la baja es vieja y no cuenta.
+    const baja = miBajaEn(useGroupStore.getState().getById(grant.groupId));
+    const viejo = linkAnteriorAMiBaja(invite);
+    const vuelvo = !viejo && clave?.toLowerCase() === local.key.toLowerCase() && meFui(grant.groupId);
+    if (vuelvo) await anotarEntradaPorLink(grant.groupId);
     // El ingreso por link está cerrado: o ya la teníamos, o decide el usuario
     // desde el aviso.
-    marcarJoinUsado(invite, miBajaEn(useGroupStore.getState().getById(grant.groupId)));
+    // Un link gastado no se vuelve a marcar: eso lo revivía.
+    if (!viejo) marcarJoinUsado(invite, baja);
     removePendingJoin(invite.token);
     // T-172 (ítem 2, ronda 2/5): el ingreso cerró bien, así que un aviso de
     // demora que hubiera salido para este token queda contradiciendo un
     // ingreso exitoso si no se retira acá.
     resolveJoinStalled(invite.token);
-    return false;
+    return vuelvo;
   }
 
   if (!clave) return false;
@@ -255,6 +328,7 @@ async function redeem(grant: InviteGrant, invite: GroupInvite, myUserId: string)
   useGroupKeyStore.getState().adoptKeys([
     { groupId: grant.groupId, key: clave, epoch: grant.epoch },
   ]);
+  await anotarEntradaPorLink(grant.groupId);
   marcarJoinUsado(invite, miBajaEn(useGroupStore.getState().getById(grant.groupId)));
   removePendingJoinsDeGrupo(grant.groupId);
   // T-172 (ítem 2, ronda 2/5): mismo motivo que arriba — el ingreso acaba de

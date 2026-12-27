@@ -695,7 +695,9 @@
     "next": "Next: {{date}}",
     "cancel_title": "Stop repeating “{{desc}}”?",
     "cancel_body_personal": "Any overdue expenses are added first. After that no more will be created. The ones already created are not deleted.",
+    "cancel_body_personal_al_dia": "No more expenses will be created. The ones already created are not deleted.",
     "cancel_body_group": "It stops for the whole group. Any overdue expenses are added first; after that no more will be created. The ones already created are not deleted.",
+    "cancel_body_group_al_dia": "This stops it for the whole group: no more expenses will be created. The ones already created are not deleted.",
     "error_title": "Couldn't save",
     "error_body": "Try again in a moment."
   },
@@ -835,6 +837,7 @@
     "web": "See this information on the web",
     "cancelado": "The deletion was cancelled because you signed in again: your account is still there. The data on this phone had already been deleted; in your groups you may already show up as “Deleted account”.",
     "abandonado": "We couldn't remove from the mailbox the account that was deleted from this phone because the session was lost. Its groups may not have received the notice and may keep seeing its name and photo; packets in the mailbox expire after 30 days. If it was yours and you used Google or Apple, sign in again and delete it once more; for a group to stop seeing your name, join it again before deleting.",
+    "sin_limpiar": "The account deleted from this phone is now closed, but we couldn't finish cleaning up: some groups may still see its name or photo, or may not have received the latest entries from this phone. Whatever is left in the mailbox expires after 30 days.",
     "sin_almacen": "We couldn't read this phone's storage, so we didn't go ahead with deleting the account. Close the app, open it again and try again.",
     "sin_almacen_web": "If it keeps happening, “See this information on the web” explains how to ask us to delete your server account. We can't delete what's stored on this phone."
   },

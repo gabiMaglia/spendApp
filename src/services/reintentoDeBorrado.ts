@@ -25,6 +25,10 @@ export function iniciarReintentoDeBorrado(): () => void {
         sinAlmacenDicho = true;
         return;
       }
+      if (r.aviso === 'sin_limpiar') {
+        Alert.alert(i18n.t('account_delete.row'), i18n.t('account_delete.sin_limpiar'));
+        return;
+      }
       // Claves literales: el guard de claves muertas las busca así.
       const texto = r.aviso === 'cancelado' ? i18n.t('account_delete.cancelado') : i18n.t('account_delete.abandonado');
       // Sin «tu cuenta»: cuando se abandona puede haber otra persona adentro.
