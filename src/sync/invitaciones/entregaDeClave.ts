@@ -11,7 +11,7 @@ import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { sendEnvelope } from '@/src/sync/adaptadores/supabase/relay';
 import { withTimeout } from '@/src/utils/withTimeout';
 import { BUZON_TTL_MS, deriveInviteTopic, sealGrant, wrapGroupKey } from './groupInvite';
-import { anotarFrenoPorRitmo, enPausaPorRitmo } from './enviarUnaVez';
+import { anotarFrenoPorRitmo, enPausaPorRitmo, enviarUnaVez } from './enviarUnaVez';
 
 const ENTREGA_TIMEOUT_MS = 8_000;
 
@@ -27,11 +27,23 @@ async function leerGrupo(groupId: string): Promise<boolean> {
  * La lectura va siempre primero: al abrir la app la copia local puede no saber
  * todavía que a esa persona la expulsaron desde otro teléfono.
  * `lecturas` junta las de una misma vuelta, una por grupo.
+ * T-416: el aviso de un envío puede llegar antes que su respuesta; quien pida
+ * la misma entrega mientras tanto comparte ese envío.
  */
 export async function entregarClave(
   entrega: Entrega,
   deviceId: string,
   lecturas = new Map<string, Promise<boolean>>(),
+): Promise<void> {
+  const cuenta = useAuthStore.getState().currentUser?.id;
+  const destino = `e:${cuenta}:${entrega.token}:${entrega.wrapPublicKey.toLowerCase()}`;
+  await enviarUnaVez(destino, () => mandarClave(entrega, deviceId, lecturas).then(() => true));
+}
+
+async function mandarClave(
+  entrega: Entrega,
+  deviceId: string,
+  lecturas: Map<string, Promise<boolean>>,
 ): Promise<void> {
   const cuenta = useAuthStore.getState().currentUser?.id;
   // Las entregas son por cuenta: con otra activa no se manda ni se anota nada.
@@ -75,7 +87,7 @@ export async function entregarClave(
 
   const r = await sendEnvelope(await deriveInviteTopic(entrega.token), sealed, deviceId);
   if (!sigoSiendoYo()) return;
-  if (r.ok) marcarEntregada(entrega.token);
+  if (r.ok) marcarEntregada(entrega);
   else if (r.reason === 'rate_limited') anotarFrenoPorRitmo();
 }
 

@@ -2,7 +2,7 @@ import { useUserStore } from '@/src/store/userStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { findInviteToken, markInviteClaimed } from '@/src/store/identityStore';
-import { guardarEntrega, yaLeEntregueA } from '@/src/store/entregasStore';
+import { guardarEntrega, yaLeEntregueA, yaSalio } from '@/src/store/entregasStore';
 import { entregarClave } from './entregaDeClave';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
@@ -22,9 +22,10 @@ export const entregasDiferidas = (): GroupInvite[] => [...diferidas.values()];
  * Lado del que invita: suma al que reclama y le entrega la clave (T-192:
  * salió de `inviteEngine.ts`, que le pasaba `topic`/`deviceId` — mismo código).
  *
- * Se re-entrega cada vez que se ve el reclamo, aunque ya sea miembro. Es el
- * mecanismo de reintento: si la entrega anterior se perdió, el invitado quedaría
- * esperando para siempre sin nada que la vuelva a mandar.
+ * Mientras la entrega no haya salido se reintenta cada vez que se ve el
+ * reclamo, aunque ya sea miembro. Una vez en el buzón no se repite: el invitado
+ * lo lee desde el principio, y el aviso de cada envío nos llega también a
+ * nosotros, así que repetirla se disparaba a sí misma sin fin (T-416).
  *
  * Single-use guard (T-096 · ADR-015): Re-lee el campo `claimedBy` persistido
  * antes de admitir. Si ya fue reclamado por otro usuario, rechaza. El mismo
@@ -190,6 +191,7 @@ export async function admit(
     identityPublicKey: claim.identityPublicKey,
     enviada: false,
   };
+  if (yaSalio(entrega)) return true;
   guardarEntrega(entrega);
   await entregarClave(entrega, deviceId);
   return true;

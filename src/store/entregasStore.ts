@@ -25,13 +25,23 @@ export function listarEntregas(): Entrega[] {
 
 const escribir = (todas: Entrega[]) => writeScoped(storage, K_ENTREGAS, JSON.stringify(todas));
 
-/** Una por invitación: es de un solo uso. */
+type Destino = Pick<Entrega, 'token' | 'wrapPublicKey'>;
+
+const mismoDestino = (a: Destino, b: Destino) =>
+  a.token === b.token && a.wrapPublicKey.toLowerCase() === b.wrapPublicKey.toLowerCase();
+
+/** Una por invitación y teléfono: la misma persona puede pedir desde dos. */
 export function guardarEntrega(entrega: Entrega): void {
-  escribir([...listarEntregas().filter(e => e.token !== entrega.token), entrega]);
+  escribir([...listarEntregas().filter(e => !mismoDestino(e, entrega)), entrega]);
 }
 
-export function marcarEntregada(token: string): void {
-  escribir(listarEntregas().map(e => (e.token === token ? { ...e, enviada: true } : e)));
+export function marcarEntregada(destino: Destino): void {
+  escribir(listarEntregas().map(e => (mismoDestino(e, destino) ? { ...e, enviada: true } : e)));
+}
+
+/** T-416: la clave ya está en el buzón de esa invitación, para ese teléfono. */
+export function yaSalio(destino: Destino): boolean {
+  return listarEntregas().some(e => e.enviada && mismoDestino(e, destino));
 }
 
 export function olvidarEntrega(token: string): void {
