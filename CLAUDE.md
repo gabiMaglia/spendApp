@@ -19,12 +19,12 @@ App móvil de división de gastos (Expo / React Native) que funciona **sin backe
 | Almacenamiento local | MMKV (rápido, sincrónico) + Zustand. **WatermelonDB se evaluó y se sacó el 2026-09-03** (decisión del PO): estuvo instalado seis semanas sin que nada lo importara. Si vuelve, es por una necesidad medida de queries reactivas, no por el plan viejo |
 | OCR | **No existe.** La foto del ticket se guarda local, sin lectura |
 | Sincronización | **Relay cifrado (Supabase)** — es el único camino real. **WebRTC se SACÓ el 2026-09-08 (T-083)**: existía en el repo pero no se llegaba a él desde ninguna pantalla, y arrastraba ocho permisos de Android más dos cadenas del `Info.plist`. **BLE está PLANEADO, no implementado.** La pantalla de sync por QR sin internet (T-085, inalcanzable desde ninguna otra) se borró en T-193 — tag `qr-sync-antes-de-T-193` si hiciera falta recuperarla |
-| Autenticación | Expo Auth Session → Google OAuth + Sign in with Apple + modo invitado |
+| Autenticación | `@react-native-google-signin` (Google) + `expo-apple-authentication` (Apple) + modo invitado; la sesión del buzón es Supabase Auth |
 | Estado global | Zustand |
 | i18n | `expo-localization` + `i18next` + `react-i18next` |
-| Notificaciones | `expo-notifications` (locales, post-sync — sin Firebase ni push real) |
-| UI | React Native StyleSheet + `ThemedText`/`ThemedView` existentes |
-| Iconos | `IconSymbol` (SF Symbols en iOS, Material Icons en Android/Web) |
+| Notificaciones | `expo-notifications`: locales post-sync, más push **sin contenido** (Expo Push; FCM en Android, APNs en iOS; Edge Function de Supabase, ADR-018) |
+| UI | React Native StyleSheet + skins (`useColors`, `src/skins/`): Aero y Clásico, en claro y oscuro |
+| Iconos | Ionicons (`@expo/vector-icons`) |
 
 ---
 
@@ -98,7 +98,7 @@ Toda pieza de UI que se use más de una vez — o que represente una unidad de U
 **Todo módulo de lógica y todo componente con comportamiento propio debe tener un test.**
 
 Qué se testea:
-- Lógica de negocio: `calculateBalances`, `simplifyDebts`, `mergeData`, `pagosQueCuentan`, `buildSplits`, `requiresRewardedAd`, etc.
+- Lógica de negocio: `deudasDelGrupo`, `calculateBalances`, `mergeByIdLevels`, `pagosQueCuentan`, `buildSplits`, `requiresRewardedAd`, etc.
 - Comportamiento de componentes: qué se renderiza según props, qué pasa al tocar un botón, qué muestra en estado vacío/error/loading.
 - Hooks con lógica: retorno correcto según estado, side effects.
 
@@ -111,10 +111,9 @@ Qué **no** se testea:
 Estructura de tests:
 ```
 src/algorithms/__tests__/calculateBalances.test.ts
-src/algorithms/__tests__/simplifyDebts.test.ts
+src/algorithms/__tests__/deudasDelGrupo.test.ts
 src/sync/nucleo/__tests__/manifest.test.ts
-src/components/__tests__/ExpenseCard.test.tsx
-src/components/__tests__/GroupCard.test.tsx
+src/components/__tests__/PayerSplitter.test.tsx
 ```
 
 Cada test debe cubrir:
@@ -130,7 +129,6 @@ Cada test debe cubrir:
 
 - `_layout.tsx` — Stack raíz, envuelve en `ThemeProvider`. Requiere auth antes de mostrar tabs.
 - `(tabs)/_layout.tsx` — Navegador de tabs inferior.
-- `modal.tsx` — Pantalla modal de ejemplo.
 
 **Pantallas reales** (la lógica de cada una vive en `src/screens/<pantalla>/`, tope 400 líneas por archivo):
 ```
@@ -138,10 +136,11 @@ app/
   auth/index.tsx, verify.tsx     ← Google / Apple / invitado
   (tabs)/index.tsx               ← Personal (presupuesto, Te deben / Debés)
   (tabs)/groups.tsx, friends.tsx, activity.tsx, user.tsx
-  groups/[id].tsx, new.tsx, join.tsx, leave.tsx
+  groups/[id].tsx, new.tsx, join.tsx
   expense/new.tsx, [id].tsx
   settle/new.tsx                 ← Saldar (en grupo o con un amigo)
   contact/add.tsx, claim.tsx     ← Contactos por QR
+  personal/movimientos.tsx, recurrentes.tsx
   settings/borrar-cuenta.tsx
   debug/identity.tsx, relay.tsx
 ```
@@ -156,9 +155,9 @@ src/
     motor/          ← Cuándo y en qué orden se sincroniza un grupo
     adaptadores/    ← supabase/ (transporte) y hushsplit/ (documento)
     sesion/, confianza/, contactos/, invitaciones/, avisos/  ← capa de producto
-  auth/             ← useAuth hook (Google, Apple)
-  store/            ← Zustand stores (groups, expenses, balances)
-  algorithms/       ← calculateBalances(), simplifyDebts()
+  store/            ← Stores de Zustand (groups, expenses, payments, personal…)
+  algorithms/       ← deudasDelGrupo(), calculateBalances(), buildSplits()
+  skins/            ← Aero y Clásico: colores y medidas
   services/         ← fx (cotizaciones para mostrar), backup, csvExport, deleteAccount, salirDelGrupo, expulsarDelGrupo, materializeRecurring, syncNotices…
   screens/          ← lógica y componentes de cada pantalla de app/ (tope 400 líneas por archivo)
   components/       ← Componentes reutilizables de UI
@@ -170,15 +169,13 @@ src/
 
 ### Theming
 
-- Colores en `constants/theme.ts` (`Colors.light` / `Colors.dark`).
-- `hooks/use-theme-color.ts` → resuelve color por nombre según el esquema actual.
-- Usar `ThemedText` y `ThemedView` como primitivos base en toda la UI.
+- Los colores y medidas salen del skin activo (`src/skins/`, `useColors()` de `@/src/skins/useSkin`). Nada de colores sueltos en pantallas.
+- Todo cambio visual se revisa en los dos skins (Aero y Clásico), en claro y en oscuro.
+- Texto y contenedores: `Text`/`View` de React Native y los componentes de `src/components/`.
 
-### Iconos (platform-split)
+### Iconos
 
-- iOS: `icon-symbol.ios.tsx` usa `expo-symbols` (SF Symbols nativo).
-- Android/Web: `icon-symbol.tsx` mapea SF Symbol → Material Icons.
-- Al agregar un ícono nuevo, siempre añadir su entrada en el `MAPPING` de `icon-symbol.tsx`.
+Ionicons de `@expo/vector-icons`, en todas las plataformas.
 
 ### Archivos platform-specific
 

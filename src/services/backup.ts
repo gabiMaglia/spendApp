@@ -23,14 +23,16 @@ import { exportarContactos, restaurarContactos } from '@/src/sync/contactos/cont
 import { syncedNow } from '@/src/utils/syncedClock';
 import { useBloqueoStore } from '@/src/store/bloqueoStore';
 import { BACKUP_FORMAT, BACKUP_VERSION, parseBackup, type BackupFile } from './backupFormato';
+import { separarLoConservado, esRespaldoAjeno, archivadoCon } from './backupConservados';
 
 export { BACKUP_FORMAT, BACKUP_VERSION, parseBackup, type BackupFile };
 
 /**
  * Backup completo `.hushsplit`: exporta TODOS los datos locales a un archivo JSON
- * versionado y los re-importa con semántica **RESTORE (reemplazo)**: importar
- * deja los datos EXACTAMENTE como en el archivo (revierte cambios, descarta lo
- * agregado después del export). Decisión PO 2026-07-21.
+ * versionado y los re-importa con semántica **RESTORE**: lo que está en el
+ * archivo queda como en él (revierte cambios, descarta lo agregado después),
+ * salvo los grupos creados después de exportarlo, que se conservan; uno de otra
+ * cuenta sólo agrega. Decisión PO 2026-07-21, cambiada el 2026-12-27 (T-346).
  *
  * También refresca `authStore.currentUser` (de donde sale el nombre del perfil)
  * con el registro del usuario de sesión que venga en el backup.
@@ -157,36 +159,39 @@ export function serializeBackup(backup: BackupFile): string {
 }
 
 /**
- * Restaura (REEMPLAZA) el estado de los stores con el contenido del backup.
- * Técnica: vaciar cada colección y luego `mergeXxx` sobre `[]` ⇒ el resultado es
- * exactamente el backup (el merge sobre vacío agrega todo). Así se descarta lo
- * que no esté en el archivo, sin agregar métodos nuevos a los stores.
+ * Restaura el contenido del backup. Lo que está en el archivo REEMPLAZA a lo
+ * local; qué se conserva y qué entra lo decide `backupConservados.ts` (T-346).
+ * Técnica: dejar en cada colección sólo lo conservado y `mergeXxx` lo del
+ * archivo encima, sin agregar métodos nuevos a los stores. Lo conservado está en
+ * el disco de antes y en el de después: un corte a mitad no lo pierde.
  */
 export function applyBackup(backup: BackupFile): void {
-  useGroupStore.setState({ groups: [] });
-  useGroupStore.getState().mergeGroups(backup.groups);
+  const { ids, personas, conservado, archivo } = separarLoConservado(backup);
 
-  useExpenseStore.setState({ expenses: [] });
-  useExpenseStore.getState().mergeExpenses(backup.expenses);
+  useGroupStore.setState({ groups: conservado.groups });
+  useGroupStore.getState().mergeGroups(archivo.groups);
 
-  usePaymentStore.setState({ payments: [] });
-  usePaymentStore.getState().mergePayments(backup.payments);
+  useExpenseStore.setState({ expenses: conservado.expenses });
+  useExpenseStore.getState().mergeExpenses(archivo.expenses);
 
-  useUserStore.setState({ users: [] });
-  useUserStore.getState().mergeUsers(backup.users);
+  usePaymentStore.setState({ payments: conservado.payments });
+  usePaymentStore.getState().mergePayments(archivo.payments);
+
+  useUserStore.setState({ users: conservado.users });
+  useUserStore.getState().mergeUsers(archivo.users);
 
   usePersonalStore.setState({ entries: [] });
   usePersonalStore.getState().mergeEntries(backup.personalEntries);
   usePersonalStore.getState().setBudget(backup.personalBudget);
 
-  // Plantillas recurrentes y comentarios. Van con el mismo criterio RESTORE
-  // (reemplazo) que el resto: si el backup no los trae —porque es anterior a
-  // estas features— quedan vacíos, coherente con restaurar ese snapshot.
-  useRecurringStore.setState({ recurring: [] });
-  useRecurringStore.getState().mergeRecurring(backup.recurring ?? []);
+  // Plantillas recurrentes y comentarios, con el mismo criterio: si el backup no
+  // los trae (es anterior a estas features), de sus grupos y de lo personal no
+  // queda ninguno.
+  useRecurringStore.setState({ recurring: conservado.recurring });
+  useRecurringStore.getState().mergeRecurring(archivo.recurring);
 
-  useCommentStore.setState({ comments: [] });
-  useCommentStore.getState().mergeComments(backup.comments ?? []);
+  useCommentStore.setState({ comments: conservado.comments });
+  useCommentStore.getState().mergeComments(archivo.comments);
 
   /**
    * V1 (verifier, T-191 segunda tanda): un restore REEMPLAZA los stores de
@@ -206,13 +211,13 @@ export function applyBackup(backup: BackupFile): void {
    * del backup: cualquier grupo con clave local, restaurado o no por T-188b,
    * tiene sus stores recién reemplazados y necesita el mismo reset.
    */
-  void marcarConTopic(backup.groups.map(g => g.id));
-  conservarCopias(backup.groups.map(g => g.id));
+  void marcarConTopic(archivo.groups.map(g => g.id));
+  conservarCopias(archivo.groups.map(g => g.id));
 
   // El nombre del perfil sale de authStore (no de userStore): refrescar el
   // usuario de sesión con su registro restaurado, si viene en el backup.
   const current = useAuthStore.getState().currentUser;
-  if (current) {
+  if (current && !esRespaldoAjeno(backup)) {
     const restored = backup.users.find(u => u.id === current.id);
     if (restored) useAuthStore.getState().setUser(restored);
   }
@@ -237,7 +242,8 @@ export function applyBackup(backup: BackupFile): void {
    */
   if (backup.ownerId !== undefined && esYo(backup.ownerId)) {
     if (backup.archived) {
-      useArchiveStore.getState().restore(backup.archived.ids, backup.archived.reasons);
+      const { ids: archivados, reasons } = archivadoCon(ids, backup.archived);
+      useArchiveStore.getState().restore(archivados, reasons);
     }
 
     if (Array.isArray(backup.bloqueados)) {
@@ -272,11 +278,14 @@ export function applyBackup(backup: BackupFile): void {
     }
 
     if (backup.groupKeys?.length) {
-      useGroupKeyStore.getState().adoptKeys(backup.groupKeys);
+      // La clave que ya tengo de un grupo conservado no se toca: adoptar marca
+      // el drenaje, y a ése no hay nada que releerle.
+      const { getKey, adoptKeys } = useGroupKeyStore.getState();
+      adoptKeys(backup.groupKeys.filter(k => !ids.has(k.groupId) || !getKey(k.groupId)));
 
       const ahora = syncedNow();
       const idsConClave = new Set(backup.groupKeys.map(k => k.groupId));
-      for (const g of backup.groups) {
+      for (const g of archivo.groups) {
         // Sin la clave no hay con qué publicar ni descifrar lo que vuelva: no
         // tiene sentido re-entrar a un grupo que se quedó sin canal.
         if (!idsConClave.has(g.id)) continue;
@@ -305,7 +314,17 @@ export function applyBackup(backup: BackupFile): void {
      * cuenta activa mezclaría el canal de dos personas distintas.
      */
     if (backup.contacts) {
-      restaurarContactos(backup.contacts);
+      // Los contactos sumados después de exportar que están en un grupo
+      // conservado siguen: sin ellos su clave pendiente no sale.
+      const { peers, cardSent } = backup.contacts;
+      const ahora = exportarContactos();
+      const siguen = (de: Record<string, unknown>) =>
+        Object.fromEntries(Object.entries(de).filter(([id]) => personas.has(id)));
+      restaurarContactos({
+        ...backup.contacts,
+        peers: { ...(siguen(ahora.peers) as typeof peers), ...peers },
+        cardSent: { ...(siguen(ahora.cardSent) as typeof cardSent), ...cardSent },
+      });
       // Mismo disparo que `schedulePublish` hace para las claves de grupo:
       // sin esto el canal queda restaurado pero mudo hasta el PRÓXIMO
       // arranque de la app (`startRelay` ya llama a `anunciarMiTarjeta` en
@@ -315,7 +334,8 @@ export function applyBackup(backup: BackupFile): void {
     }
 
     if (backup.aliases) {
-      restaurarAlias(backup.aliases);
+      // Con grupos conservados, mis identidades de ahora siguen siendo mías en ellos.
+      restaurarAlias(ids.size > 0 ? [...aliasPersistidos(), ...backup.aliases] : backup.aliases);
     }
   }
 

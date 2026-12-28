@@ -12,7 +12,8 @@ import { listErrors } from '@/src/services/errorLog';
 import { exportarDiagnostico } from '@/src/services/exportDiagnostico';
 import { useExportarCsv } from '@/src/screens/cuenta/hooks/useExportarCsv';
 import { useLiveValue } from '@/src/hooks/useLiveValue';
-import { esYo } from '@/src/store/identityAlias';
+import { useAuthStore } from '@/src/store/authStore';
+import { esRespaldoAjeno } from '@/src/services/backupConservados';
 import { respaldoDeInvitadoAdoptable, adoptarRespaldoDeInvitado } from '@/src/services/adoptarRespaldoDeInvitado';
 import { claveDeErrorDeImport } from '@/src/screens/cuenta/perfilDeCuenta';
 import { almacenDegradado } from '@/src/utils/secureStorage';
@@ -70,15 +71,28 @@ export function useRespaldo() {
     }
   }
 
-  function confirmarYAplicar(backup: ReturnType<typeof parseBackup>) {
+  /**
+   * Con un aviso abierto pudo cambiar la sesión o caerse el almacén: antes de
+   * escribir se vuelve a mirar (T-413, T-414). `false` = ya se le dijo.
+   */
+  function sigueIgual(cuenta: string | undefined): boolean {
+    const clave = almacenDegradado() ? 'backup.sin_almacen'
+      : useAuthStore.getState().currentUser?.id !== cuenta ? 'backup.guest_changed'
+        : null;
+    if (clave) Alert.alert(t('backup.import_error_title'), t(clave));
+    return clave === null;
+  }
+
+  function confirmarYAplicar(backup: ReturnType<typeof parseBackup>, cuenta: string | undefined) {
     Alert.alert(
       t('backup.import_confirm_title'),
-      t('backup.import_confirm_body'),
+      t(esRespaldoAjeno(backup) ? 'backup.import_confirm_foreign_body' : 'backup.import_confirm_body'),
       [
         { text: t('common.cancel'), style: 'cancel' },
         {
           text: t('common.save'),
           onPress: () => {
+            if (!sigueIgual(cuenta)) return;
             try {
               applyBackup(backup);
               avisarSinClavesSiHaceFalta(backup);
@@ -89,6 +103,25 @@ export function useRespaldo() {
         },
       ],
     );
+  }
+
+  /**
+   * «Seguir como…» descarta al invitado actual: con el aviso abierto pudo llegar
+   * algo, así que además se vuelve a ver si sigue vacío (T-413).
+   */
+  function seguirComo(backup: ReturnType<typeof parseBackup>, cuenta: string | undefined) {
+    if (!sigueIgual(cuenta)) return;
+    const dueno = respaldoDeInvitadoAdoptable(backup);
+    if (!dueno) {
+      Alert.alert(t('backup.import_error_title'), t('backup.guest_changed'));
+      return;
+    }
+    try {
+      adoptarRespaldoDeInvitado(backup, dueno);
+      avisarSinClavesSiHaceFalta(backup);
+    } catch {
+      Alert.alert(t('backup.import_error_title'));
+    }
   }
 
   async function handleImport() {
@@ -107,6 +140,9 @@ export function useRespaldo() {
       try { raw = await new File(uri).text(); } finally { borrarArchivo(uri); }
       const backup = parseBackup(raw);
 
+      // La cuenta con la que se arman los avisos: al confirmar tiene que ser la misma.
+      const cuenta = useAuthStore.getState().currentUser?.id;
+
       // T-249: un invitado sin datos que restaura el respaldo de SU identidad de
       // invitado anterior la adopta (el uuid cambia en cada entrada y, sin esto,
       // su propio respaldo se leería como ajeno).
@@ -117,17 +153,7 @@ export function useRespaldo() {
           t('backup.guest_body', { name: dueno.name }),
           [
             { text: t('common.cancel'), style: 'cancel' },
-            {
-              text: t('backup.guest_confirm', { name: dueno.name }),
-              onPress: () => {
-                try {
-                  adoptarRespaldoDeInvitado(backup, dueno);
-                  avisarSinClavesSiHaceFalta(backup);
-                } catch {
-                  Alert.alert(t('backup.import_error_title'));
-                }
-              },
-            },
+            { text: t('backup.guest_confirm', { name: dueno.name }), onPress: () => seguirComo(backup, cuenta) },
           ],
         );
         return;
@@ -136,19 +162,22 @@ export function useRespaldo() {
       // T-188b: un backup AJENO (ownerId de otra persona) importa los datos
       // igual, pero SIN sus claves ni un alta mía a ningún grupo — hay que
       // decírselo ANTES de que elija guardar, no después.
-      if (backup.ownerId !== undefined && !esYo(backup.ownerId)) {
+      if (esRespaldoAjeno(backup)) {
         Alert.alert(
           t('backup.foreign_title'),
           t('backup.foreign_body'),
           [
             { text: t('common.cancel'), style: 'cancel' },
-            { text: t('backup.foreign_confirm'), onPress: () => confirmarYAplicar(backup) },
+            {
+              text: t('backup.foreign_confirm'),
+              onPress: () => { if (sigueIgual(cuenta)) confirmarYAplicar(backup, cuenta); },
+            },
           ],
         );
         return;
       }
 
-      confirmarYAplicar(backup);
+      confirmarYAplicar(backup, cuenta);
     } catch (e) {
       Alert.alert(t('backup.import_error_title'), t(claveDeErrorDeImport(e)));
     }

@@ -3,14 +3,21 @@ import {
 } from '../adoptarRespaldoDeInvitado';
 import { buildBackup, type BackupFile } from '../backup';
 import { useGroupStore } from '@/src/store/groupStore';
+import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePaymentStore } from '@/src/store/paymentStore';
 import { useUserStore } from '@/src/store/userStore';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { useAuthStore, pendingGuestAccountId, clearGuestAccount } from '@/src/store/authStore';
+import { useBloqueoStore } from '@/src/store/bloqueoStore';
+import {
+  savePendingJoin, savePendingContactClaim, saveContactInvite,
+  listPendingJoins, listPendingContactClaims, listContactInvites,
+} from '@/src/store/identityStore';
 import { useSettingsStore } from '@/src/store/settingsStore';
 import { useEntryGateStore, __resetEntryGate } from '@/src/store/entryGateStore';
-import { writeScoped } from '@/src/store/userScope';
+import { writeScoped, flushScopedWrites } from '@/src/store/userScope';
+import { subscribeSessionRehydrate } from '@/src/store/session';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { barrerScope } from '@/src/store/accountLink';
 import { recargarAlias } from '@/src/store/identityAlias';
@@ -21,6 +28,8 @@ import type { Group, User } from '@/src/types/models';
 jest.mock('@/src/sync/motor/relayEngine', () => ({
   schedulePublish: jest.fn(),
   anunciarMiTarjeta: jest.fn(),
+  startRelay: jest.fn(async () => {}),
+  reiniciarSyncPorCambioDeCuenta: jest.fn(),
 }));
 
 function user(id: string, over: Partial<User> = {}): User {
@@ -174,5 +183,64 @@ describe('adoptarRespaldoDeInvitado (T-249)', () => {
   it('buildBackup tras adoptar firma con el id adoptado', () => {
     adoptarRespaldoDeInvitado(respaldoDeInvitado(), DUENO);
     expect(buildBackup().ownerId).toBe(DUENO.id);
+  });
+});
+
+// T-346: restaurar conserva grupos, así que al adoptar tienen que ser los de la
+// identidad adoptada y nunca los del invitado que se descarta.
+it('adoptar conserva los grupos de la identidad adoptada y ninguno del invitado descartado', () => {
+  const soltar = subscribeSessionRehydrate();
+  useAuthStore.setState({ currentUser: DUENO });
+  useGroupStore.setState({ groups: [] });
+  useGroupStore.getState().mergeGroups([group('posterior')]);
+  useGroupKeyStore.getState().ensureKey('posterior');
+  flushScopedWrites();
+  useAuthStore.setState({ currentUser: SESION_NUEVA });
+  useGroupStore.getState().mergeGroups([{ ...group('descartado'), isDeleted: true }]);
+  useGroupKeyStore.getState().ensureKey('descartado');
+  flushScopedWrites();
+
+  adoptarRespaldoDeInvitado(respaldoDeInvitado(), DUENO);
+  soltar();
+
+  expect(useGroupStore.getState().groups.map(g => g.id).sort()).toEqual(['g1', 'posterior']);
+});
+
+describe('lo que el diálogo dice que se pierde (T-411)', () => {
+  const adoptar = () => {
+    const respaldo = respaldoDeInvitado();
+    adoptarRespaldoDeInvitado(respaldo, respaldoDeInvitadoAdoptable(respaldo)!);
+  };
+
+  it('el nombre, la foto y los ajustes del invitado actual no quedan', () => {
+    useAuthStore.setState({ currentUser: user('invitado-nuevo', { name: 'Fulano', avatar: 'data:image/png;base64,AA' }) });
+    const s = useSettingsStore.getState();
+    s.setDisplayCurrency('EUR');
+    s.setSkin('default');
+    s.setNotifExpenses(false);
+    s.setReduceAnimations(true);
+    useBloqueoStore.getState().restore(['alguien']);
+
+    adoptar();
+    useSettingsStore.getState().hydrate();
+    useBloqueoStore.getState().hydrate();
+
+    const yo = useAuthStore.getState().currentUser!;
+    expect([yo.name, yo.avatar]).toEqual(['Gabi', undefined]);
+    const ahora = useSettingsStore.getState();
+    expect([ahora.displayCurrency, ahora.skin, ahora.notifExpenses, ahora.reduceAnimations])
+      .toEqual(['USD', 'aero', true, false]);
+    expect(useBloqueoStore.getState().bloqueados).toEqual([]);
+  });
+
+  it('tampoco los pedidos en espera ni los links de contacto compartidos', () => {
+    const vence = Date.now() + 3_600_000;
+    savePendingJoin({ groupId: 'g9', token: 'j', expiresAt: vence } as never);
+    savePendingContactClaim({ token: 'c', expiresAt: vence } as never);
+    saveContactInvite({ token: 'l', expiresAt: vence } as never);
+
+    adoptar();
+
+    expect([listPendingJoins(), listPendingContactClaims(), listContactInvites()]).toEqual([[], [], []]);
   });
 });
