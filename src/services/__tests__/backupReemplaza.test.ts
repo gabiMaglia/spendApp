@@ -14,7 +14,7 @@ import { schedulePublish } from '@/src/sync/motor/relayEngine';
 import { restaurarAlias } from '@/src/store/identityAlias';
 import type { Group, User } from '@/src/types/models';
 
-/** ARQ-3 (T-325): restaurar REEMPLAZA, y lo que vuelve es lo que se exportó. */
+/** ARQ-3 (T-325): restaurar REEMPLAZA, y lo que vuelve es lo que se exportó (grupos posteriores aparte, T-346). */
 
 jest.mock('@/src/sync/motor/relayEngine', () => ({
   schedulePublish: jest.fn(),
@@ -25,7 +25,6 @@ const base = (id: string) => ({ id, updatedAt: 1_000, createdAt: 1_000, isDelete
 
 /** Cada colección del backup: su store, leída y agregada por el mismo lugar. */
 const COLECCIONES = [
-  ['grupos', useGroupStore, 'groups'],
   ['gastos', useExpenseStore, 'expenses'],
   ['pagos', usePaymentStore, 'payments'],
   ['usuarios', useUserStore, 'users'],
@@ -50,8 +49,21 @@ const agregar = (store: unknown, campo: string, id: string) =>
 beforeEach(() => {
   jest.clearAllMocks();
   COLECCIONES.forEach(([, store, campo]) => (store as unknown as StoreSuelto).setState({ [campo]: [] }));
+  useGroupStore.setState({ groups: [] });
   useAuthStore.setState({ currentUser: null });
   useGroupKeyStore.setState({ keys: [] });
+});
+
+// T-346 (PO 2026-12-27): un grupo posterior al export ya no se descarta.
+it('conserva los grupos creados después del export', () => {
+  agregar(useGroupStore, 'groups', 'exportado');
+  const archivo = serializeBackup(buildBackup());
+  agregar(useGroupStore, 'groups', 'posterior');
+  useGroupKeyStore.getState().ensureKey('posterior');
+
+  applyBackup(parseBackup(archivo));
+
+  expect(registros(useGroupStore, 'groups').map(r => r.id).sort()).toEqual(['exportado', 'posterior']);
 });
 
 describe('restaurar reemplaza', () => {
