@@ -9,6 +9,7 @@
  *   npm i --ignore-scripts @electric-sql/pglite
  *   cp <repo>/tools/supabase-int/016.pglite.mjs . && node 016.pglite.mjs <repo>
  */
+/* eslint-disable import/no-unresolved -- PGlite se instala aparte, ver arriba */
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { readFileSync } from 'fs';
@@ -77,7 +78,7 @@ ok('aplicada dos veces: verificación da true',(await q(sql[1]))[0]?.tope_diario
 ok('no borró sobres',(await q('select count(*)::int n from public.envelopes'))[0].n===sobres14);
 ok('mismos permisos que antes',await permisos()===perm14);
 ok('una sola versión de la función',(await q("select 1 from pg_proc where proname='relay_enforce_quota'")).length===1);
-ok('quien ya había escrito hoy arranca de cero',(await q('select bytes from public.relay_quota_daily where uid=$1',[A]))[0].bytes==0);
+ok('quien ya había escrito hoy arranca de cero',(await q('select bytes from public.relay_quota_daily where uid=$1',[A]))[0].bytes===0);
 
 r=await abuso(B,80); ok('abuso: corta cerca de 50 MB',r.n===50||r.n===49,r.n); console.log('      entraron',r.n,'sobres de 1 MB');
 ok('  con el código que la app reconoce',r.err?.code==='PT429'&&/relay_quota_exceeded/.test(r.err.message),r.err);
