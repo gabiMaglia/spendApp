@@ -33,6 +33,11 @@ export function recordMerge(scope: string, now: number = Date.now()): void {
   writeMergeLog(log);
 }
 
+/** Las cuentas que este teléfono sumó a otra en los últimos 30 días. */
+export function cuentasFusionadas(): string[] {
+  return readMergeLog().map(e => e.scope);
+}
+
 /**
  * La cuenta activa, leída del storage y NO de `authStore`.
  *

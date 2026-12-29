@@ -5,7 +5,9 @@
 import { buildBackup, applyBackup, type BackupFile } from '@/src/services/backup';
 import { identidadesQueSuma } from '@/src/services/backupConservados';
 import { mergeAccounts } from '@/src/store/accountLink';
-import { aliasPersistidos, recargarAlias } from '@/src/store/identityAlias';
+import { aliasPersistidos, recargarAlias, sembrarAliasDesdeIndice } from '@/src/store/identityAlias';
+import { createSecureStorage } from '@/src/utils/secureStorage';
+import * as userScope from '@/src/store/userScope';
 import { useExpenseStore } from '@/src/store/expenseStore';
 import { usePersonalStore } from '@/src/store/personalStore';
 import { useRecurringStore } from '@/src/store/recurringStore';
@@ -87,6 +89,67 @@ describe('un respaldo «propio» que dice que otra persona soy yo', () => {
     expect(aliasPersistidos()).toEqual(['mi-invitado']);
   });
 
+  it('lo enlazado en la cuenta de origen sigue enlazado en la de destino', () => {
+    const anterior = exportar();
+    mergeAccounts('primera', 'mi-invitado');
+    mergeAccounts('mi-invitado', YO);
+    recargarAlias();
+
+    restaurar(anterior);
+
+    expect(aliasPersistidos().sort()).toEqual(['mi-invitado', 'primera']);
+  });
+
+  it('un respaldo de mi cuenta vieja no me la quita', () => {
+    importar({ aliases: ['mi-vieja'] });
+
+    importar({ ownerId: 'mi-vieja', aliases: [] });
+
+    expect(aliasPersistidos()).toEqual(['mi-vieja']);
+  });
+
+  it('si se corta al restaurar, el siguiente intento igual la saca', () => {
+    const real = exportar();
+    importar({ aliases: ['ana'] });
+    const corte = jest.spyOn(userScope, 'writeScoped').mockImplementation(() => { throw new Error('corte'); });
+    expect(() => restaurar(real)).toThrow('corte');
+    corte.mockRestore();
+    recargarAlias();
+
+    restaurar(real);
+
+    expect(aliasPersistidos()).toEqual([]);
+  });
+
+  describe('quien actualiza con cuentas ya guardadas', () => {
+    const auth = () => createSecureStorage('auth');
+    const actualizar = (alias: string[]) => {
+      auth().set(`alias_v1::u:${YO}`, JSON.stringify(alias));
+      recargarAlias();
+      sembrarAliasDesdeIndice();
+    };
+
+    it('conserva la que nombra el índice y la fusionada hace poco; la falsa se va', () => {
+      const real = exportar();
+      auth().set('acct::p:apple', YO);
+      auth().set('acct::merged_scopes', JSON.stringify([{ scope: 'mi-invitado', at: Date.now() }]));
+      actualizar(['ana', 'apple', 'mi-invitado']);
+
+      restaurar(real);
+
+      expect(aliasPersistidos().sort()).toEqual(['apple', 'mi-invitado']);
+    });
+
+    it('una fusión hecha hacia otra cuenta del teléfono no me la adjudica', () => {
+      auth().set('acct::merged_scopes', JSON.stringify([{ scope: 'de-otra', at: Date.now() }]));
+      actualizar([]);
+
+      restaurar(exportar());
+
+      expect(aliasPersistidos()).toEqual([]);
+    });
+  });
+
   it('un teléfono nuevo recibe del respaldo las identidades que tenía', () => {
     importar({ aliases: ['mi-invitado', YO] });
     expect(aliasPersistidos()).toEqual(['mi-invitado']);
@@ -104,12 +167,12 @@ describe('antes de importar se sabe a quién suma el archivo', () => {
     expect(identidadesQueSuma(b)).toEqual(['Invitado', 'z']);
   });
 
-  it('nada que decir si ya son mías, si no trae ninguna o si el archivo es ajeno', () => {
+  it('nada que decir si ya son mías, si no trae ninguna o si es la dueña del archivo', () => {
     mergeAccounts('mi-invitado', YO);
     recargarAlias();
     expect(identidadesQueSuma({ ...buildBackup(), aliases: ['mi-invitado', YO] })).toEqual([]);
     expect(identidadesQueSuma({ ...buildBackup(), aliases: undefined })).toEqual([]);
-    expect(identidadesQueSuma({ ...buildBackup(), ownerId: 'otra', aliases: ['ana'] })).toEqual([]);
+    expect(identidadesQueSuma({ ...buildBackup(), ownerId: 'invitado', aliases: ['invitado'] })).toEqual([]);
   });
 });
 
@@ -134,6 +197,16 @@ describe.each([['de otra cuenta', 'otra-cuenta'], ['que no dice de quién es', u
     expect(budget).toMatchObject({ currency: 'USD', monthlyAmount: 700, includeOwedToMe: true });
     expect(useRecurringStore.getState().recurring.map(r => r.id)).toEqual(['mi-alquiler']);
     expect(useExpenseStore.getState().expenses.map(e => e.id)).toEqual(['mio-suelto']);
+  });
+
+  it('un grupo sin id no mete registros personales', () => {
+    importar({
+      ownerId, groups: [grupo('')],
+      recurring: [plantilla('su-alquiler', '')], expenses: [gasto('suyo-suelto', '')],
+    });
+
+    expect(useRecurringStore.getState().recurring).toEqual([]);
+    expect(useExpenseStore.getState().expenses).toEqual([]);
   });
 
   it('suma sus grupos y no toca los míos, tampoco con una marca de traspaso', async () => {

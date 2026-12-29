@@ -1,5 +1,5 @@
 import { createSecureStorage, type SecureId } from '@/src/utils/secureStorage';
-import { INBOX_MAX, kAlias, kAliasDeArchivo, kArchived, kBloqueados, kInbox, kPendienteDrenaje } from './ranuras';
+import { INBOX_MAX, kAlias, kAliasEnlazados, kArchived, kBloqueados, kInbox, kPendienteDrenaje } from './ranuras';
 
 /**
  * **El id viejo pasa a ser un alias del nuevo** (T-048 · D-1).
@@ -21,8 +21,8 @@ import { INBOX_MAX, kAlias, kAliasDeArchivo, kArchived, kBloqueados, kInbox, kPe
  * Se escribe bajo el scope DESTINO, que es el que sobrevive: el del origen se
  * purga a los 30 días.
  *
- * T-415: la que en alguna de las dos cuentas estaba enlazada acá (el id de origen
- * lo está ahora) queda como enlazada; las demás siguen siendo «de un archivo».
+ * T-415: además se anota que se enlazó ACÁ. Va después del alias: un corte entre
+ * las dos nunca deja como enlazada una que no lo es.
  */
 export function mergeAlias(fromAccountId: string, toAccountId: string): void {
   if (fromAccountId === toAccountId) return;
@@ -39,15 +39,11 @@ export function mergeAlias(fromAccountId: string, toAccountId: string): void {
     }
   };
 
-  const enlazadas = new Set([fromAccountId, ...[toAccountId, fromAccountId].flatMap(uid => {
-    const deArchivo = leer(kAliasDeArchivo(uid));
-    return leer(kAlias(uid)).filter(id => !deArchivo.includes(id));
-  })]);
-  const set = new Set([...leer(kAlias(toAccountId)), ...leer(kAlias(fromAccountId)), fromAccountId]);
-  set.delete(toAccountId); // una cuenta no es alias de sí misma
-  // Primero la marca: un corte entre las dos no deja una de archivo como enlazada.
-  storage.set(kAliasDeArchivo(toAccountId), JSON.stringify([...set].filter(id => !enlazadas.has(id))));
-  storage.set(kAlias(toAccountId), JSON.stringify([...set]));
+  for (const clave of [kAlias, kAliasEnlazados]) {
+    const set = new Set([...leer(clave(toAccountId)), ...leer(clave(fromAccountId)), fromAccountId]);
+    set.delete(toAccountId); // una cuenta no es alias de sí misma
+    storage.set(clave(toAccountId), JSON.stringify([...set]));
+  }
 }
 
 /**

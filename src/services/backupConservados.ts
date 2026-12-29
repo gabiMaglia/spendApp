@@ -26,14 +26,13 @@ export function esRespaldoAjeno(backup: BackupFile): boolean {
 }
 
 /**
- * A quién más me va a reconocer un respaldo propio (T-415): no va firmado, así
- * que se pregunta antes. Con el nombre que esa persona ya tiene en este teléfono.
+ * Qué cuentas pasarían a ser mías con un respaldo que entra como propio (T-415):
+ * no va firmado, así que se pregunta antes. Con el nombre que ya tienen acá.
  */
 export function identidadesQueSuma(backup: BackupFile): string[] {
-  if (esRespaldoAjeno(backup)) return [];
   const nombre = (id: string) =>
     [...useUserStore.getState().users, ...backup.users].find(u => u.id === id && u.name)?.name ?? id;
-  return [...new Set(backup.aliases ?? [])].filter(id => !esYo(id)).map(nombre);
+  return [...new Set(backup.aliases ?? [])].filter(id => !esYo(id) && id !== backup.ownerId).map(nombre);
 }
 
 /**
@@ -78,7 +77,8 @@ function delRespaldo(backup: BackupFile, locales: readonly Group[], ids: Readonl
   const ajeno = esRespaldoAjeno(backup);
   const sucesores = locales.flatMap(g => g.supersededByGroupId ?? []);
   // Un ajeno tampoco trae el sucesor de un grupo mío: vaciaría el mío.
-  const cerrados = new Set([...ids, ...(ajeno ? sucesores : [])]);
+  // Ni un grupo sin id: por ahí entrarían registros personales.
+  const cerrados = new Set([...ids, ...(ajeno ? [...sucesores, ''] : [])]);
   const entran = backup.groups.filter(g => !cerrados.has(g.id));
   const nuevos = new Set(entran.map(g => g.id));
   const vale = (sucesor = '') => (ajeno ? nuevos.has(sucesor) : !ids.has(sucesor));

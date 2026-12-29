@@ -83,13 +83,17 @@ export function useRespaldo() {
     return clave === null;
   }
 
+  /** T-415: el archivo puede decir que otra persona soy yo; se dice quién antes. */
+  function conIdentidades(backup: ReturnType<typeof parseBackup>, cuerpo: string): string {
+    const names = identidadesQueSuma(backup).join(', ');
+    return names ? `${t('backup.import_identities', { names })}\n\n${cuerpo}` : cuerpo;
+  }
+
   function confirmarYAplicar(backup: ReturnType<typeof parseBackup>, cuenta: string | undefined) {
-    const cuerpo = t(esRespaldoAjeno(backup) ? 'backup.import_confirm_foreign_body' : 'backup.import_confirm_body');
-    // T-415: el archivo puede decir que otra persona soy yo; se dice quién antes.
-    const suma = identidadesQueSuma(backup);
     Alert.alert(
       t('backup.import_confirm_title'),
-      suma.length > 0 ? `${t('backup.import_identities', { names: suma.join(', ') })}\n\n${cuerpo}` : cuerpo,
+      esRespaldoAjeno(backup)
+        ? t('backup.import_confirm_foreign_body') : conIdentidades(backup, t('backup.import_confirm_body')),
       [
         { text: t('common.cancel'), style: 'cancel' },
         {
@@ -153,7 +157,7 @@ export function useRespaldo() {
       if (dueno) {
         Alert.alert(
           t('backup.guest_title'),
-          t('backup.guest_body', { name: dueno.name }),
+          conIdentidades(backup, t('backup.guest_body', { name: dueno.name })),
           [
             { text: t('common.cancel'), style: 'cancel' },
             { text: t('backup.guest_confirm', { name: dueno.name }), onPress: () => seguirComo(backup, cuenta) },

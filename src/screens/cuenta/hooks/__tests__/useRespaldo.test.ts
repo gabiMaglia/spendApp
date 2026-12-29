@@ -72,6 +72,19 @@ describe('useRespaldo.handleImport · invitado (T-249)', () => {
     expect(mockAdoptar).toHaveBeenCalledWith(expect.objectContaining({ ownerId: DUENO.id }), DUENO);
   });
 
+  it('si el respaldo dice que también es otra persona, la nombra antes (T-415)', async () => {
+    useAuthStore.setState({ currentUser: SESION });
+    mockArchivo = JSON.stringify({ ...respaldo([DUENO, { ...DUENO, id: 'ana', name: 'Ana' }]), aliases: ['ana'] });
+    const { result } = renderHook(() => useRespaldo());
+
+    await act(async () => { await result.current.handleImport(); });
+
+    const [titulo, cuerpo] = (Alert.alert as jest.Mock).mock.calls.at(-1);
+    expect(titulo).toBe('backup.guest_title');
+    expect(cuerpo).toContain('backup.import_identities');
+    expect(cuerpo).toContain('Ana');
+  });
+
   it('cancelar no adopta ni importa nada', async () => {
     useAuthStore.setState({ currentUser: SESION });
     mockArchivo = JSON.stringify(respaldo([DUENO]));

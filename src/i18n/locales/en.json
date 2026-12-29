@@ -529,7 +529,7 @@
     "export_warning_confirm": "Export",
     "export_error": "Couldn’t export your data.",
     "import_confirm_title": "Import data",
-    "import_confirm_body": "Groups you created or joined after the export, and those transferred into them, don't change. Everything else in the file goes back to how it was there: personal data you added later is lost, and groups catch up with the last synced changes. Groups you had added from another account's backup are removed. Continue?",
+    "import_confirm_body": "Groups you created or joined after the export, and those transferred into them, don't change. Everything else in the file goes back to how it was there: personal data you added later is lost, and groups catch up with the last synced changes. Groups you had added from another account's backup are removed, unless they're in this file. Continue?",
     "import_identities": "This backup says you are also: {{names}}. What those accounts paid or owe will count as yours. If they aren't your accounts, cancel.",
     "import_confirm_foreign_body": "Only groups you don't have are added. Your groups, personal expenses, budget and preferences don't change. Continue?",
     "import_success": "Data imported successfully.",

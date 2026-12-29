@@ -337,7 +337,8 @@ export function applyBackup(backup: BackupFile): void {
       void anunciarMiTarjeta();
     }
 
-    if (backup.aliases) restaurarAlias(backup.aliases);
+    // El dueño del archivo ya era yo: si es una cuenta vieja mía, lo sigue siendo.
+    if (backup.aliases) restaurarAlias([...backup.aliases, backup.ownerId!]);
   }
 
   // El respaldo puede traer un traspaso sin el viejo archivado (T-311). Va al

@@ -21,11 +21,11 @@ import { mergeSettings, mergeGroupKeys, mergeContactPeers, mergePersonal, mergeP
 import { recordMerge } from './fusion/purga';
 
 export {
-  RANURAS_FUSION, MERGEABLE_STORES, ALIAS_BASE, ALIAS_DE_ARCHIVO_BASE, PENDIENTE_DRENAJE_BASE,
+  RANURAS_FUSION, MERGEABLE_STORES, ALIAS_BASE, ALIAS_ENLAZADOS_BASE, PENDIENTE_DRENAJE_BASE,
   PUBLICACION_PENDIENTE_BASE, SALIDA_PENDIENTE_BASE, ANUNCIO_PENDIENTE_BASE,
   LLEGADAS_BASE,
 } from './fusion/ranuras';
-export { MERGE_GRACE_DAYS, olvidarFusionesDe, barrerScope, purgeMergedScopes } from './fusion/purga';
+export { MERGE_GRACE_DAYS, cuentasFusionadas, olvidarFusionesDe, barrerScope, purgeMergedScopes } from './fusion/purga';
 export { COBERTURA_FUSION, EXCLUIDOS_FUSION } from './fusion/cobertura';
 
 /**

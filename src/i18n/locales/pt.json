@@ -529,7 +529,7 @@
     "export_warning_confirm": "Exportar",
     "export_error": "Não foi possível exportar os dados.",
     "import_confirm_title": "Importar dados",
-    "import_confirm_body": "Os grupos que você criou ou em que entrou depois da exportação, e os transferidos para eles, não mudam. O restante que o arquivo traz volta a como estava nele: o pessoal que você adicionou depois se perde, e os grupos recebem o que foi sincronizado por último. Os grupos que você tinha adicionado com um backup de outra conta são removidos. Continuar?",
+    "import_confirm_body": "Os grupos que você criou ou em que entrou depois da exportação, e os transferidos para eles, não mudam. O restante que o arquivo traz volta a como estava nele: o pessoal que você adicionou depois se perde, e os grupos recebem o que foi sincronizado por último. Os grupos que você tinha adicionado com um backup de outra conta são removidos, a menos que estejam neste arquivo. Continuar?",
     "import_identities": "Este backup diz que você também é: {{names}}. O que essas contas pagaram ou devem vai contar como seu. Se não são contas suas, cancele.",
     "import_confirm_foreign_body": "Só são adicionados grupos que você não tem. Seus grupos, seus gastos pessoais, seu orçamento e suas preferências não mudam. Continuar?",
     "import_success": "Dados importados com sucesso.",
