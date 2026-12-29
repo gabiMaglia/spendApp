@@ -87,7 +87,7 @@ async function mandarClave(
 
   const r = await sendEnvelope(await deriveInviteTopic(entrega.token), sealed, deviceId);
   if (!sigoSiendoYo()) return;
-  if (r.ok) marcarEntregada(entrega);
+  if (r.ok) marcarEntregada(entrega, record.key);
   else if (r.reason === 'rate_limited') anotarFrenoPorRitmo();
 }
 

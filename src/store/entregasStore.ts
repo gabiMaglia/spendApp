@@ -1,5 +1,7 @@
+import { sha256 } from '@noble/hashes/sha2.js';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped } from '@/src/store/userScope';
+import { toHex, utf8Bytes } from '@/src/sync/nucleo/hexBytes';
 import type { GroupInvite } from '@/src/sync/invitaciones/groupInvite';
 
 /**
@@ -12,6 +14,8 @@ export type Entrega = GroupInvite & {
   wrapPublicKey: string;
   identityPublicKey: string;
   enviada: boolean;
+  /** Huella de la clave de grupo que salió (T-416). */
+  huella?: string;
 };
 
 const storage = createSecureStorage('groupkeys');
@@ -35,13 +39,17 @@ export function guardarEntrega(entrega: Entrega): void {
   escribir([...listarEntregas().filter(e => !mismoDestino(e, entrega)), entrega]);
 }
 
-export function marcarEntregada(destino: Destino): void {
-  escribir(listarEntregas().map(e => (mismoDestino(e, destino) ? { ...e, enviada: true } : e)));
+const huellaDe = (clave: string) => toHex(sha256(utf8Bytes(clave)));
+
+export function marcarEntregada(destino: Destino, clave: string): void {
+  escribir(listarEntregas().map(e => (
+    mismoDestino(e, destino) ? { ...e, enviada: true, huella: huellaDe(clave) } : e)));
 }
 
-/** T-416: la clave ya está en el buzón de esa invitación, para ese teléfono. */
-export function yaSalio(destino: Destino): boolean {
-  return listarEntregas().some(e => e.enviada && mismoDestino(e, destino));
+/** T-416: ESTA clave ya está en el buzón de esa invitación, para ese teléfono. */
+export function yaSalio(destino: Destino, clave: string): boolean {
+  const huella = huellaDe(clave);
+  return listarEntregas().some(e => e.enviada && e.huella === huella && mismoDestino(e, destino));
 }
 
 export function olvidarEntrega(token: string): void {

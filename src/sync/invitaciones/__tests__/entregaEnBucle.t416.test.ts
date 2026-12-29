@@ -94,6 +94,18 @@ describe('T-416 · la clave se entrega una sola vez', () => {
     expect(entregas(topic)).toBe(1);
   });
 
+  it('si la clave del grupo cambió después, sale una vez más', async () => {
+    const { invite, topic } = await betoPide();
+    await processInvite(invite, deviceId());
+    // Ana tenía una clave falsa y eligió la buena en la tarjeta de conflicto.
+    useGroupKeyStore.setState({ keys: [{ groupId: 'g1', key: 'cd'.repeat(32), epoch: 1 }] });
+
+    await processInvite(invite, deviceId());
+    await processInvite(invite, deviceId());
+
+    expect(entregas(topic)).toBe(2);
+  });
+
   it('si no salió, el próximo intento la manda', async () => {
     const { invite, clave, topic } = await betoPide();
     relayMock.__estado.sinRed = true;

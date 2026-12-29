@@ -191,7 +191,7 @@ export async function admit(
     identityPublicKey: claim.identityPublicKey,
     enviada: false,
   };
-  if (yaSalio(entrega)) return true;
+  if (yaSalio(entrega, record.key)) return true;
   guardarEntrega(entrega);
   await entregarClave(entrega, deviceId);
   return true;
