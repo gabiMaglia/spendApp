@@ -104,11 +104,11 @@ ok('mismos permisos que antes',await permisos()===perm14);
 ok('una sola versión de la función',(await q("select 1 from pg_proc where proname='relay_enforce_quota'")).length===1);
 ok('quien ya había escrito hoy arranca de cero',(await q('select bytes from public.relay_quota_daily where uid=$1',[A]))[0].bytes===0);
 
-r=await abuso(B,80); ok('abuso: corta cerca de 50 MB',r.n===50||r.n===49,r.n); console.log('      entraron',r.n,'sobres de 1 MB');
+r=await abuso(B,80); ok('abuso: corta cerca de 20 MB',r.n===20||r.n===19,r.n); console.log('      entraron',r.n,'sobres de 1 MB');
 ok('  con el código que la app reconoce',r.err?.code==='PT429'&&/relay_quota_exceeded/.test(r.err.message),r.err);
 ok('  y la pista del día',/diario/.test(r.err?.hint),r.err?.hint);
 const bd=async u=>Number((await q('select bytes from public.relay_quota_daily where uid=$1 and day=current_date',[u]))[0].bytes);
-const antes=await bd(B); await publica(B,MB-1000); ok('  un rechazo no suma ni deja sobre',await bd(B)===antes&&antes<=52428800);
+const antes=await bd(B); await publica(B,MB-1000); ok('  un rechazo no suma ni deja sobre',await bd(B)===antes&&antes<=20971520);
 ok('  lo chico que todavía entra, entra',(await publica(B,100))===null);
 ok('otra cuenta no se entera',(await publica(C,1000))===null);
 await q('update public.relay_quota_daily set day=day-1 where uid=$1',[B]); await otraHora();
@@ -118,17 +118,22 @@ ok('la purga borra el día viejo (después de las 02 UTC) y no toca el de hoy',(
 
 await otraHora(); let n=0; for(;n<25;n++) if(e=await publica(C,10)) break;
 ok('sigue el tope por minuto (20), con su pista',n===20&&/minuto/.test(e.hint),[n,e?.hint]);
+// El diario vale lo mismo que el de la hora: para ver el de la hora hay que subirlo.
+const diario=b=>q('update public.relay_quota_config set bytes_per_day=$1',[b]);
+await diario(200*MB);
 await otraHora(); for(n=0;n<25;n++){ await db.exec("delete from public.relay_quota where granularity='m'"); if(e=await publica(C,MB-1000)) break; }
-ok('sigue el tope por hora (20 MB)',n>=19&&n<=20&&e?.code==='PT429',n);
+ok('con el diario más alto, sigue el tope por hora (20 MB)',n>=19&&n<=20&&/minuto/.test(e?.hint),[n,e?.hint]);
+await diario(20*MB);
 await otraHora();
 e=await publica(null,10,'anon'); ok('sin sesión sigue sin poder publicar',/permission denied/.test(e?.message),e?.message);
 await db.exec('update public.relay_quota_config set bytes_per_day=1000'); e=await publica(A,2000);
 ok('cambiar el tope vale en el momento',e?.code==='PT429');
-await db.exec(CAMBIAR); ok('  el ejemplo del instructivo lo deja en 100 MB',Number((await q('select bytes_per_day b from public.relay_quota_config'))[0].b)===100*MB&&(await publica(A,2000))===null);
-await db.exec('update public.relay_quota_config set bytes_per_day=52428800');
+await db.exec(CAMBIAR); ok('  el ejemplo del instructivo lo deja en 50 MB',Number((await q('select bytes_per_day b from public.relay_quota_config'))[0].b)===50*MB&&(await publica(A,2000))===null);
+await db.exec('update public.relay_quota_config set bytes_per_day=20971520');
 await pega('016_tope_diario.sql');
+await q('update public.relay_quota_daily set bytes=1000 where uid=$1',[C]); // venía de llenar el tope
 p=(await q(TANTO))[0]; ok('consulta de cada tanto',['OK','REVISAR'].includes(p.estado)&&Number(p.cuentas_cerca_del_tope)===0,p); console.log('     ',p);
-await q('update public.relay_quota_daily set bytes=50000000 where uid=$1 and day=current_date',[C]);
+await q('update public.relay_quota_daily set bytes=18000000 where uid=$1 and day=current_date',[C]);
 ok('  cuenta a quien está cerca del tope',Number((await q(TANTO))[0].cuentas_cerca_del_tope)===1);
 await borrarCuenta(C);
 ok('borrar la cuenta borra su contador',(await q('select 1 from public.relay_quota_daily where uid=$1',[C])).length===0);
@@ -137,17 +142,18 @@ ok('borrar la cuenta borra su contador',(await q('select 1 from public.relay_quo
 const D='00000000-0000-0000-0000-00000000000d',E='00000000-0000-0000-0000-00000000000e',F='00000000-0000-0000-0000-00000000000f';
 await crear(D,E,F);
 let total=0; for(let i=0;i<3;i++){ total+=(await abuso(D,60)).n; await borrarCuenta(D).catch(()=>{}); }
-ok('QA 1: borrar la cuenta no reinicia el tope (3 rondas)',total<=50,total+' MB');
+ok('QA 1: borrar la cuenta no reinicia el tope (3 rondas)',total<=20,total+' MB');
 e=await publica(D,10); ok('  la cuenta borrada no publica más, con 401',e?.code==='PT401',e?.code);
 ok('  y no deja contadores a su nombre',(await q('select 1 from public.relay_quota where uid=$1 union all select 1 from public.relay_quota_daily where uid=$1',[D])).length===0);
 // 2) La zona horaria la elige quien pide.
 total=0; for(const z of ['UTC','Pacific/Kiritimati','Etc/GMT+12','Asia/Kolkata']) total+=(await abuso(E,60,z)).n;
-ok('QA 2: cambiar de zona no da otro día',total<=50,total+' MB');
+ok('QA 2: cambiar de zona no da otro día',total<=20,total+' MB');
 total=0; for(let i=0;i<3;i++){ total+=(await abuso(F,60,'<-20>+20')).n; await db.exec('select public.purge_relay_quota()'); }
-ok('QA 2: ni la purga borra el día en curso',total<=50,total+' MB');
-await crear(D); await otraHora(); total=0;
+ok('QA 2: ni la purga borra el día en curso',total<=20,total+' MB');
+await crear(D); await otraHora(); await diario(200*MB); total=0;
 for(const z of ['UTC','Asia/Kolkata','Asia/Kathmandu']) for(let i=0;i<30;i++){ await db.exec("delete from public.relay_quota where granularity='m'"); if(await publica(D,MB-1000,'authenticated',z)) break; total++; }
-ok('QA 2: ni otra ventana de una hora',total<=20,total+' MB');
+ok('QA 2: ni otra ventana de una hora',total<=20&&total>=19,total+' MB');
+await diario(20*MB);
 await q("delete from public.relay_write_stats"); await publica(A,10,'authenticated','Pacific/Kiritimati');
 ok('  la estadística por día también es UTC',(await q("select 1 from public.relay_write_stats where day=(now() at time zone 'UTC')::date")).length===1);
 await db.exec("set timezone='Pacific/Kiritimati'; select public.purge_relay_quota(); reset timezone");

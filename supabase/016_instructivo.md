@@ -3,8 +3,10 @@
 La aplicás vos en el SQL editor de Supabase. No muestra ni borra contenido de nadie.
 
 **Orden:** después de 014. No depende de 015. Si alguna vez volvés a pegar 011a o 014, hay
-que volver a pegar 016. Conviene hacerlo cuando los teléfonos en uso ya tengan la 1.0.11:
-las versiones anteriores repetían algunos envíos y escriben más de lo necesario.
+que volver a pegar 016.
+
+**Cuándo:** recién con todos los teléfonos en uso en la 1.0.11. Las versiones anteriores
+repiten envíos y pueden gastar solas buena parte de los 20 MB (el detalle, en el punto 5).
 
 ## 1. Consulta previa (no modifica nada)
 
@@ -21,7 +23,7 @@ with permiso as (
        select coalesce(max(bytes), 0) as mayor, count(*) as dias
          from public.relay_write_stats where role = 'authenticated'
      )
-select mayor <= 25 * 1024 * 1024 and puede_leer_cuentas as se_puede_aplicar,
+select mayor <= 20 * 1024 * 1024 and puede_leer_cuentas as se_puede_aplicar,
        puede_leer_cuentas,
        pg_size_pretty(mayor)                            as dia_mas_cargado,
        dias                                             as dias_medidos,
@@ -34,7 +36,7 @@ Esperado: `se_puede_aplicar` = `true`. Si da `false`, **no seguir** y avisar. Ha
 
 - `puede_leer_cuentas` = `false`: a la función le falta un permiso. El paso 2 tampoco se
   aplicaría.
-- `dia_mas_cargado` pasa de 25 MB. Es el día en que más se escribió de los últimos 90, sumando
+- `dia_mas_cargado` pasa de 20 MB, el tope nuevo. Es el día en que más se escribió de los últimos 90, sumando
   **todas** las cuentas. No significa que haya un abuso: puede ser uso normal repartido entre
   varias personas, y el tope es por cuenta.
 
@@ -76,7 +78,7 @@ select c.enforce
    and g.oid = 'public.purge_relay_quota()'::regprocedure;
 ```
 
-Esperado: una fila, `tope_diario_activo` y `puede_leer_cuentas` = `true`, y `tope_por_dia` = `50 MB` (u otro, si lo
+Esperado: una fila, `tope_diario_activo` y `puede_leer_cuentas` = `true`, y `tope_por_dia` = `20 MB` (u otro, si lo
 cambiaste).
 
 Por último, abrir la app, cargar un gasto en un grupo compartido y ver que llega al otro
@@ -98,27 +100,51 @@ incluye 500 MB de base; en uno pago se puede subir. Según su documentación, al
 cuota Supabase avisa por mail y da un plazo; si no se resuelve, puede dejar de responder los
 pedidos de todo el proyecto (error 402).
 
-El tope demora un abuso, no lo hace inofensivo: una sola cuenta escribiendo 50 MB todos los
-días pasa los 500 MB en unos 10 días. El disco de 2 GB tampoco es todo para los sobres:
+El tope demora un abuso, no lo hace inofensivo: una sola cuenta escribiendo 20 MB todos los
+días pasa los 500 MB en unos 25 días. El disco de 2 GB tampoco es todo para los sobres:
 incluye lo que Postgres usa para sí. Conviene mirar esta consulta una vez por semana.
 
 ## 5. Qué nota la gente
 
-- **Uso normal:** nada. 50 MB por día es más que publicar varias veces un grupo de cientos de
-  gastos.
+- **Uso normal:** nada. Lo que sube un cambio depende de cuánto cargaron los demás desde la
+  última vez que publicó ese teléfono, porque también vuelve a subir lo de ellos. Medido con el
+  código que publica, en 20 MB por persona y por día entran, aproximadamente:
+
+  | Cambios de otros entre dos míos | 8 personas, 700 gastos | 10 personas, 3.000 gastos |
+  |---|---|---|
+  | ninguno | 300 cambios míos | 280 |
+  | 4 | 65 | 130 |
+  | 20 | 26 | 43 |
+  | 50 | 20 | 20 |
+
+  Con 8 personas y 700 gastos, el piso es subir el grupo entero cada vez: 1,1 MB, unas 17 a 20
+  veces por día. Un cambio solo, sin nada de otros, puede pesar hasta unos 0,27 MB. El tope es
+  por persona y suma todos sus grupos.
+- **Reinstalar o cambiar de teléfono:** sube entero cada grupo. Uno de 10 personas y 3.000
+  gastos ocupa 5,4 MB: entra 3 veces por día.
 - **Quien llegue al tope:** la app guarda todo en el teléfono y sigue recibiendo lo de los
   demás, pero lo suyo no sale hasta las 00:00 UTC (21:00 en Argentina). No pierde gastos.
   Hoy la app no le avisa que llegó al tope, y cada reintento vuelve a subir el envío.
 - **Quien borra su cuenta:** nada. La app manda lo último antes de borrarla. Lo que se
   intente publicar después con esa cuenta se rechaza.
-- **1.0.10 y anteriores:** igual. El rechazo es el mismo que ya daban los topes por minuto y
-  por hora, y esas versiones ya lo reconocen y reintentan solas.
+- **1.0.10 y anteriores:** pueden llegar al tope sin cargar nada. Reconocen el rechazo y
+  reintentan solas, pero mientras un link de contacto o de grupo ya usado siga vigente (48 h)
+  repiten la respuesta. Medido en la 1.0.10, por hora de app abierta:
+  - link de contacto, por cada uno: 0,4 MB con una foto de perfil común, o 1,7 MB si la conexión
+    en vivo está caída. Con la foto más pesada que admite la app, 1,7 y 7,5 MB;
+  - link de grupo: hasta 2,7 MB si no parara. Lo corta el tope de 20 envíos por minuto y vuelve
+    a empezar al abrir la app.
 
-Para cambiar el tope, sin volver a pegar nada (este ejemplo lo sube a 100 MB):
+  En el peor caso son 20 MB en unas 3 horas. Por eso 016 va recién con los teléfonos en la 1.0.11.
+
+Para cambiar el tope, sin volver a pegar nada (este ejemplo lo sube a 50 MB):
 
 ```sql
-update public.relay_quota_config set bytes_per_day = 100 * 1024 * 1024;
+update public.relay_quota_config set bytes_per_day = 50 * 1024 * 1024;
 ```
+
+El tope por hora también es de 20 MB. Mientras los dos valgan lo mismo corta el diario; si
+subís el diario, el de la hora vuelve a repartirlo.
 
 ## 6. Vuelta atrás
 
@@ -141,9 +167,9 @@ Esperado: `false`.
 
 En un Postgres 17 embebido, no en Supabase: Docker no arrancaba en esta máquina. Se aplicaron
 todas las migraciones, 016 dos veces, la vuelta atrás y 016 otra vez. Sin 016 entran 80 MB en
-un día; con 016 cortan a los 50 MB, sólo para esa cuenta, y al día siguiente vuelve a publicar.
+un día; con 016 cortan a los 20 MB, sólo para esa cuenta, y al día siguiente vuelve a publicar.
 Borrar la cuenta y seguir con el mismo token, o cambiar la zona horaria en cada envío, ya no
-da más lugar: sin el arreglo entraban unos 150 y 100 MB.
+da más lugar.
 Las consultas de este instructivo se ejecutaron tal como están. **No se probó contra
 producción** ni con la app hablándole a un servidor con el tope.
 
