@@ -50,3 +50,10 @@ describe('las migraciones se pueden correr dos veces', () => {
     expect(ofensas).toEqual([]);
   });
 });
+
+it('la vuelta atrás de 016 deja la cuota igual que 014 (T-423)', () => {
+  const cuota = (archivo: string) =>
+    /create or replace function public\.relay_enforce_quota\(\)[\s\S]*?\n\$\$;/.exec(readFileSync(join(SUPABASE, archivo), 'utf8'))![0];
+  expect(cuota('016_rollback.sql')).toBe(cuota('014_buzon_topes.sql'));
+  expect(cuota('016_tope_diario.sql')).toContain('bytes_per_day');
+});
