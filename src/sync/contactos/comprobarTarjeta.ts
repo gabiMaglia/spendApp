@@ -1,6 +1,9 @@
+import { useUserStore } from '@/src/store/userStore';
 import { activeUserId } from '@/src/store/userScope';
+import { syncedNow } from '@/src/utils/syncedClock';
 import { withTimeout } from '@/src/utils/withTimeout';
 import type { ContactCard } from './contactChannel';
+import { candidatas, motivoDe, type Motivo } from './candidatas';
 import {
   anotarComprobacion, contactosPorComprobar, getPeer, type PorComprobar,
 } from './contactPeers';
@@ -68,15 +71,23 @@ export async function juzgarTarjeta(
  * red y al que se anotó después. Sin firma no hay nada que preguntar: la
  * identidad de una tarjeta vieja la pudo copiar cualquiera.
  */
-export async function volverAComprobar(userId: string): Promise<'si' | PorComprobar> {
+export async function volverAComprobar(userId: string): Promise<'si' | Motivo> {
   const peer = contactosPorComprobar()[userId];
   if (!peer) return 'si';
-  if (!peer.firmada || !peer.identityPublicKey) return peer.porComprobar!;
 
   const cuenta = activeUserId();
-  const r = await crearConsulta()(userId, peer.identityPublicKey);
+  const consultar = crearConsulta();
+  const respuestas: Record<string, Respuesta> = {};
+  for (const c of candidatas(peer)) {
+    if (c.firmada && c.identityPublicKey) respuestas[c.identityPublicKey] = await consultar(userId, c.identityPublicKey);
+  }
   if (activeUserId() !== cuenta) return 'sin_respuesta';
-  if (r === 'sin_respuesta') return peer.porComprobar!; // sigue valiendo lo último que se supo
-  anotarComprobacion(userId, peer.identityPublicKey, r);
-  return r;
+
+  const suya = anotarComprobacion(userId, respuestas);
+  const guardado = useUserStore.getState().getUserById(userId);
+  // El contacto se veía con el nombre del que llegó primero.
+  if (suya?.perfil && guardado) {
+    useUserStore.getState().addOrUpdateUser({ ...guardado, ...suya.perfil, updatedAt: syncedNow() });
+  }
+  return motivoDe(getPeer(userId));
 }

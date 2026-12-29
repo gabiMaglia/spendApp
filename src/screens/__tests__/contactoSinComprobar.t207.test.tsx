@@ -6,7 +6,9 @@ import { router } from 'expo-router';
 
 import { avisarSinComprobar } from '@/src/screens/contact/preguntarPorContacto';
 import { useProcesarContacto } from '@/src/screens/contact/hooks/useProcesarContacto';
-import { MiembroPorComprobar } from '@/src/screens/groupDetail/components/MiembroPorComprobar';
+import { PersonasSinConfirmar } from '@/src/components/PersonasSinConfirmar';
+import BorrarCuentaScreen from '@/app/settings/borrar-cuenta';
+import { useGroupStore } from '@/src/store/groupStore';
 import { getPeer, savePeerFromCard, type PeerInfo } from '@/src/sync/contactos/contactPeers';
 import { useAuthStore } from '@/src/store/authStore';
 import { useUserStore } from '@/src/store/userStore';
@@ -36,11 +38,14 @@ let alerta: jest.SpyInstance;
 type Boton = { text: string; onPress?: () => void };
 const cartel = () => {
   const [titulo, cuerpo, botones] = alerta.mock.calls.at(-1) as [string, string, Boton[]];
-  return { titulo, cuerpo, tocar: (texto: string) => act(() => botones.find(b => b.text === texto)!.onPress!()) };
+  return { titulo, cuerpo, botones: botones.map(b => b.text), tocar: (texto: string) => act(() => botones.find(b => b.text === texto)!.onPress!()) };
 };
-const banda = () => render(<MiembroPorComprobar uids={['yo', 'carla', 'beto']} getUserName={id => id} />);
-const comprobar = (r: ReturnType<typeof banda>) =>
-  act(async () => { fireEvent.press(r.getByTestId('comprobar-miembro')); });
+const MIEMBROS = ['yo', 'carla', 'beto'];
+const banda = () => render(
+  <PersonasSinConfirmar uids={MIEMBROS} getUserName={id => id} clave="contact.unverified.banner_body" />,
+);
+const comprobar = (r: ReturnType<typeof banda>, id = 'carla') =>
+  act(async () => { fireEvent.press(r.getByTestId(`confirmar-${id}`)); });
 
 beforeEach(() => {
   createSecureStorage('users').clearAll();
@@ -56,9 +61,9 @@ beforeEach(() => {
 describe('la banda del grupo', () => {
   it('no aparece si está todo comprobado, y aparece cuando llega alguien sin comprobar', () => {
     const r = banda();
-    expect(r.queryByTestId('comprobar-miembro')).toBeNull();
+    expect(r.queryByTestId('confirmar-carla')).toBeNull();
     act(() => llega('carla'));
-    expect(r.getByTestId('comprobar-miembro')).toBeTruthy();
+    expect(r.getByTestId('confirmar-carla')).toBeTruthy();
   });
 
   it('confiar igual: le salen los grupos y la banda se va', async () => {
@@ -69,7 +74,7 @@ describe('la banda del grupo', () => {
     cartel().tocar('contact.unverified.trust');
     expect(mockRepartir).toHaveBeenCalledWith('carla');
     expect(getPeer('carla')?.porComprobar).toBeUndefined();
-    expect(r.queryByTestId('comprobar-miembro')).toBeNull();
+    expect(r.queryByTestId('confirmar-carla')).toBeNull();
   });
 
   it('escanear abre la cámara, sin confiar en nadie', async () => {
@@ -87,7 +92,7 @@ describe('la banda del grupo', () => {
     await comprobar(r);
     expect(alerta).not.toHaveBeenCalled();
     expect(mockRepartir).toHaveBeenCalledWith('carla');
-    expect(r.queryByTestId('comprobar-miembro')).toBeNull();
+    expect(r.queryByTestId('confirmar-carla')).toBeNull();
   });
 
   it.each([
@@ -98,6 +103,52 @@ describe('la banda del grupo', () => {
     await comprobar(banda());
     expect(cartel().cuerpo).toContain(`contact.unverified.${motivo}`);
   });
+});
+
+describe('más de una persona, o más de un teléfono', () => {
+  it('no confiar en la primera no tapa a la segunda', async () => {
+    llega('carla', { porComprobar: 'no_coincide' });
+    llega('beto');
+    const r = banda();
+    await comprobar(r, 'carla');
+    cartel().tocar('contact.unverified.scan');
+    await comprobar(r, 'beto');
+    cartel().tocar('contact.unverified.trust');
+    expect(mockRepartir).toHaveBeenCalledWith('beto');
+    expect(r.queryByTestId('confirmar-beto')).toBeNull();
+    expect(r.getByTestId('confirmar-carla')).toBeTruthy();
+  });
+
+  it('dos teléfonos dicen ser Carla: sólo se ofrece el QR', async () => {
+    llega('carla');
+    llega('carla', claves('bb'));
+    await comprobar(banda());
+    expect(cartel().cuerpo).toContain('contact.unverified.varios');
+    expect(cartel().botones).toEqual(['contact.unverified.later', 'contact.unverified.scan']);
+  });
+
+  it('el segundo teléfono aparece con el cartel abierto: «Confiar igual» no elige, vuelve a preguntar', async () => {
+    llega('carla');
+    await comprobar(banda());
+    act(() => llega('carla', claves('bb')));
+    await act(async () => { cartel().tocar('contact.unverified.trust'); });
+    expect(mockRepartir).not.toHaveBeenCalled();
+    expect(getPeer('carla')?.porComprobar).toBe('sin_prueba');
+    expect(cartel().cuerpo).toContain('contact.unverified.varios');
+  });
+});
+
+it('antes de borrar la cuenta se ve quién puede quedarse sin sus grupos', async () => {
+  const grupo = (id: string, memberIds: string[], isDeleted = false) => ({ id, name: id, memberIds, isDeleted });
+  useGroupStore.setState({ groups: [grupo('g1', ['yo', 'carla']), grupo('g2', ['yo', 'beto'], true)] as never });
+  llega('carla'); llega('beto');
+  const r = render(<BorrarCuentaScreen />);
+  expect(r.getByText(/contact\.unverified\.delete_body/)).toBeTruthy();
+  expect(r.queryByTestId('confirmar-beto')).toBeNull();
+  await comprobar(r as never);
+  cartel().tocar('contact.unverified.trust');
+  expect(mockRepartir).toHaveBeenCalledWith('carla');
+  expect(r.queryByText(/contact\.unverified\.delete_body/)).toBeNull();
 });
 
 describe('al sumar gente a un grupo', () => {

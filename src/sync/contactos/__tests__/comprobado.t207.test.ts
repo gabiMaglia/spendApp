@@ -218,7 +218,7 @@ describe('contacto nuevo', () => {
     }, ensureIdentity().privateKey);
     registro.claves[CARLA] = [real.identityPublicKey];
     await anaRecibe(real);
-    expect(getPeer(CARLA)).toEqual({ ...clavesDeCard(real), firmada: true });
+    expect(getPeer(CARLA)).toEqual({ ...clavesDeCard(real), firmada: true, comprobadoEl: expect.any(Number) });
   });
 });
 
@@ -295,6 +295,9 @@ describe('enlazar mis cuentas conserva qué contactos comprobé', () => {
     ['sólo el destino lo comprobó', claves('aa'), { ...claves('bb'), porComprobar: 'sin_prueba' }, claves('aa')],
     ['el destino no tenía claves', { secret: 'cc' }, { ...claves('bb'), porComprobar: 'sin_prueba' },
       { ...claves('bb'), secret: 'cc', porComprobar: 'sin_prueba' }],
+    ['ninguno lo comprobó, y son teléfonos distintos', { ...claves('aa'), porComprobar: 'sin_prueba' },
+      { ...claves('bb'), porComprobar: 'sin_prueba' },
+      { ...claves('aa'), porComprobar: 'sin_prueba', otras: [{ ...claves('bb'), porComprobar: 'sin_prueba' }] }],
     ['el destino no lo tenía', undefined, { ...claves('bb'), firmada: true }, { ...claves('bb'), firmada: true }],
   ])('%s', (_n, destino, origen, queda) => {
     guardar('origen', origen);

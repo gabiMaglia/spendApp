@@ -1,7 +1,7 @@
 import { useUserStore } from '@/src/store/userStore';
 import { syncedNow } from '@/src/utils/syncedClock';
 import type { ContactCard } from './contactChannel';
-import { esWrapPublicKeyValida, getPeer, savePeerFromCard } from './contactPeers';
+import { esWrapPublicKeyValida, getPeer, savePeerFromCard, type PeerInfo } from './contactPeers';
 import { juzgarTarjeta, type Consulta } from './comprobarTarjeta';
 
 /**
@@ -9,11 +9,12 @@ import { juzgarTarjeta, type Consulta } from './comprobarTarjeta';
  * puede escribir cualquiera que tenga mi código, a nombre de cualquiera.
  *
  * `null` si no se tomó nada. `responder`: el buzón al que hay que devolverle la
- * nuestra, porque recién ahora tenemos sus claves.
+ * nuestra, porque recién ahora tenemos sus claves. `comprobado`: recién ahora se
+ * le pueden mandar los grupos.
  */
 export async function recibirTarjeta(
   card: ContactCard, consultar: Consulta, sigoSiendoYo: () => boolean,
-): Promise<{ responder?: string } | null> {
+): Promise<{ responder?: string; comprobado: boolean } | null> {
   const juicio = await juzgarTarjeta(card, consultar);
   if (!juicio || !sigoSiendoYo()) return null;
 
@@ -53,11 +54,17 @@ export async function recibirTarjeta(
     wrapPublicKey: esWrapPublicKeyValida(card.wrapPublicKey) ? card.wrapPublicKey : undefined,
     identityPublicKey: card.identityPublicKey,
     ...juicio,
+    perfil: { name: card.name, avatar: card.avatar },
   });
 
   // Repara los contactos creados con una versión que no mandaba las claves: los
   // dos lados se completan solos. No hay ping-pong: sólo se responde cuando la
   // tarjeta trajo algo nuevo, así que a la segunda vuelta ya nadie responde.
-  const ahora = getPeer(card.userId)?.wrapPublicKey;
-  return ahora && ahora !== previo?.wrapPublicKey ? { responder: card.contactSecret } : {};
+  const ahora = getPeer(card.userId);
+  const cambio = !!ahora?.wrapPublicKey && ahora.wrapPublicKey !== previo?.wrapPublicKey;
+  const entregable = (p?: PeerInfo) => !!p?.wrapPublicKey && !p.porComprobar;
+  return {
+    ...(cambio ? { responder: card.contactSecret } : {}),
+    comprobado: entregable(ahora) && !entregable(previo),
+  };
 }

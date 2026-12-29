@@ -191,6 +191,8 @@ export async function announceCardResultado(
 
 export type DrainContactsResult = {
   added: number;
+  /** Recién ahora se les pueden mandar los grupos en común (T-207). */
+  comprobados: string[];
   /** Grupos cuya clave adoptamos: el llamador tiene que drenarlos. */
   joinedGroups: string[];
   /**
@@ -208,7 +210,7 @@ export type DrainContactsResult = {
 };
 
 function sinNovedades(cursor: number): DrainContactsResult {
-  return { added: 0, joinedGroups: [], conflictedGroups: [], reenviados: [], reenviadoEn: {}, nombresDeDrop: {}, cursor };
+  return { added: 0, comprobados: [], joinedGroups: [], conflictedGroups: [], reenviados: [], reenviadoEn: {}, nombresDeDrop: {}, cursor };
 }
 
 /**
@@ -277,6 +279,7 @@ export async function drainContacts(
 
   const consultar = crearConsulta();
   let added = 0;
+  const comprobados: string[] = [];
   /** Buzones a los que hay que devolverles nuestra tarjeta. Ver abajo. */
   const responder: string[] = [];
   /** Grupos con una oferta nueva en ESTE lote, con el nombre con que llegó. */
@@ -296,6 +299,7 @@ export async function drainContacts(
       if (!sigoSiendoYo()) return sinNovedades(sinceSeq);
       if (!r) continue;
       if (r.responder) responder.push(r.responder);
+      if (r.comprobado) comprobados.push(msg.userId);
       added++;
       continue;
     }
@@ -318,7 +322,7 @@ export async function drainContacts(
     await announceContact(secreto, deviceId);
   }
 
-  return { added, joinedGroups, conflictedGroups, reenviados: [...reenviados], reenviadoEn, nombresDeDrop, cursor: r.cursor };
+  return { added, comprobados, joinedGroups, conflictedGroups, reenviados: [...reenviados], reenviadoEn, nombresDeDrop, cursor: r.cursor };
 }
 
 /**

@@ -4,13 +4,15 @@ import type { TFunction } from 'i18next';
 
 import { useUserStore } from '@/src/store/userStore';
 import { volverAComprobar } from '@/src/sync/contactos/comprobarTarjeta';
-import { confiarEnContacto, contactosPorComprobar, type PorComprobar } from '@/src/sync/contactos/contactPeers';
+import type { Motivo } from '@/src/sync/contactos/candidatas';
+import { confiarEnContacto, contactosPorComprobar } from '@/src/sync/contactos/contactPeers';
 import { repartirClavesA } from '@/src/sync/contactos/motorDeContactos';
 
-const MOTIVO: Record<PorComprobar, string> = {
+const MOTIVO: Record<Motivo, string> = {
   sin_respuesta: 'contact.unverified.sin_respuesta',
   sin_prueba: 'contact.unverified.sin_prueba',
   no_coincide: 'contact.unverified.no_coincide',
+  varios: 'contact.unverified.varios',
 };
 
 const nombreDe = (id: string) => useUserStore.getState().getUserById(id)?.name ?? '';
@@ -24,16 +26,20 @@ export async function preguntarPorContacto(t: TFunction, userId: string): Promis
   if (r === 'si') { repartirClavesA(userId); return; }
 
   const name = nombreDe(userId);
+  // Con más de un teléfono diciendo ser esta persona, confiar sería elegir a ciegas.
+  const unoSolo = !contactosPorComprobar()[userId]?.otras;
+  const motivo = t(MOTIVO[r], { name });
   Alert.alert(
     t('contact.unverified.title', { name }),
-    t(MOTIVO[r], { name }),
+    unoSolo ? `${motivo}\n\n${t('contact.unverified.trust_note')}` : motivo,
     [
       { text: t('contact.unverified.later'), style: 'cancel' },
-      {
+      ...(unoSolo ? [{
         text: t('contact.unverified.trust'),
-        style: r === 'no_coincide' ? 'destructive' : 'default',
-        onPress: () => { confiarEnContacto(userId); repartirClavesA(userId); },
-      },
+        style: r === 'no_coincide' ? 'destructive' as const : 'default' as const,
+        // Si llegó otra tarjeta con el cartel abierto, se vuelve a preguntar.
+        onPress: () => { if (confiarEnContacto(userId)) repartirClavesA(userId); else void preguntarPorContacto(t, userId); },
+      }] : []),
       { text: t('contact.unverified.scan'), onPress: () => router.push('/contact/add?mode=scan' as never) },
     ],
   );

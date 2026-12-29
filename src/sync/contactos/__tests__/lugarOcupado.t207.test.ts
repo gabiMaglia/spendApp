@@ -3,12 +3,15 @@
  * tarjeta de ella viaja una sola vez, así que no se puede tirar: ni porque el
  * registro no contestó, ni porque sea invitada o tenga la app vieja.
  */
-import { GOOGLE, reiniciarTelefonos } from '@/src/test-utils/dosTelefonosDeContacto';
+import { ANA, GOOGLE, grupo, reiniciarTelefonos, tomar } from '@/src/test-utils/dosTelefonosDeContacto';
 import {
   CARLA, anaRecibe, anaTieneGrupoCon, clavesDe, nombreDe, otraClave, persona, registro, saleLaClave, sinFirma,
   tarjetaDe, tarjetaDeOtroTelefono,
 } from '@/src/test-utils/tarjetaDeContacto';
-import { getPeer, savePeer, type ContactCard } from '@/src/sync/contactos/contactChannel';
+import { estadosFinales } from '@/src/services/estadoFinalDeBorrado';
+import { useGroupStore } from '@/src/store/groupStore';
+import { syncedNow } from '@/src/utils/syncedClock';
+import { deriveContactTopic, getPeer, savePeer, type ContactCard } from '@/src/sync/contactos/contactChannel';
 import { confiarEnContacto } from '@/src/sync/contactos/contactPeers';
 import { volverAComprobar } from '@/src/sync/contactos/comprobarTarjeta';
 import { firmarTarjeta } from '@/src/sync/contactos/tarjetaFirmada';
@@ -127,4 +130,24 @@ it('D: al llegar la tarjeta comprobada, los grupos en común salen en el momento
   mockTrabajos.length = 0;
   await anaRecibe(firmarTarjeta({ ...sinFirma(real), name: 'Carla B' }, (tarjetaDe(persona(CARLA, 'Carla')), ensureIdentity().privateKey)));
   expect(mockTrabajos).toHaveLength(0);
+});
+
+/** T-398: al borrar la cuenta se purga lo que dejé en su buzón; la clave de los grupos se repone. */
+describe('borrar mi cuenta con Carla sin confirmar', () => {
+  const repuestas = async () => {
+    tomar('ana');
+    const { finales } = await estadosFinales(ANA.id, 'Borrada');
+    return finales[await deriveContactTopic(real.contactSecret)] ?? [];
+  };
+
+  it.each([['recién sumada', () => syncedNow()], ['sumada hace meses', () => 1]])(
+    '%s: no se le repone, y si la confirmo antes de borrar sí', async (_n, cuando) => {
+      await anaRecibe(real);
+      useGroupStore.getState().updateGroup('grupo-2', {
+        miembros: { ...grupo().miembros, [CARLA]: { estado: 'in', at: cuando() } },
+      });
+      expect(await repuestas()).toHaveLength(0);
+      confiarEnContacto(CARLA);
+      expect(await repuestas()).toHaveLength(1);
+    });
 });

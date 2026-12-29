@@ -31,7 +31,7 @@ import { MiembrosDeGrupo } from '@/src/screens/groupDetail/components/MiembrosDe
 import { TimelineDeGrupo } from '@/src/screens/groupDetail/components/TimelineDeGrupo';
 import { TraspasoManual } from '@/src/screens/groupDetail/components/TraspasoManual';
 import { BotonesDeGrupo } from '@/src/screens/groupDetail/components/BotonesDeGrupo';
-import { MiembroPorComprobar } from '@/src/screens/groupDetail/components/MiembroPorComprobar';
+import { PersonasSinConfirmar } from '@/src/components/PersonasSinConfirmar';
 import { RecurrentesRezagados } from '@/src/screens/groupDetail/components/RecurrentesRezagados';
 import { SaldoPendienteDeGrupo } from '@/src/screens/groupDetail/components/SaldoPendienteDeGrupo';
 import { MenuDeGrupo } from '@/src/screens/groupDetail/components/MenuDeGrupo';
@@ -152,7 +152,7 @@ export default function GroupDetailScreen() {
         />
 
         {soyMiembro && !grupoArchivado && (
-          <MiembroPorComprobar uids={group.memberIds} getUserName={getUserName} />
+          <PersonasSinConfirmar uids={group.memberIds} getUserName={getUserName} clave="contact.unverified.banner_body" />
         )}
 
         <RecurrentesRezagados key={group.id} group={group} />

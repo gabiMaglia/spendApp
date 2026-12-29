@@ -1,3 +1,5 @@
+import { candidatas, sumarCandidata, tieneClaves } from '@/src/sync/contactos/candidatas';
+import type { PeerInfo } from '@/src/sync/contactos/contactPeers';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { createStorage } from '@/src/utils/createStorage';
 import { mergeAccountData, type MergeReport, type ReglaDeFusion } from '../mergeAccountData';
@@ -109,9 +111,6 @@ export function mergeContactPeers(fromAccountId: string, toAccountId: string): v
   const storage = createSecureStorage('users');
   const k = kContactPeers;
 
-  type PeerInfo = {
-    secret: string; wrapPublicKey?: string; identityPublicKey?: string; porComprobar?: string; firmada?: boolean;
-  };
   const leer = (uid: string): Record<string, PeerInfo> => {
     const raw = storage.getString(k(uid));
     if (!raw) return {};
@@ -131,9 +130,9 @@ export function mergeContactPeers(fromAccountId: string, toAccountId: string): v
     if (!peer?.secret) continue; // un peer sin buzón no sirve para nada
     const previo = destino[userId];
     // T-207: las claves y si están comprobadas van juntas.
-    const completo = (p: PeerInfo) => !!p.wrapPublicKey && !!p.identityPublicKey;
-    if (!previo || (previo.porComprobar && completo(peer) && !peer.porComprobar)) destino[userId] = peer;
-    else if (!completo(previo)) destino[userId] = { ...peer, ...previo };
+    if (!previo || (previo.porComprobar && tieneClaves(peer) && !peer.porComprobar)) destino[userId] = peer;
+    else if (!tieneClaves(previo)) destino[userId] = { ...peer, ...previo };
+    else if (previo.porComprobar && peer.porComprobar) destino[userId] = candidatas(peer).filter(tieneClaves).reduce(sumarCandidata, previo);
   }
   storage.set(k(toAccountId), JSON.stringify(destino));
 }
