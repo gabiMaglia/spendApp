@@ -38,7 +38,7 @@ const cartel = () => {
   const [titulo, cuerpo, botones] = alerta.mock.calls.at(-1) as [string, string, Boton[]];
   return { titulo, cuerpo, tocar: (texto: string) => act(() => botones.find(b => b.text === texto)!.onPress!()) };
 };
-const banda = () => render(<MiembroPorComprobar memberIds={['yo', 'carla', 'beto']} getUserName={id => id} />);
+const banda = () => render(<MiembroPorComprobar uids={['yo', 'carla', 'beto']} getUserName={id => id} />);
 const comprobar = (r: ReturnType<typeof banda>) =>
   act(async () => { fireEvent.press(r.getByTestId('comprobar-miembro')); });
 

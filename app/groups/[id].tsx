@@ -152,7 +152,7 @@ export default function GroupDetailScreen() {
         />
 
         {soyMiembro && !grupoArchivado && (
-          <MiembroPorComprobar memberIds={group.memberIds} getUserName={getUserName} />
+          <MiembroPorComprobar uids={group.memberIds} getUserName={getUserName} />
         )}
 
         <RecurrentesRezagados key={group.id} group={group} />

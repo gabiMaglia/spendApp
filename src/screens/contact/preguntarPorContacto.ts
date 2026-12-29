@@ -4,8 +4,14 @@ import type { TFunction } from 'i18next';
 
 import { useUserStore } from '@/src/store/userStore';
 import { volverAComprobar } from '@/src/sync/contactos/comprobarTarjeta';
-import { confiarEnContacto, contactosPorComprobar } from '@/src/sync/contactos/contactPeers';
+import { confiarEnContacto, contactosPorComprobar, type PorComprobar } from '@/src/sync/contactos/contactPeers';
 import { repartirClavesA } from '@/src/sync/contactos/motorDeContactos';
+
+const MOTIVO: Record<PorComprobar, string> = {
+  sin_respuesta: 'contact.unverified.sin_respuesta',
+  sin_prueba: 'contact.unverified.sin_prueba',
+  no_coincide: 'contact.unverified.no_coincide',
+};
 
 const nombreDe = (id: string) => useUserStore.getState().getUserById(id)?.name ?? '';
 
@@ -20,7 +26,7 @@ export async function preguntarPorContacto(t: TFunction, userId: string): Promis
   const name = nombreDe(userId);
   Alert.alert(
     t('contact.unverified.title', { name }),
-    t(`contact.unverified.${r}`, { name }),
+    t(MOTIVO[r], { name }),
     [
       { text: t('contact.unverified.later'), style: 'cancel' },
       {

@@ -8,12 +8,12 @@ import { preguntarPorContacto } from '@/src/screens/contact/preguntarPorContacto
 import { useMiembroPorComprobar } from '@/src/screens/groupDetail/hooks/useMiembroPorComprobar';
 
 /** T-207: por qué a alguien del grupo no le llega, y cómo resolverlo. */
-export function MiembroPorComprobar({ memberIds, getUserName }: {
-  memberIds: string[];
+export function MiembroPorComprobar({ uids, getUserName }: {
+  uids: string[];
   getUserName: (id: string) => string;
 }) {
   const { t } = useTranslation();
-  const id = useMiembroPorComprobar(memberIds);
+  const id = useMiembroPorComprobar(uids);
   if (!id) return null;
 
   return (
