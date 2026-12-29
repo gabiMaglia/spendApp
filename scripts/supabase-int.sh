@@ -8,7 +8,7 @@
 #   scripts/supabase-int.sh 011b   # + el corte
 #   scripts/supabase-int.sh 013    # + 012 (borrar cuenta) + push (T-297, ADR-018) + 015
 #   scripts/supabase-int.sh 014    # + topes y cuota del buzón (T-319)
-#   scripts/supabase-int.sh 016    # + tope diario por cuenta (T-423)
+#   scripts/supabase-int.sh 016    # + tope diario por cuenta (T-423) + 017 (avisos en UTC, T-432)
 #
 # Escribe `tools/supabase-int/int.env` (gitignored) para `npm run test:int`.
 # Requiere docker (colima sirve) y red para `npx supabase@2` la primera vez.
@@ -49,6 +49,7 @@ if [[ "$STAGE" == "013" || "$STAGE" == "014" || "$STAGE" == "016" ]]; then
 fi
 if [[ "$STAGE" == "014" || "$STAGE" == "016" ]]; then aplicar "$RAIZ/supabase/014_buzon_topes.sql"; fi
 if [[ "$STAGE" == "016" ]]; then aplicar "$RAIZ/supabase/016_tope_diario.sql"; fi
+if [[ "$STAGE" == "016" ]]; then aplicar "$RAIZ/supabase/017_push_zona_horaria.sql"; fi
 
 # `db reset` reinicia Realtime y Auth: hasta que estén sanos, el primer canal
 # privado sale «Unauthorized» (visto con stack recién reseteado).
