@@ -288,7 +288,7 @@ describe('privacidad y borrado: los textos públicos dicen lo que hace el códig
     es: {
       otraMoneda: /la de tu presupuesto es otra/, huella: /huella de la cuenta borrada/,
       invitado: /los datos del invitado que sumaste a la cuenta/, dias: (n: number) => new RegExp(`${n} días distintos`),
-      sinApp: 'Si ya no tenés la app o no podés usarla', fecha: /actualizada el (\d+) de diciembre de 2026/,
+      sinApp: 'Si ya no tenés la app o no podés usarla', fecha: /actualizad[ao]s? el (\d+) de diciembre de 2026/,
       correlacion: [/el mismo en todos tus grupos y contactos/, /qué teléfonos comparten un grupo/, /a qué cuenta del buzón corresponde esa actividad/],
       contadores: /se borran solos en menos de dos días/, purga: /como mucho un día después/,
       deMas: /no está atado a tu cuenta|no están en ninguna base de datos|se borran? solos? a los 30 días/i, avisos: /se lo puede relacionar con tu cuenta/,
@@ -306,7 +306,7 @@ describe('privacidad y borrado: los textos públicos dicen lo que hace el códig
     pt: {
       otraMoneda: /a do seu orçamento é outra/, huella: /impressão da conta excluída/,
       invitado: /os dados do convidado que você somou à conta/, dias: (n: number) => new RegExp(`${n} dias diferentes`),
-      sinApp: 'Se você não tem mais o app ou não consegue usá-lo', fecha: /atualizada em (\d+) de dezembro de 2026/,
+      sinApp: 'Se você não tem mais o app ou não consegue usá-lo', fecha: /atualizad[ao]s? em (\d+) de dezembro de 2026/,
       correlacion: [/o mesmo em todos os seus grupos e contatos/, /quais telefones compartilham um grupo/, /a qual conta da caixa essa atividade pertence/],
       contadores: /se apagam sozinhos em menos de dois dias/, purga: /no máximo um dia depois/,
       deMas: /não está ligado à sua conta|em nenhum banco de dados|(apagam sozinhos|apagados? sozinhos?) em 30 dias/i, avisos: /dá para relacioná-lo com sua conta/,
@@ -348,12 +348,14 @@ describe('privacidad y borrado: los textos públicos dicen lo que hace el códig
   it('las tres versiones de cada página llevan la misma fecha', () => {
     const dias = (pagina: string) => Object.entries(POR_IDIOMA)
       .map(([l, p]) => p.fecha.exec(plano(`docs/web/${pagina}.${l}.html`))?.[1]);
-    for (const pagina of ['privacidad', 'borrar-cuenta']) {
+    for (const pagina of ['privacidad', 'borrar-cuenta', 'terminos']) {
       const [es, en, pt] = dias(pagina);
       expect(es).toBeDefined();
       expect([en, pt]).toEqual([es, es]);
     }
-    expect(plano('docs/PRIVACIDAD.md')).toContain(`Última actualización: ${dias('privacidad')[0]} de diciembre de 2026`);
+    for (const [md, pagina] of [['PRIVACIDAD', 'privacidad'], ['TERMINOS', 'terminos']] as const) {
+      expect(plano(`docs/${md}.md`)).toContain(`Última actualización: ${dias(pagina)[0]} de diciembre de 2026`);
+    }
   });
 
   // La purga de paquetes corre una vez por día y `fetch_since` no mira el vencimiento.
@@ -365,6 +367,15 @@ describe('privacidad y borrado: los textos públicos dicen lo que hace el códig
       expect(d).not.toMatch(p.deMas);
     }
     expect(plano(`docs/web/privacidad.${l}.html`)).toMatch(p.avisos);
+  });
+
+  it.each(Object.entries(POR_IDIOMA))('%s: ni los términos ni la app niegan que haya un servidor', (l, p) => {
+    const NIEGA = /ning[uú]n servidor|sin servidor|servidor de usuarios|any server|no user server|nenhum servidor|sem servidor|servidor de usuários/i;
+    const app = textos(DICTS[l]);
+    const documentos = [...paginas(l), `docs/web/terminos.${l}.html`, 'docs/web/index.html',
+      ...(l === 'es' ? ['docs/PRIVACIDAD.md', 'docs/TERMINOS.md'] : [])].map(plano);
+    expect([...app, ...documentos].filter(t => NIEGA.test(t))).toEqual([]);
+    expect((DICTS[l] as { account_delete: { kept_2: string } }).account_delete.kept_2).toMatch(p.purga);
   });
 
   // La fila diaria se purga por fecha: un día entero más la retención de 011b, unas 26 h.

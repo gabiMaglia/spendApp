@@ -49,7 +49,7 @@ Apple, seguir sincronizando después de restaurarlo. Guardalo como algo privado.
 
 ### En los teléfonos de la gente de tus grupos
 Cuando compartís un grupo, los gastos de ese grupo —y tu nombre y tu foto— **quedan guardados en
-el teléfono de cada integrante**. Es lo que hace que la app funcione sin servidor y también que
+el teléfono de cada integrante**. Es lo que hace que la app funcione sin conexión y también que
 cada uno pueda ver el historial completo del grupo.
 
 **Esto es importante y no lo podemos deshacer:** una vez que un dato llegó al teléfono de otra

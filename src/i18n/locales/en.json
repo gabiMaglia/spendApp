@@ -672,7 +672,7 @@
     "you_owe_them": "You owe ",
     "settle": "Settle",
     "contacts_count": "Friends ({{count}})",
-    "qr_note": "Contacts are added by scanning a QR code: identity travels between devices, there's no user server."
+    "qr_note": "Contacts are added by scanning a QR code: identity goes from one phone to the other, there's no directory to look people up in."
   },
   "recurrence": {
     "label": "REPEAT",
@@ -830,7 +830,7 @@
     "what_3": "The link between your Google and Apple accounts, if you had made one.",
     "kept_title": "This can't be deleted, and it matters that you know",
     "kept_1": "You automatically leave the groups where you don't owe and aren't owed anything. In the ones where you had a balance, the group keeps seeing it under your name as \"Deleted account\".",
-    "kept_2": "We delete from the mailbox what this phone left there and leave an encrypted copy of your groups, already without your name or photo. It's deleted on its own after 30 days, as is anything from other installs. If the session is lost, your groups may keep seeing your name and photo.",
+    "kept_2": "We delete from the mailbox what this phone left there and leave an encrypted copy of your groups, already without your name or photo. It's deleted on its own after 30 days, a day later at most, as is anything from other installs. If the session is lost, your groups may keep seeing your name and photo.",
     "no_server": "We also delete your account from the mailbox: your email and identifier, if you signed in with Google or Apple. If it can't be done now, the app retries when you open it with a connection. If you sign in again before it finishes, the deletion is cancelled. If it can't be completed, we'll tell you: sign in and delete it again.",
     "debts": "If you had open debts, deleting your account doesn't cancel them: the group still sees what was owed. Your expenses are the other side of other people's balances.",
     "peers_note": "People in your groups will stop seeing your name and photo the next time they sync, if they do so within 30 days. If the session is lost, your groups may not get the notice and may keep seeing your name and photo; packets in the mailbox expire after 30 days.",

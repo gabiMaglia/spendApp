@@ -672,7 +672,7 @@
     "you_owe_them": "Le debés ",
     "settle": "Saldar",
     "contacts_count": "Amigos ({{count}})",
-    "qr_note": "Los contactos se agregan escaneando un QR: la identidad viaja entre dispositivos, no hay servidor de usuarios."
+    "qr_note": "Los contactos se agregan escaneando un QR: la identidad pasa de un teléfono al otro, no hay un directorio donde buscar gente."
   },
   "recurrence": {
     "label": "REPETIR",
@@ -830,7 +830,7 @@
     "what_3": "El vínculo entre tus cuentas de Google y Apple, si lo habías hecho.",
     "kept_title": "Esto no se puede borrar, y es importante que lo sepas",
     "kept_1": "Salís automáticamente de los grupos donde no debés ni te deben. En los que tenías saldo, el grupo sigue viéndolo a tu nombre como «Cuenta borrada».",
-    "kept_2": "Borramos del buzón lo que dejó este teléfono y dejamos una copia cifrada de tus grupos, ya sin tu nombre ni tu foto. Se borra sola a los 30 días, igual que lo de otras instalaciones. Si se pierde la sesión, puede que tus grupos sigan viendo tu nombre y tu foto.",
+    "kept_2": "Borramos del buzón lo que dejó este teléfono y dejamos una copia cifrada de tus grupos, ya sin tu nombre ni tu foto. Se borra sola a los 30 días, como mucho un día después, igual que lo de otras instalaciones. Si se pierde la sesión, puede que tus grupos sigan viendo tu nombre y tu foto.",
     "no_server": "También borramos tu cuenta del buzón: tu mail y tu identificador, si entraste con Google o Apple. Si ahora no se puede, la app lo reintenta cuando la abrís con conexión. Si volvés a entrar antes de que termine, el borrado se cancela. Si no se puede completar, te avisamos: entrá y borrala de nuevo.",
     "debts": "Si tenías deudas abiertas, borrar la cuenta no las cancela: el grupo sigue viendo lo que se debía. Tus gastos son la contrapartida de las cuentas de otras personas.",
     "peers_note": "La gente de tus grupos va a dejar de ver tu nombre y tu foto la próxima vez que sincronice, si lo hace dentro de los 30 días. Si se pierde la sesión, puede que tus grupos no reciban el aviso y sigan viendo tu nombre y tu foto; los paquetes del buzón vencen a los 30 días.",
