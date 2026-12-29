@@ -84,7 +84,7 @@ Es decir: puede saber **con quién** compartís grupos, no **qué** hay en ellos
   genera la app, el mismo con el que figurás en tus grupos, para poder suspender cuentas denunciadas.
 - En los dos casos: la **clave pública** del dispositivo (`device_keys`), para que los grupos
   verifiquen la autoría, y **contadores de uso** por cuenta (`relay_quota*`) para frenar abusos,
-  que se borran solos en un día como máximo.
+  que se borran solos en menos de dos días.
 
 Se usan sólo para que la sincronización funcione: no mandamos mails ni los compartimos.
 

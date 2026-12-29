@@ -290,6 +290,7 @@ describe('privacidad y borrado: los textos públicos dicen lo que hace el códig
       invitado: /los datos del invitado que sumaste a la cuenta/, dias: (n: number) => new RegExp(`${n} días distintos`),
       sinApp: 'Si ya no tenés la app o no podés usarla', fecha: /actualizada el \d+ de diciembre de 2026/,
       correlacion: [/el mismo en todos tus grupos y contactos/, /qué teléfonos comparten un grupo/, /a qué cuenta del buzón corresponde esa actividad/],
+      contadores: /se borran solos en menos de dos días/,
       falso: /una sola moneda, (esa llamada )?no se hace|[úu]ltimo aviso (cifrado|a tus grupos)|Es el único (dato|período)/i,
     },
     en: {
@@ -297,6 +298,7 @@ describe('privacidad y borrado: los textos públicos dicen lo que hace el códig
       invitado: /the data of the guest you added to the account/, dias: (n: number) => new RegExp(`${n} different days`),
       sinApp: 'If you no longer have the app or can\'t use it', fecha: /updated December \d+, 2026/,
       correlacion: [/the same across all your groups and contacts/, /which phones share a group/, /which mailbox account that activity belongs to/],
+      contadores: /delete themselves in less than two days/,
       falso: /single currency, it never|last (encrypted )?notice|only (retention period|data)/i,
     },
     pt: {
@@ -304,6 +306,7 @@ describe('privacidad y borrado: los textos públicos dicen lo que hace el códig
       invitado: /os dados do convidado que você somou à conta/, dias: (n: number) => new RegExp(`${n} dias diferentes`),
       sinApp: 'Se você não tem mais o app ou não consegue usá-lo', fecha: /atualizada em \d+ de dezembro de 2026/,
       correlacion: [/o mesmo em todos os seus grupos e contatos/, /quais telefones compartilham um grupo/, /a qual conta da caixa essa atividade pertence/],
+      contadores: /se apagam sozinhos em menos de dois dias/,
       falso: /uma moeda só, isso nunca|último aviso (criptografado|aos seus grupos)|É o único (dado|período)/i,
     },
   } as const;
@@ -336,6 +339,15 @@ describe('privacidad y borrado: los textos públicos dicen lo que hace el códig
     expect(cursor).toMatch(/export function deviceId\(\): string/);
     for (const d of [`docs/web/privacidad.${l}.html`, ...(l === 'es' ? ['docs/PRIVACIDAD.md'] : [])]) {
       for (const frase of p.correlacion) expect(plano(d)).toMatch(frase);
+    }
+  });
+
+  // La fila diaria se purga por fecha: un día entero más la retención de 011b, unas 26 h.
+  it.each(Object.entries(POR_IDIOMA))('%s: el plazo de los contadores de uso alcanza', (l, p) => {
+    const corte = readFileSync(join(RAIZ, 'supabase', '011b_relay_rls_corte.sql'), 'utf8');
+    expect(corte).toMatch(/set enforce = true, retention = interval '2 hours'/);
+    for (const d of [`docs/web/privacidad.${l}.html`, ...(l === 'es' ? ['docs/PRIVACIDAD.md'] : [])]) {
+      expect(plano(d)).toMatch(p.contadores);
     }
   });
 
