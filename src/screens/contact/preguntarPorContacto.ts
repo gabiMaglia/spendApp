@@ -5,7 +5,7 @@ import type { TFunction } from 'i18next';
 import { useUserStore } from '@/src/store/userStore';
 import { volverAComprobar } from '@/src/sync/contactos/comprobarTarjeta';
 import type { Motivo } from '@/src/sync/contactos/candidatas';
-import { confiarEnContacto, contactosPorComprobar } from '@/src/sync/contactos/contactPeers';
+import { confiarEnContacto, contactosPorComprobar, sePuedeConfiarIgual } from '@/src/sync/contactos/contactPeers';
 import { repartirClavesA } from '@/src/sync/contactos/motorDeContactos';
 
 const MOTIVO: Record<Motivo, string> = {
@@ -26,18 +26,17 @@ export async function preguntarPorContacto(t: TFunction, userId: string): Promis
   if (r === 'si') { repartirClavesA(userId); return; }
 
   const name = nombreDe(userId);
-  // Con más de un teléfono diciendo ser esta persona, confiar sería elegir a ciegas.
-  const unoSolo = !contactosPorComprobar()[userId]?.otras;
+  const puedeConfiar = sePuedeConfiarIgual(userId);
   const motivo = t(MOTIVO[r], { name });
   Alert.alert(
     t('contact.unverified.title', { name }),
-    unoSolo ? `${motivo}\n\n${t('contact.unverified.trust_note')}` : motivo,
+    puedeConfiar ? `${motivo}\n\n${t('contact.unverified.trust_note')}` : motivo,
     [
       { text: t('contact.unverified.later'), style: 'cancel' },
-      ...(unoSolo ? [{
+      ...(puedeConfiar ? [{
         text: t('contact.unverified.trust'),
         style: r === 'no_coincide' ? 'destructive' as const : 'default' as const,
-        // Si llegó otra tarjeta con el cartel abierto, se vuelve a preguntar.
+        // Si cambió algo con el cartel abierto, se vuelve a preguntar.
         onPress: () => { if (confiarEnContacto(userId)) repartirClavesA(userId); else void preguntarPorContacto(t, userId); },
       }] : []),
       { text: t('contact.unverified.scan'), onPress: () => router.push('/contact/add?mode=scan' as never) },

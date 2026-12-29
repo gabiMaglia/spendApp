@@ -1,4 +1,4 @@
-import { candidatas, conTarjeta } from '@/src/sync/contactos/candidatas';
+import { fusionar } from '@/src/sync/contactos/candidatas';
 import type { PeerInfo } from '@/src/sync/contactos/contactPeers';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { createStorage } from '@/src/utils/createStorage';
@@ -130,7 +130,7 @@ export function mergeContactPeers(fromAccountId: string, toAccountId: string): v
     if (!peer?.secret) continue; // un peer sin buzón no sirve para nada
     const previo = destino[userId];
     // T-207: las claves y si están comprobadas van juntas.
-    destino[userId] = previo ? candidatas(peer).reduce(conTarjeta, previo) : peer;
+    destino[userId] = previo ? fusionar(previo, peer) : peer;
   }
   storage.set(k(toAccountId), JSON.stringify(destino));
 }

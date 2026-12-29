@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 import { hapticAdvertencia, hapticExito } from '@/src/utils/haptics';
 import type { ContactPayload } from '@/src/utils/contactLink';
 import { announceContact, savePeer, hasConflictingPinnedKeys } from '@/src/sync/contactos/contactChannel';
+import { resolverContactoCambio } from '@/src/services/notifications';
 import { contactosPorComprobar } from '@/src/sync/contactos/contactPeers';
 import { repartirClavesA } from '@/src/sync/contactos/motorDeContactos';
 import { deviceId } from '@/src/sync/motor/relayEngine';
@@ -56,6 +57,7 @@ export function useProcesarContacto({
       updatedAt:    syncedNow(),
       isDeleted:    false,
     });
+    resolverContactoCambio(contact.id);
     void announceContact(contact.secret, deviceId());
 
     hapticExito();
@@ -147,6 +149,8 @@ export function useProcesarContacto({
     }
 
     if (getUserById(contact.id) && !getUserById(contact.id)?.isDeleted) {
+      // T-207: era el teléfono que ya tenía guardado.
+      if (origen === 'qr' && contact.wrapPublicKey && contact.identityPublicKey) resolverContactoCambio(contact.id);
       hapticAdvertencia();
       Alert.alert(t('contact.already_title'), t('contact.already_body', { name: contact.name }), [
         { text: 'OK', onPress: volverAContactos },

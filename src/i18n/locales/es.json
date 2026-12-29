@@ -635,6 +635,10 @@
     "later": "Más tarde",
     "added_both_guest_body": "{{name}} y vos quedaron agregados en los dos teléfonos. Como entraste como invitado, {{name}} va a tener que confirmarte o escanear tu QR para mandarte grupos.",
     "added_both_body": "{{name}} y vos quedaron agregados en los dos teléfonos. No hace falta que escanee nada.",
+    "changed": {
+      "title": "{{name}} apareció con otro teléfono",
+      "body": "Puede ser que haya cambiado de teléfono, o que el que tenés guardado no sea suyo. Escaneá su QR para asegurarte. Hasta entonces, los grupos nuevos van al teléfono guardado."
+    },
     "unverified": {
       "title": "Falta confirmar a {{name}}",
       "sin_respuesta": "El servidor no respondió y todavía no sabemos si es {{name}}. Lo volvemos a intentar solos; hasta entonces no le mandamos tus grupos.",

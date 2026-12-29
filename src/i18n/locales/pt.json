@@ -635,6 +635,10 @@
     "later": "Mais tarde",
     "added_both_guest_body": "Você e {{name}} ficaram adicionados nos dois celulares. Como você entrou como convidado, {{name}} vai precisar confirmar você ou escanear o seu QR para enviar grupos.",
     "added_both_body": "Você e {{name}} ficaram adicionados nos dois celulares. Ela não precisa escanear nada.",
+    "changed": {
+      "title": "{{name}} apareceu com outro celular",
+      "body": "Pode ser que tenha trocado de celular, ou que o que você tem salvo não seja dessa pessoa. Escaneie o QR dela para ter certeza. Até lá, os grupos novos vão para o celular salvo."
+    },
     "unverified": {
       "title": "Falta confirmar {{name}}",
       "sin_respuesta": "O servidor não respondeu e ainda não sabemos se é {{name}}. Vamos tentar de novo sozinhos; até lá, não enviamos os seus grupos.",

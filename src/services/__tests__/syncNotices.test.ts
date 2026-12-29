@@ -350,6 +350,7 @@ describe('esAccionable (T-062)', () => {
       sync_down: esAccionable('sync_down'),
       clock_off: esAccionable('clock_off'),
       group_key_conflict: esAccionable('group_key_conflict'),
+      contacto_cambio: esAccionable('contacto_cambio'),
       expenses: esAccionable('expenses'),
       settled: esAccionable('settled'),
       restored: esAccionable('restored'),
@@ -368,6 +369,8 @@ describe('esAccionable (T-062)', () => {
       sync_down: true, clock_off: true,
       // T-136: leerlo no lo resuelve — hay que elegir una clave.
       group_key_conflict: true,
+      // T-207: hay que escanear su QR.
+      contacto_cambio: true,
       // T-172 (ítem 2): mismo criterio que `clock_off` — hay algo que hacer,
       // aunque sea fuera de la app (pedir un link nuevo).
       join_claim_stalled: true,

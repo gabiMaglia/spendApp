@@ -221,6 +221,20 @@ it('al saberse que el buzón era otro, mi tarjeta vuelve a salir', async () => {
   expect(ANA.id).toBeDefined();
 });
 
+it('mientras no se sepa cuál es, mi tarjeta no vuelve a salir; al confirmar, sí', () => {
+  tomar('ana');
+  const c = (n: number, mas: Partial<Candidata>): Candidata => ({
+    secret: String(n).repeat(64), wrapPublicKey: String(n).repeat(64), identityPublicKey: String(n).repeat(64), ...mas,
+  });
+  const falsa = (n: number) => c(n, { firmada: true, porComprobar: 'no_coincide' });
+  restaurarPeers({ [CARLA]: { ...falsa(1), otras: [2, 3, 4, 5].map(falsa) } }, { [CARLA]: 'huella' });
+  savePeerFromCard(CARLA, c(6, { porComprobar: 'sin_prueba' }));
+  expect(getPeer(CARLA)?.secret).toBe('6'.repeat(64));
+  expect(cardYaEnviada(CARLA, 'huella')).toBe(true);
+  savePeerFromCard(CARLA, c(6, { firmada: true }));
+  expect(cardYaEnviada(CARLA, 'huella')).toBe(false);
+});
+
 it('quien copió la identidad de Carla no se queda con el lugar', async () => {
   await anaRecibe({ ...sinFirma(real), wrapPublicKey: otraClave(), contactSecret: 'cd'.repeat(32) });
   registro.red = false;

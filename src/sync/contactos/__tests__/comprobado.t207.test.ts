@@ -299,6 +299,10 @@ describe('enlazar mis cuentas conserva qué contactos comprobé', () => {
     ['ninguno lo comprobó, y son teléfonos distintos', { ...claves('aa'), porComprobar: 'sin_prueba' },
       { ...claves('bb'), porComprobar: 'sin_prueba' },
       { ...claves('aa'), porComprobar: 'sin_prueba', otras: [{ ...claves('bb'), porComprobar: 'sin_prueba' }] }],
+    ['los dos confiaban y el origen lo comprobó hace poco', { ...claves('aa'), comprobadoEl: 5 }, { ...claves('aa'), comprobadoEl: 9 },
+      { ...claves('aa'), comprobadoEl: 9 }],
+    ['los dos confiaban y sólo el origen tiene fecha', claves('aa'), { ...claves('aa'), comprobadoEl: 9 },
+      { ...claves('aa'), comprobadoEl: 9 }],
     ['el destino no lo tenía', undefined, { ...claves('bb'), firmada: true }, { ...claves('bb'), firmada: true }],
   ])('%s', (_n, destino, origen, queda) => {
     guardar('origen', origen);

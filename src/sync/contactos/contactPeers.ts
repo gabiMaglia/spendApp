@@ -110,8 +110,10 @@ function escribir(peers: Record<string, PeerInfo>): void {
 
 function guardar(userId: string, nuevo: PeerInfo): void {
   const todos = listPeers();
-  // Mi tarjeta le había llegado a otro buzón: al suyo hay que mandársela.
-  if (todos[userId] && todos[userId]!.secret !== nuevo.secret) olvidarCardEnviada(userId);
+  const previo = todos[userId];
+  // Mi tarjeta le pudo haber llegado a otro buzón: al suyo hay que mandársela.
+  // Mientras no se sepa cuál es, no: el buzón nuevo puede ser de un impostor.
+  if (previo && !nuevo.porComprobar && (previo.porComprobar || previo.secret !== nuevo.secret)) olvidarCardEnviada(userId);
   todos[userId] = nuevo;
   escribir(todos);
 }
@@ -142,10 +144,19 @@ export function anotarComprobacion(userId: string, respuestas: Record<string, 's
   return suya ?? null;
 }
 
-/** «Confiar igual»: lo decidió la persona. `false` si hay más de una y no se sabe en cuál. */
+/**
+ * «Confiar igual» se ofrece con un solo teléfono y si el servidor contestó: sin
+ * respuesta, esperar alcanza (PO 2026-12-29).
+ */
+export function sePuedeConfiarIgual(userId: string): boolean {
+  const peer = getPeer(userId);
+  return !!peer?.porComprobar && peer.porComprobar !== 'sin_respuesta' && !peer.otras;
+}
+
+/** «Confiar igual»: lo decidió la persona. `false` si no se le puede ofrecer. */
 export function confiarEnContacto(userId: string): boolean {
   const peer = getPeer(userId);
-  if (!peer?.porComprobar || peer.otras) return false;
+  if (!peer || !sePuedeConfiarIgual(userId)) return false;
   guardar(userId, aplicar(peer, { porComprobar: null }));
   return true;
 }

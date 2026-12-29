@@ -78,6 +78,16 @@ export function conTarjeta(previo: PeerInfo | undefined, tarjeta: Candidata): Pe
   });
 }
 
+/**
+ * El mismo contacto en dos cuentas mías que se unen. Vale la confirmación más
+ * nueva: los grupos de esa cuenta esperaron hasta entonces.
+ */
+export function fusionar(destino: PeerInfo, origen: PeerInfo): PeerInfo {
+  const unido = candidatas(origen).reduce(conTarjeta, destino);
+  const comprobadoEl = Math.max(unido.comprobadoEl ?? 0, origen.comprobadoEl ?? 0);
+  return comprobadoEl > 0 ? { ...unido, comprobadoEl } : unido;
+}
+
 /** Qué tan probable es que el registro la termine reconociendo: es lo que decide quién sobra. */
 function esperanza(c: Candidata): number {
   if (c.porComprobar === 'no_coincide' || !tieneClaves(c)) return 0;

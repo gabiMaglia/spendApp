@@ -10,6 +10,7 @@ import { PersonasSinConfirmar } from '@/src/components/PersonasSinConfirmar';
 import BorrarCuentaScreen from '@/app/settings/borrar-cuenta';
 import { useGroupStore } from '@/src/store/groupStore';
 import { getPeer, savePeerFromCard, type PeerInfo } from '@/src/sync/contactos/contactPeers';
+import { useNoticeInboxStore } from '@/src/store/noticeInboxStore';
 import { useAuthStore } from '@/src/store/authStore';
 import { useUserStore } from '@/src/store/userStore';
 import { createSecureStorage } from '@/src/utils/secureStorage';
@@ -49,6 +50,7 @@ const comprobar = (r: ReturnType<typeof banda>, id = 'carla') =>
 
 beforeEach(() => {
   createSecureStorage('users').clearAll();
+  useNoticeInboxStore.setState({ items: [] });
   useAuthStore.setState({ currentUser: persona('yo', 'Ana') });
   useUserStore.setState({ users: [persona('carla', 'Carla'), persona('beto', 'Beto')] });
   mockClaves = { ok: true, keys: [] };
@@ -102,6 +104,24 @@ describe('la banda del grupo', () => {
     mockClaves = { ...r, keys: [...r.keys] };
     await comprobar(banda());
     expect(cartel().cuerpo).toContain(`contact.unverified.${motivo}`);
+  });
+
+  it('sin respuesta del servidor no se ofrece confiar igual (PO 2026-12-29)', async () => {
+    llega('carla', { firmada: true, porComprobar: 'sin_respuesta' });
+    mockClaves = { ok: false, keys: [] };
+    await comprobar(banda());
+    expect(cartel().botones).toEqual(['contact.unverified.later', 'contact.unverified.scan']);
+    expect(cartel().cuerpo).not.toContain('trust_note');
+  });
+
+  it('con el cartel ya abierto, si queda sin respuesta tampoco se confía', async () => {
+    llega('carla');
+    await comprobar(banda());
+    act(() => llega('carla', { firmada: true, porComprobar: 'sin_respuesta' }));
+    mockClaves = { ok: false, keys: [] };
+    await act(async () => { cartel().tocar('contact.unverified.trust'); });
+    expect(mockRepartir).not.toHaveBeenCalled();
+    expect(getPeer('carla')?.porComprobar).toBe('sin_respuesta');
   });
 });
 
@@ -185,6 +205,27 @@ describe('escanear el QR de alguien sin comprobar', () => {
       expect(cartel().titulo).toBe('contact.unverified.verified_title');
       expect(mockRepartir).toHaveBeenCalledWith('carla');
     });
+
+  it('escanear el QR da por resuelto el aviso de que apareció con otro teléfono', () => {
+    savePeerFromCard('carla', claves('aa'));
+    useNoticeInboxStore.getState().record([
+      { kind: 'contacto_cambio', userId: 'carla', name: 'Carla' }, { kind: 'contacto_cambio', userId: 'beto', name: 'Beto' },
+    ]);
+    procesar('qr', claves('cc'));
+    act(() => { cartel().tocar('contact.keys_changed_replace'); });
+    act(() => { cartel().tocar('contact.keys_changed_replace'); });
+    expect(getPeer('carla')).toMatchObject(claves('cc'));
+    const leido = Object.fromEntries(useNoticeInboxStore.getState().items.map(i => [(i.notice as { userId: string }).userId, i.readAt !== null]));
+    expect(leido).toEqual({ carla: true, beto: false });
+  });
+
+  it('y si el QR es el del teléfono que ya tenía, también', () => {
+    savePeerFromCard('carla', claves('aa'));
+    useNoticeInboxStore.getState().record([{ kind: 'contacto_cambio', userId: 'carla', name: 'Carla' }]);
+    procesar('qr', claves('aa'));
+    expect(cartel().titulo).toBe('contact.already_title');
+    expect(useNoticeInboxStore.getState().items[0]!.readAt).not.toBeNull();
+  });
 
   it('un link no alcanza', () => {
     llega('carla');

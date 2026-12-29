@@ -249,6 +249,17 @@ describe('T-136 · el aviso de claves en disputa abre la elección', () => {
   });
 });
 
+it('T-207: el aviso de un contacto con otro teléfono sigue pendiente hasta tocarlo, y abre la cámara', () => {
+  useNoticeInboxStore.getState().record([{ kind: 'contacto_cambio', userId: 'carla', name: 'Carla' }]);
+  const leido = () => useNoticeInboxStore.getState().items[0]!.readAt;
+  const r = montar();
+  fireEvent.press(r.getByTestId('notice-bell'));
+  expect(leido()).toBeNull();
+  fireEvent.press(r.getByTestId(`notice-${useNoticeInboxStore.getState().items[0]!.id}`));
+  expect(router.push).toHaveBeenCalledWith('/contact/add?mode=scan');
+  expect(leido()).not.toBeNull();
+});
+
 /**
  * Important #2 de la revisión final del traspaso (T-058): un aviso
  * `group_replaced` tiene que llevar al grupo NUEVO, no al viejo. `abrirAviso`

@@ -2,6 +2,7 @@ import { useUserStore } from '@/src/store/userStore';
 import { syncedNow } from '@/src/utils/syncedClock';
 import type { ContactCard } from './contactChannel';
 import { getPeer, savePeerFromCard, type PeerInfo } from './contactPeers';
+import { avisarSiContradice } from './avisarSiContradice';
 import { juzgarTarjeta, type Consulta } from './comprobarTarjeta';
 
 /**
@@ -53,6 +54,7 @@ export async function recibirTarjeta(
     ...juicio,
     perfil: { name: card.name, avatar: card.avatar },
   });
+  avisarSiContradice(card.userId, card.name, { ...juicio, wrapPublicKey: card.wrapPublicKey, identityPublicKey: card.identityPublicKey });
 
   // Repara los contactos creados con una versión que no mandaba las claves: los
   // dos lados se completan solos. No hay ping-pong: sólo se responde cuando la

@@ -635,6 +635,10 @@
     "later": "Later",
     "added_both_guest_body": "You and {{name}} are now added on both phones. Since you joined as a guest, {{name}} will need to confirm you or scan your QR code before sending you groups.",
     "added_both_body": "You and {{name}} are now added on both phones. They don't need to scan anything.",
+    "changed": {
+      "title": "{{name}} showed up with another phone",
+      "body": "They may have changed phones, or the one you have saved may not be theirs. Scan their QR code to be sure. Until then, new groups go to the saved phone."
+    },
     "unverified": {
       "title": "{{name}} needs confirming",
       "sin_respuesta": "The server didn't answer, so we don't know yet if this is {{name}}. We'll try again on our own; until then, we won't send them your groups.",
