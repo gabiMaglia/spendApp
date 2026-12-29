@@ -365,3 +365,11 @@ describe('está enchufado', () => {
     expect(linea).not.toContain('await ');
   });
 });
+
+it('T-207: la clave de un teléfono que su cuenta no reconoce no avala sus registros', () => {
+  const { pub } = par(9);
+  mockGetPeer.mockReturnValue({ identityPublicKey: pub, porComprobar: 'sin_prueba' });
+  expect(resolveAuthorKeys('u-t207')).toEqual([pub]);
+  mockGetPeer.mockReturnValue({ identityPublicKey: pub, porComprobar: 'no_coincide' });
+  expect(resolveAuthorKeys('u-t207')).toEqual([]);
+});

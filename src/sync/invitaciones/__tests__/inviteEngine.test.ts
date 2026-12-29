@@ -1,3 +1,4 @@
+import { confiarEnContacto, savePeerFromCard } from '@/src/sync/contactos/contactPeers';
 import {
   publishClaim, processInvite, activeInvites, reintentarEntregas, JOIN_STALL_NOTICE_AFTER_MS,
 } from '../inviteEngine';
@@ -915,6 +916,24 @@ describe('SEC-06 (T-151) · un reclamo a nombre de alguien que YA es miembro', (
     // Reclamo + entrega: los dos sobres del buzón de invitación.
     const topic = await deriveInviteTopic(invite.token);
     expect((relayMock.__buzones.get(topic) ?? []).length).toBe(2);
+  });
+
+  it('T-207: si sus claves llegaron sin comprobar no alcanza, y al confirmarlo entra con el mismo link', async () => {
+    const { invite } = anaInvitaConBeto();
+
+    usar('beto', BETO);
+    const claves = { identityPublicKey: ensureIdentity().publicKey, wrapPublicKey: ensureWrapKeypair().publicKey };
+    await publishClaim(invite, 'device-beto');
+
+    usar('ana', ANA);
+    const topic = await deriveInviteTopic(invite.token);
+    savePeerFromCard(BETO.id, { secret: 'sec-beto', ...claves, porComprobar: 'sin_prueba' });
+    await processInvite(invite, 'device-ana');
+    expect(relayMock.__buzones.get(topic) ?? []).toHaveLength(1);
+
+    confiarEnContacto(BETO.id);
+    await processInvite(invite, 'device-ana');
+    expect(relayMock.__buzones.get(topic) ?? []).toHaveLength(2);
   });
 
   /**

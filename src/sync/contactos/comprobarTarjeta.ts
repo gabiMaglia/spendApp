@@ -76,6 +76,7 @@ export async function volverAComprobar(userId: string): Promise<'si' | PorCompro
   const cuenta = activeUserId();
   const r = await crearConsulta()(userId, peer.identityPublicKey);
   if (activeUserId() !== cuenta) return 'sin_respuesta';
-  if (r !== 'sin_respuesta') anotarComprobacion(userId, peer.identityPublicKey, r);
+  if (r === 'sin_respuesta') return peer.porComprobar!; // sigue valiendo lo último que se supo
+  anotarComprobacion(userId, peer.identityPublicKey, r);
   return r;
 }

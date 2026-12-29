@@ -133,9 +133,10 @@ export async function admit(
     if (!esReintentoDelMismoReclamante
       && !yaLeEntregueA(group.id, claim.userId, claim.wrapPublicKey, claim.identityPublicKey)) {
       const pinneada = getPeer(claim.userId);
-      // T-207: claves que su propia cuenta no reconoce no prueban nada.
+      // T-207: las de alguien sin comprobar no prueban nada. El reclamo queda en
+      // el buzón y se atiende cuando la persona lo confirma.
       const coincide = !!pinneada?.wrapPublicKey && !!pinneada.identityPublicKey
-        && pinneada.porComprobar !== 'no_coincide'
+        && !pinneada.porComprobar
         && pinneada.wrapPublicKey.toLowerCase() === claim.wrapPublicKey.toLowerCase()
         && pinneada.identityPublicKey.toLowerCase() === claim.identityPublicKey.toLowerCase();
       if (!coincide) {

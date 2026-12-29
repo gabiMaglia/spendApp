@@ -12,6 +12,7 @@ import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { admiteUnMiembroMas, MAX_MIEMBROS } from '@/src/sync/nucleo/topes';
 import { motivoDeExceso } from '@/src/services/topeDeRegistro';
 import { announceGroupToContacts } from '@/src/sync/motor/relayEngine';
+import { avisarSinComprobar } from '@/src/screens/contact/preguntarPorContacto';
 import { conAlta } from '@/src/algorithms/roster';
 import { syncedNow } from '@/src/utils/syncedClock';
 import type { Group } from '@/src/types/models';
@@ -59,6 +60,7 @@ export function useAltaDeMiembro(
     ensureKey(group.id);
     void announceGroupToContacts(group.id);
     cerrarHoja();
+    avisarSinComprobar(t, [userId]);
   }
 
   // La hoja conserva el nombre tipeado mientras se cierra: sin esto, un doble
