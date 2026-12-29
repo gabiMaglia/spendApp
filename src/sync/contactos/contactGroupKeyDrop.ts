@@ -77,7 +77,7 @@ export async function armarEntregaDeClave(
   /**
    * Verifier R3-3(a): antes, armar `drop` (incluido `wrapGroupKey`) corría
    * FUERA de este `try`. Una `wrapPublicKey` corrupta que se coló al guardar
-   * el contacto (`savePeerFromCard` ya la valida — segunda barrera) hacía
+   * el contacto (`juzgarTarjeta` ya la valida — segunda barrera) hacía
    * tirar `x25519` con un `RangeError` sin capturar. `relayQueue` trata
    * CUALQUIER excepción como `'reintentar'` — para un error permanente como
    * éste (la clave nunca deja de estar corrupta sola), eso era reintentar

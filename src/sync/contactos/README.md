@@ -20,5 +20,7 @@ hasta que la persona escanee su QR o confíe igual. Un registro sin ese campo es
 confiable: así quedan los contactos de quien actualiza.
 Si dos teléfonos dicen ser la misma persona y ninguno se comprueba, se guardan los
 dos (`candidatas`) y ninguno recibe claves hasta que el registro o el QR diga cuál es.
+Todo cambio de un contacto guardado pasa por `aplicar` (`candidatas.ts`): no armar el
+registro a mano en otro lado. Una tarjeta dañada se descarta entera (`esTarjetaBienFormada`).
 
 Leer: ADR-013, ADR-015, ADR-019, T-096, T-136, T-207. Tests: `contactos/__tests__`.
