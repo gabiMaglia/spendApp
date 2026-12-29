@@ -39,8 +39,7 @@ Esto tiene dos consecuencias que conviene entender antes de usarla:
 - Cargar datos que tengas derecho a cargar. Si sumás a alguien a un grupo, sus gastos y su nombre
   van a quedar en los teléfonos de los demás integrantes.
 - No usar la app para nada ilegal.
-- Cuidar tu teléfono: quien tenga acceso a él desbloqueado tiene acceso a tus datos, porque están
-  ahí y no detrás de un servidor.
+- Cuidar tu teléfono: quien tenga acceso a él desbloqueado puede ver tus datos.
 
 ## 5 · Lo que no garantizamos
 
@@ -55,7 +54,7 @@ La app se ofrece **como está**. En particular, y siendo concretos en vez de gen
 
 ## 6 · Cuenta y borrado
 
-Entrás con Google o con Apple. Podés borrar tu cuenta desde Ajustes; lo que ese borrado alcanza y
+Entrás con Google, con Apple o como invitado. Podés borrar tu cuenta desde **Yo → Borrar cuenta**; lo que ese borrado alcanza y
 lo que no está detallado en la [política de privacidad](PRIVACIDAD.md).
 
 ## 7 · Precio

@@ -25,6 +25,9 @@ través de un buzón que no los puede abrir. La llave la tienen los teléfonos, 
 Del lado del servidor quedan esos paquetes cifrados, durante unos 30 días, y tu cuenta del buzón: si entrás
 con Google o Apple, **tu mail y tu identificador de cuenta**. Si entrás como invitado, ni mail ni nombre:
 sólo un identificador al azar que genera la app, el mismo con el que figurás en tus grupos, para poder suspender cuentas denunciadas.
+Y si tenés activadas las notificaciones, la dirección de tu teléfono para mandarte un aviso que no dice qué
+pasó ni quién lo hizo.
+
 El servidor **no puede leer** qué hay en tus grupos, pero **sí puede deducir con quién los compartís**.
 Más abajo contamos cómo.
 
@@ -35,13 +38,16 @@ desde T-147-b la sesión del buzón con Google o Apple lo guarda en Supabase Aut
 
 ## Qué datos existen, y dónde
 
-### En tu teléfono, y sólo ahí
+### En tu teléfono
 - Tus gastos, grupos, pagos y movimientos personales.
 - Tu nombre, tu foto de perfil y tus preferencias.
 - Las claves criptográficas de tus grupos y la identidad de tu dispositivo.
 
-Nada de esto se nos envía. Si desinstalás la app sin exportar un respaldo, **se pierde**: no hay
-ninguna copia nuestra desde la cual restaurarlo.
+Tus movimientos personales no salen del teléfono. Lo que compartís —los grupos con sus gastos y pagos, tu
+nombre, tu foto y las claves que les pasás a tus contactos— sale cifrado, y nosotros no lo podemos
+leer. La excepción es tu cuenta del buzón, más abajo: con Google incluye tu nombre y la dirección de tu
+foto de Google. Si desinstalás la app sin exportar un respaldo, **se pierde**: no te lo podemos restaurar, porque no
+tenemos la clave.
 
 El archivo de respaldo (`.hushsplit`) incluye, en claro (sin cifrar), tus datos **y las claves
 criptográficas de tus grupos** — es lo que le permite a otro teléfono, con el mismo Google o
