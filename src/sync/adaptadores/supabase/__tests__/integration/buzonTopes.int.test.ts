@@ -53,7 +53,7 @@ const hex = () => randomBytes(32).toString('hex');
 const publicar = (c: SupabaseClient, extra: Record<string, string> = {}) =>
   c.rpc('publish_envelope', { p_topic: hex(), p_payload: 'x', p_sender: 'd_abc', ...extra });
 
-(env.SUPA_INT_STAGE === '014' ? describe : describe.skip)('014 · topes del buzón', () => {
+(['014', '016'].includes(env.SUPA_INT_STAGE!) ? describe : describe.skip)('014 · topes del buzón', () => {
   it('lo que manda la app entra, y 128 bytes justos también', async () => {
     const { c } = await anonimo();
     expect((await publicar(c, { p_ckey: hex() })).error).toBeNull();
@@ -107,6 +107,8 @@ const publicar = (c: SupabaseClient, extra: Record<string, string> = {}) =>
 
   it('correrla dos veces no rompe nada ni deja sobrecargas', () => {
     psql(readFileSync(join(RAIZ, 'supabase/014_buzon_topes.sql'), 'utf8'));
+    // Re-pegar 014 deshace 016.
+    if (env.SUPA_INT_STAGE === '016') psql(readFileSync(join(RAIZ, 'supabase/016_tope_diario.sql'), 'utf8'));
     expect(psql(`select proname, count(*) from pg_proc
                   where pronamespace = 'public'::regnamespace
                     and proname in ('fetch_since', 'publish_envelope', 'relay_enforce_quota')
