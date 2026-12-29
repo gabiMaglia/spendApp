@@ -1,4 +1,5 @@
 import { useUserStore } from '../userStore';
+import { useAuthStore } from '../authStore';
 import { applyDelta, type SyncDelta } from '@/src/sync/adaptadores/hushsplit/applyDelta';
 import { applyBackup } from '@/src/services/backup';
 import type { User } from '@/src/types/models';
@@ -56,8 +57,9 @@ describe('mergeUsers — default `now` (sin pasarlo, como llaman los 3 caminos r
     // `backup.ts:102-107`), así que acá no hay local previo con quien competir:
     // el caso es "id nuevo con updatedAt futuro", que el criterio 1 tampoco deja
     // agregar — el backup queda SIN carol, no con la vandalizada.
+    useAuthStore.setState({ currentUser: { id: 'yo' } as never });
     applyBackup({
-      version: 1,
+      version: 3, ownerId: 'yo',
       groups: [], expenses: [], payments: [], recurring: [], comments: [],
       users: [carol({ name: 'Vandalizada por backup', updatedAt: 9e15 })],
       personalEntries: [], personalBudget: {},

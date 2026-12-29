@@ -5,6 +5,7 @@ import { Alert, type AlertButton } from 'react-native';
 import * as secureStorage from '@/src/utils/secureStorage';
 import { useRespaldo } from '../useRespaldo';
 import { useAuthStore } from '@/src/store/authStore';
+import { useGroupStore } from '@/src/store/groupStore';
 import { usePersonalStore } from '@/src/store/personalStore';
 import type { BackupFile } from '@/src/services/backup';
 import type { User } from '@/src/types/models';
@@ -24,7 +25,7 @@ const YO = usuario('u1');
 const OTRA = usuario('u2');
 
 const respaldo = (ownerId: string): BackupFile => ({
-  format: 'splitp2p-backup', version: 3, exportedAt: 1, groups: [], expenses: [], payments: [],
+  format: 'splitp2p-backup', version: 3, exportedAt: 1, groups: [{ id: 'g', isDeleted: false, updatedAt: 1, miembros: {}, memberIds: [] } as never], expenses: [], payments: [],
   users: [usuario(ownerId)], personalEntries: [],
   personalBudget: { currency: 'ARS', monthlyAmount: 500, includeOwedToMe: false }, ownerId,
 });
@@ -33,7 +34,7 @@ let alerta: jest.SpyInstance;
 const avisos = () => alerta.mock.calls as [string, string?, AlertButton[]?][];
 const titulos = () => avisos().map(a => a[0]);
 const confirmar = () => act(() => { avisos().at(-1)![2]!.at(-1)!.onPress!(); });
-const importado = () => usePersonalStore.getState().budget.monthlyAmount === 500;
+const importado = () => useGroupStore.getState().groups.length > 0;
 const cambiarDeCuenta = (u: User | null) => act(() => { useAuthStore.setState({ currentUser: u }); });
 const caerElAlmacen = () => jest.spyOn(secureStorage, 'almacenDegradado').mockReturnValue(true);
 
@@ -41,6 +42,7 @@ beforeEach(() => {
   jest.restoreAllMocks();
   alerta = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   useAuthStore.setState({ currentUser: YO });
+  useGroupStore.setState({ groups: [] });
   usePersonalStore.setState({ entries: [], budget: { currency: 'ARS', monthlyAmount: 0, includeOwedToMe: false } });
 });
 

@@ -1,6 +1,6 @@
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped, activeUserId } from './userScope';
-import { ALIAS_BASE } from './accountLink';
+import { ALIAS_BASE, ALIAS_ENLAZADOS_BASE, cuentasFusionadas } from './accountLink';
 import { proveedoresDeCuenta } from './authStore';
 
 /**
@@ -69,12 +69,12 @@ function cargar(): Set<string> {
 
   cargado = true;
   scopeCargado = uid;
-  alias = uid === null ? new Set() : leerDelScopeActivo();
+  alias = uid === null ? new Set() : leerDelScopeActivo(ALIAS_BASE);
   return alias;
 }
 
-function leerDelScopeActivo(): Set<string> {
-  const raw = readScoped(storage, ALIAS_BASE);
+function leerDelScopeActivo(base: string): Set<string> {
+  const raw = readScoped(storage, base);
   if (!raw) return new Set();
   try {
     const v = JSON.parse(raw);
@@ -225,14 +225,13 @@ export function aliasPersistidos(): string[] {
 }
 
 /**
- * Restaura el conjunto de alias tal cual venía en un backup PROPIO —
- * REEMPLAZO, no unión (mismo criterio RESTORE que el resto de
- * `applyBackup`; a diferencia de `mergeAlias`, que sí une). El id activo se
- * filtra por las dudas: una cuenta nunca es alias de sí misma.
+ * Los alias de un respaldo propio, más los que se enlazaron en este teléfono.
+ * El archivo no va firmado: lo que dijo otro archivo antes se reemplaza, así que
+ * restaurar el respaldo real saca una identidad ajena que metió uno falso (T-415).
  */
 export function restaurarAlias(aliases: readonly string[]): void {
   const uid = activeUserId();
-  guardar(new Set(aliases.filter(id => id !== uid)));
+  guardar(new Set([...leerDelScopeActivo(ALIAS_ENLAZADOS_BASE), ...aliases].filter(id => id !== uid)));
 }
 
 export function sembrarAliasDesdeIndice(): void {
@@ -240,10 +239,12 @@ export function sembrarAliasDesdeIndice(): void {
   if (uid === null) return;
 
   const viejas = proveedoresDeCuenta(uid).filter((p: string) => p !== uid);
-  if (viejas.length === 0) return;
+  if (viejas.some(p => !cargar().has(p))) guardar(new Set([...cargar(), ...viejas]));
 
-  const set = new Set(cargar());
-  const antes = set.size;
-  for (const p of viejas) set.add(p);
-  if (set.size !== antes) guardar(set);
+  // T-415: quien enlazó antes de que se anotara. Lo prueba el índice o el
+  // registro de fusiones; a un alias sin prueba lo reemplaza el próximo respaldo.
+  const enlazadas = leerDelScopeActivo(ALIAS_ENLAZADOS_BASE);
+  const probadas = [...viejas, ...cuentasFusionadas().filter(id => cargar().has(id))];
+  if (probadas.every(p => enlazadas.has(p))) return;
+  writeScoped(storage, ALIAS_ENLAZADOS_BASE, JSON.stringify([...new Set([...enlazadas, ...probadas])]));
 }

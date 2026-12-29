@@ -24,7 +24,7 @@ export const COBERTURA_FUSION: Record<string, string> = {
   'store/bloqueoStore':   'aparte · mergeBloqueos (string[] bajo bloqueados_v1, en el bucket comments; unión — T-235)',
   'store/settingsStore':  'aparte · mergeSettings (preferencias, no datos)',
   'store/noticeInboxStore': 'aparte · mergeNotices (union por id; el acuse gana sobre el no-acuse). Decision del PO 2026-08-30: TODO se fusiona al enlazar cuentas.',
-  'store/identityAlias':  'aparte · mergeAlias (alias_v1: unión de los alias del origen MÁS el id del origen, bajo el scope destino). Es lo que hace el alias transitivo A→B→C; sin la unión, la primera identidad se pierde en la segunda fusión.',
+  'store/identityAlias':  'aparte · mergeAlias (alias_v1: unión de los alias del origen MÁS el id del origen, bajo el scope destino). Es lo que hace el alias transitivo A→B→C; sin la unión, la primera identidad se pierde en la segunda fusión. `alias_enlazados_v1` (T-415) se une igual.',
   'sync/motor/pendingDrain': 'aparte · mergePendingDrain (pending_drain_v1: UNIÓN de las marcas de las dos cuentas). Unir es el lado seguro: heredar una marca de más cuesta un drenaje; perder una deja publicar un grupo heredado sin leer su buzón, que es el defecto de T-089. (T-206-A: mudanza)',
   'sync/motor/publicacionPendiente': 'aparte · mergePendingDrain con otra clave (pending_publish_v1 y pending_exit_v1: UNIÓN). Unir es el lado seguro: una marca de más cuesta una publicación redundante; perder una deja un cambio local sin publicar para siempre. (T-252)',
   'sync/contactos/llegadas':    'aparte · mergeLlegadas (group_arrivals_v1: unión por grupo; vale lo que pida cualquiera de las dos y el sello más nuevo). La marca de releer de un reingreso no se rearma sola. (T-407)',

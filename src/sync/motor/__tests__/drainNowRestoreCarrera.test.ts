@@ -108,7 +108,7 @@ function backupVacio(): BackupFile {
     format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: Date.now(),
     groups: [grupo()], expenses: [], payments: [], users: [],
     personalEntries: [], personalBudget: { currency: 'ARS', monthlyAmount: 0, includeOwedToMe: false },
-    recurring: [], comments: [],
+    recurring: [], comments: [], ownerId: 'u1',
   };
 }
 

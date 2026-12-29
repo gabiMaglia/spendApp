@@ -1,5 +1,5 @@
 import { createSecureStorage, type SecureId } from '@/src/utils/secureStorage';
-import { INBOX_MAX, kAlias, kArchived, kBloqueados, kInbox, kPendienteDrenaje } from './ranuras';
+import { INBOX_MAX, kAlias, kAliasEnlazados, kArchived, kBloqueados, kInbox, kPendienteDrenaje } from './ranuras';
 
 /**
  * **El id viejo pasa a ser un alias del nuevo** (T-048 · D-1).
@@ -20,13 +20,16 @@ import { INBOX_MAX, kAlias, kArchived, kBloqueados, kInbox, kPendienteDrenaje } 
  *
  * Se escribe bajo el scope DESTINO, que es el que sobrevive: el del origen se
  * purga a los 30 días.
+ *
+ * T-415: además se anota que se enlazó ACÁ. Va después del alias: un corte entre
+ * las dos nunca deja como enlazada una que no lo es.
  */
 export function mergeAlias(fromAccountId: string, toAccountId: string): void {
   if (fromAccountId === toAccountId) return;
   const storage = createSecureStorage('auth');
 
-  const leer = (uid: string): string[] => {
-    const raw = storage.getString(kAlias(uid));
+  const leer = (clave: string): string[] => {
+    const raw = storage.getString(clave);
     if (!raw) return [];
     try {
       const v = JSON.parse(raw);
@@ -36,9 +39,11 @@ export function mergeAlias(fromAccountId: string, toAccountId: string): void {
     }
   };
 
-  const set = new Set([...leer(toAccountId), ...leer(fromAccountId), fromAccountId]);
-  set.delete(toAccountId); // una cuenta no es alias de sí misma
-  storage.set(kAlias(toAccountId), JSON.stringify([...set]));
+  for (const clave of [kAlias, kAliasEnlazados]) {
+    const set = new Set([...leer(clave(toAccountId)), ...leer(clave(fromAccountId)), fromAccountId]);
+    set.delete(toAccountId); // una cuenta no es alias de sí misma
+    storage.set(clave(toAccountId), JSON.stringify([...set]));
+  }
 }
 
 /**

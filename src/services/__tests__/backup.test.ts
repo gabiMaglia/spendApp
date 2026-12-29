@@ -71,7 +71,7 @@ function resetStores() {
   usePaymentStore.setState({ payments: [] });
   useUserStore.setState({ users: [] });
   usePersonalStore.setState({ entries: [], budget: { ...emptyBudget } });
-  useAuthStore.setState({ currentUser: null });
+  useAuthStore.setState({ currentUser: user('u1', 10) });
   useGroupKeyStore.setState({ keys: [] });
   recargarAlias();
 }
@@ -198,7 +198,7 @@ function blank(): BackupFile {
   return {
     format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: 0,
     groups: [], expenses: [], payments: [], users: [], personalEntries: [],
-    personalBudget: emptyBudget,
+    personalBudget: emptyBudget, ownerId: 'u1',
   };
 }
 
@@ -359,7 +359,7 @@ describe('T-188b · el backup restaura la sesión completa (claves + roster)', (
     useAuthStore.setState({ currentUser: user('u1', 10) });
 
     const v1: BackupFile = {
-      ...blank(), version: 1 as any, ownerId: 'u1',
+      ...blank(), version: 1 as any, ownerId: undefined,
       groups: [group('g1', 10, { miembros: miembros('u2'), memberIds: ['u2'] })],
     };
     delete (v1 as any).groupKeys;

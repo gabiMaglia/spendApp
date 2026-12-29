@@ -1,6 +1,6 @@
 /**
- * T-346: con un respaldo propio (o v1), lo que está en el archivo queda como en
- * él y se conserva lo que no se mete en eso; uno ajeno sólo agrega. Acá se
+ * T-346: con un respaldo propio, lo que está en el archivo queda como en él y se
+ * conserva lo que no se mete en eso; uno ajeno sólo agrega grupos. Acá se
  * decide qué del teléfono se queda y qué entra del archivo.
  */
 import { useGroupStore } from '@/src/store/groupStore';
@@ -17,15 +17,28 @@ import { expensePayers } from '@/src/algorithms/payers';
 import type { Group } from '@/src/types/models';
 import type { BackupFile } from './backupFormato';
 
-/** De otra cuenta. Un v1 no dice de quién es y no cuenta como ajeno. */
+/**
+ * De otra cuenta, o que no dice de quién es: ninguna versión publicada exportó
+ * sin `ownerId`, así que uno sin él no puede reemplazar lo mío (T-415).
+ */
 export function esRespaldoAjeno(backup: BackupFile): boolean {
-  return backup.ownerId !== undefined && !esYo(backup.ownerId);
+  return !esYo(backup.ownerId);
+}
+
+/**
+ * Qué cuentas pasarían a ser mías con un respaldo que entra como propio (T-415):
+ * no va firmado, así que se pregunta antes. Con el nombre que ya tienen acá.
+ */
+export function identidadesQueSuma(backup: BackupFile): string[] {
+  const nombre = (id: string) =>
+    [...useUserStore.getState().users, ...backup.users].find(u => u.id === id && u.name)?.name ?? id;
+  return [...new Set(backup.aliases ?? [])].filter(id => !esYo(id) && id !== backup.ownerId).map(nombre);
 }
 
 /**
  * Con un ajeno, todos los míos. Si no, los que no están en el archivo y tienen
  * clave: crear un grupo, traspasarlo o entrar la deja siempre, y un respaldo
- * ajeno o un v1, nunca; sin ella el grupo lo puso otro archivo y no se queda.
+ * ajeno, nunca; sin ella el grupo lo puso otro archivo y no se queda.
  * Tampoco los que cuelgan (por la marca, directo o en cadena) de uno que sí
  * está: un anterior existe antes que su sucesor, así que un respaldo real con el
  * sucesor lo trae. A los que quedan se suman sus anteriores: su saldo es parte
@@ -64,7 +77,8 @@ function delRespaldo(backup: BackupFile, locales: readonly Group[], ids: Readonl
   const ajeno = esRespaldoAjeno(backup);
   const sucesores = locales.flatMap(g => g.supersededByGroupId ?? []);
   // Un ajeno tampoco trae el sucesor de un grupo mío: vaciaría el mío.
-  const cerrados = new Set([...ids, ...(ajeno ? sucesores : [])]);
+  // Ni un grupo sin id: por ahí entrarían registros personales.
+  const cerrados = new Set([...ids, ...(ajeno ? [...sucesores, ''] : [])]);
   const entran = backup.groups.filter(g => !cerrados.has(g.id));
   const nuevos = new Set(entran.map(g => g.id));
   const vale = (sucesor = '') => (ajeno ? nuevos.has(sucesor) : !ids.has(sucesor));
@@ -80,11 +94,17 @@ export function separarLoConservado(backup: BackupFile) {
   const ids = new Set(groups.map(g => g.id));
   const { cerrados, grupos } = delRespaldo(backup, locales, ids);
 
-  const expenses = useExpenseStore.getState().expenses.filter(e => ids.has(e.groupId));
+  // Un ajeno sólo agrega: se queda todo lo mío, también lo personal, que no tiene
+  // grupo (T-427), y del archivo entra sólo lo que es de un grupo que entra.
+  const ajeno = esRespaldoAjeno(backup);
+  const entrantes = new Set(grupos.map(g => g.id));
+  const seQueda = (r: { groupId: string }) => ajeno || ids.has(r.groupId);
+
+  const expenses = useExpenseStore.getState().expenses.filter(seQueda);
   const gastos = new Set(expenses.map(e => e.id));
-  const payments = usePaymentStore.getState().payments.filter(p => ids.has(p.groupId));
-  const recurring = useRecurringStore.getState().recurring.filter(r => ids.has(r.groupId));
-  const comments = useCommentStore.getState().comments.filter(c => gastos.has(c.expenseId));
+  const payments = usePaymentStore.getState().payments.filter(seQueda);
+  const recurring = useRecurringStore.getState().recurring.filter(seQueda);
+  const comments = useCommentStore.getState().comments.filter(c => ajeno || gastos.has(c.expenseId));
 
   const personas = new Set([
     ...groups.flatMap(g => [...Object.keys(g.miembros ?? {}), ...g.memberIds, g.createdById]),
@@ -93,7 +113,6 @@ export function separarLoConservado(backup: BackupFile) {
     ...comments.map(c => c.authorId),
   ]);
   // Mi perfil vuelve al del archivo, como el resto de lo mío; si es ajeno, no.
-  const ajeno = esRespaldoAjeno(backup);
   const yo = useAuthStore.getState().currentUser?.id;
   if (yo && ajeno) personas.add(yo);
   else if (backup.users.some(u => u.id === yo)) personas.delete(yo!);
@@ -103,7 +122,8 @@ export function separarLoConservado(backup: BackupFile) {
 
   // Nada del archivo entra en un grupo cerrado ni pisa un registro de los míos.
   const propios = new Set([...expenses, ...payments, ...recurring, ...comments].map(r => r.id));
-  const entra = (r: { id: string; groupId: string }) => !cerrados.has(r.groupId) && !propios.has(r.id);
+  const entra = (r: { id: string; groupId: string }) =>
+    !propios.has(r.id) && (ajeno ? entrantes.has(r.groupId) : !cerrados.has(r.groupId));
   const fuera = new Set([...gastos, ...backup.expenses.filter(e => !entra(e)).map(e => e.id)]);
 
   return {
