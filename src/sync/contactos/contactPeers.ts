@@ -1,8 +1,7 @@
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped } from '@/src/store/userScope';
 import type { ContactCard } from './contactChannel';
-import { syncedNow } from '@/src/utils/syncedClock';
-import { candidatas, conCandidatas, sumarCandidata, tieneClaves } from './candidatas';
+import { aplicar, candidatas, chocan, conCandidatas, conTarjeta, entera } from './candidatas';
 import { avisarCambioDeContactos } from './oyentesDeContactos';
 
 /**
@@ -31,12 +30,11 @@ export type PeerInfo = {
   otras?: Candidata[];
   /** Cuándo dejó de estar sin comprobar: hasta ahí no se le había entregado nada. */
   comprobadoEl?: number;
-};
-
-export type Candidata = Omit<PeerInfo, 'otras' | 'comprobadoEl'> & {
-  /** Con qué se presentó. Se usa si resulta ser la persona. */
+  /** Con qué se presentó quien no está comprobado. Se usa si resulta ser la persona. */
   perfil?: { name: string; avatar?: string };
 };
+
+export type Candidata = Omit<PeerInfo, 'otras' | 'comprobadoEl'>;
 
 /**
  * Por qué no se pudo comprobar (T-207 · ADR-019):
@@ -75,21 +73,14 @@ export function esWrapPublicKeyValida(hex: unknown): hex is string {
  */
 export function savePeer(userId: string, info: PeerInfo): void {
   if (!info.secret) return;
-  const todos = listPeers();
-  const previo = todos[userId];
-  // Los campos vacíos no borran lo que ya sabíamos: un código viejo sin claves
-  // no debe hacernos perder las que ya teníamos.
-  const nuevo = { ...previo, ...limpiar(info) };
+  const previo = getPeer(userId);
   // Sus claves las vimos en su pantalla: ya está comprobado. Un código sin
   // claves no dice nada de las que habían llegado por tarjeta.
-  if (info.wrapPublicKey && info.identityPublicKey) {
-    if (nuevo.porComprobar) nuevo.comprobadoEl = syncedNow();
-    delete nuevo.porComprobar;
-    delete nuevo.otras;
-    if (previo && chocan(previo, info)) delete nuevo.firmada;
-  }
-  todos[userId] = nuevo;
-  escribir(todos);
+  const comprobado = info.wrapPublicKey && info.identityPublicKey
+    ? { porComprobar: null, firmada: previo && chocan(previo, info) ? null : undefined } : {};
+  // Los campos vacíos no borran lo que ya sabíamos: un código viejo sin claves
+  // no debe hacernos perder las que ya teníamos.
+  guardar(userId, aplicar(previo, { ...info, ...comprobado }));
 }
 
 /**
@@ -108,51 +99,21 @@ export function savePeer(userId: string, info: PeerInfo): void {
  */
 export function savePeerFromCard(userId: string, tarjeta: Candidata): void {
   if (!tarjeta.secret) return;
-  const { perfil: _p, ...info } = tarjeta;
-  const todos = listPeers();
-  const previo = todos[userId];
-
-  // T-207: la excepción. Lo guardado estaba sin comprobar y esto sí lo está:
-  // es la persona de verdad, y lo anterior pudo ser de otro.
-  if (!previo || (previo.porComprobar && !info.porComprobar && tieneClaves(info))) {
-    todos[userId] = limpiar(previo ? { ...info, comprobadoEl: syncedNow() } : info);
-    escribir(todos);
-    return;
-  }
-
-  // Ninguna de las dos está comprobada: no se elige, se guardan las dos.
-  if (previo.porComprobar && info.porComprobar && tieneClaves(previo) && tieneClaves(info)) {
-    todos[userId] = sumarCandidata(previo, limpiar(tarjeta));
-    escribir(todos);
-    return;
-  }
-
-  // Con una clave distinta no se completa la otra: quedaría mitad de cada uno.
-  if (chocan(previo, info)) return;
-
-  const trajoClaves = (!previo.wrapPublicKey && !!info.wrapPublicKey)
-    || (!previo.identityPublicKey && !!info.identityPublicKey);
-  const mandaLaNueva = previo.porComprobar ? info.firmada || !previo.firmada : trajoClaves;
-  todos[userId] = limpiar({
-    secret:            previo.secret            ?? info.secret,
-    wrapPublicKey:     previo.wrapPublicKey     ?? info.wrapPublicKey,
-    identityPublicKey: previo.identityPublicKey ?? info.identityPublicKey,
-    porComprobar:      mandaLaNueva ? info.porComprobar : previo.porComprobar,
-    firmada:           previo.firmada || info.firmada,
-  });
-  escribir(todos);
-}
-
-/** ¿Alguna clave que tienen los dos es distinta? */
-export function chocan(a: Partial<PeerInfo>, b: Partial<PeerInfo>): boolean {
-  const distinta = (x?: string, y?: string) => Boolean(x) && Boolean(y) && x !== y;
-  return distinta(a.identityPublicKey, b.identityPublicKey) || distinta(a.wrapPublicKey, b.wrapPublicKey);
+  guardar(userId, conTarjeta(getPeer(userId), tarjeta));
 }
 
 // ── Contactos sin comprobar (T-207) ──────────────────────────────────────
 function escribir(peers: Record<string, PeerInfo>): void {
   writeScoped(storage, K_PEERS, JSON.stringify(peers));
   avisarCambioDeContactos();
+}
+
+function guardar(userId: string, nuevo: PeerInfo): void {
+  const todos = listPeers();
+  // Mi tarjeta le había llegado a otro buzón: al suyo hay que mandársela.
+  if (todos[userId] && todos[userId]!.secret !== nuevo.secret) olvidarCardEnviada(userId);
+  todos[userId] = nuevo;
+  escribir(todos);
 }
 
 /** Lo guardado, tal cual: cambia si cambió algún contacto o la cuenta. */
@@ -167,8 +128,7 @@ export function contactosPorComprobar(): Record<string, PeerInfo> {
  * queda sola y comprobada. Lo que cambió mientras se preguntaba no se toca.
  */
 export function anotarComprobacion(userId: string, respuestas: Record<string, 'si' | PorComprobar>): Candidata | null {
-  const todos = listPeers();
-  const peer = todos[userId];
+  const peer = getPeer(userId);
   if (!peer?.porComprobar) return null;
   const lista = candidatas(peer).map(c => {
     const r = c.firmada && c.identityPublicKey ? respuestas[c.identityPublicKey] : undefined;
@@ -176,32 +136,18 @@ export function anotarComprobacion(userId: string, respuestas: Record<string, 's
     return { c: r && r !== 'si' && r !== 'sin_respuesta' ? { ...c, porComprobar: r } : c, es: r === 'si' };
   });
   const suya = lista.find(x => x.es)?.c;
-  if (suya) {
-    const { porComprobar: _q, perfil: _p, ...limpia } = suya;
-    todos[userId] = { ...limpia, comprobadoEl: syncedNow() };
-  } else {
-    todos[userId] = conCandidatas(lista.map(x => x.c));
-  }
-  escribir(todos);
+  guardar(userId, suya
+    ? aplicar(peer, entera({ ...suya, porComprobar: undefined }))
+    : conCandidatas(peer, lista.map(x => x.c)));
   return suya ?? null;
 }
 
 /** «Confiar igual»: lo decidió la persona. `false` si hay más de una y no se sabe en cuál. */
 export function confiarEnContacto(userId: string): boolean {
-  const todos = listPeers();
-  const peer = todos[userId];
+  const peer = getPeer(userId);
   if (!peer?.porComprobar || peer.otras) return false;
-  delete peer.porComprobar;
-  peer.comprobadoEl = syncedNow();
-  escribir(todos);
+  guardar(userId, aplicar(peer, { porComprobar: null }));
   return true;
-}
-
-/** Saca los campos vacíos, para que no pisen datos buenos al mezclar. */
-function limpiar<T extends object>(info: T): T {
-  return Object.fromEntries(
-    Object.entries(info).filter(([, v]) => Boolean(v)),
-  ) as T;
 }
 
 /**
@@ -247,6 +193,11 @@ export function marcarCardEnviada(userId: string, huella: string): void {
   const todas = tarjetasEnviadas();
   todas[userId] = huella;
   writeScoped(storage, K_CARD_SENT, JSON.stringify(todas));
+}
+
+function olvidarCardEnviada(userId: string): void {
+  const { [userId]: _era, ...resto } = tarjetasEnviadas();
+  writeScoped(storage, K_CARD_SENT, JSON.stringify(resto));
 }
 
 export function listPeers(): Record<string, PeerInfo> {

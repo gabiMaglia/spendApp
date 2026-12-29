@@ -7,7 +7,7 @@ import { candidatas, motivoDe, type Motivo } from './candidatas';
 import {
   anotarComprobacion, contactosPorComprobar, getPeer, type PorComprobar,
 } from './contactPeers';
-import { estadoDeFirma } from './tarjetaFirmada';
+import { esTarjetaBienFormada, estadoDeFirma } from './tarjetaFirmada';
 
 /**
  * ¿Es quien dice ser? (T-207 · ADR-019). El registro de Supabase guarda qué
@@ -51,10 +51,11 @@ export function crearConsulta(): Consulta {
   };
 }
 
-/** `null`: la firma no cierra, la tarjeta está alterada. Sin `porComprobar`: comprobada. */
+/** `null`: está dañada o la firma no cierra. Sin `porComprobar`: comprobada. */
 export async function juzgarTarjeta(
   card: ContactCard, consultar: Consulta,
 ): Promise<{ firmada: boolean; porComprobar?: PorComprobar } | null> {
+  if (!esTarjetaBienFormada(card)) return null;
   const firma = estadoDeFirma(card);
   if (firma === 'invalida') return null;
   if (firma === 'ausente') return { firmada: false, porComprobar: 'sin_prueba' };

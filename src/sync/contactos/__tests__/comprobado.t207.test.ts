@@ -291,7 +291,8 @@ describe('enlazar mis cuentas conserva qué contactos comprobé', () => {
     createSecureStorage('users').set(`contact_peers_v1::u:${uid}`, JSON.stringify({ [CARLA]: p }));
 
   it.each([
-    ['sólo el origen lo comprobó', { ...claves('aa'), porComprobar: 'sin_prueba' }, claves('bb'), claves('bb')],
+    ['sólo el origen lo comprobó', { ...claves('aa'), porComprobar: 'sin_prueba' }, claves('bb'),
+      { ...claves('bb'), comprobadoEl: expect.any(Number) }],
     ['sólo el destino lo comprobó', claves('aa'), { ...claves('bb'), porComprobar: 'sin_prueba' }, claves('aa')],
     ['el destino no tenía claves', { secret: 'cc' }, { ...claves('bb'), porComprobar: 'sin_prueba' },
       { ...claves('bb'), secret: 'cc', porComprobar: 'sin_prueba' }],

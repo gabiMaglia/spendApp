@@ -192,8 +192,7 @@
     "payment_label": "Payment",
     "delete_group": "Delete group",
     "delete_title": "Delete group",
-    "delete_body_one": "We aren't sending them the groups you share. If you delete your account before confirming this person, they may lose access to those groups.",
-    "delete_body_other": "We aren't sending them the groups you share. If you delete your account before confirming these people, they may lose access to those groups.",
+    "delete_body": "“{{name}}” will be deleted for every member. The expenses stop being visible. This can't be undone.",
     "delete_body_with_debts": "“{{name}}” will be deleted for every member and this can't be undone. These open balances will stop being visible:\n\n{{lineas}}",
     "delete_changed": "The balances changed while this message was open.",
     "debt_between": "{{from}} owes {{to}} {{amounts}}",
@@ -639,7 +638,7 @@
     "unverified": {
       "title": "{{name}} needs confirming",
       "sin_respuesta": "The server didn't answer, so we don't know yet if this is {{name}}. We'll try again on our own; until then, we won't send them your groups.",
-      "sin_prueba": "We couldn't confirm that this is {{name}}, because they joined as a guest or have an old version of the app. To be sure, scan their QR code.",
+      "sin_prueba": "We couldn't confirm that this is {{name}}. It usually happens with people who joined as a guest or have an old version of the app. To be sure, scan their QR code.",
       "no_coincide": "The request came from a phone that isn't registered to {{name}}'s account. It could be someone else using their name. To be sure, scan their QR code.",
       "varios": "More than one phone claims to be {{name}}, and we don't know which one is theirs. Scan their QR code to pick the right one.",
       "trust_note": "If you choose “Trust anyway”, whoever uses that phone will see the groups you share, with their full history.",
@@ -652,7 +651,8 @@
       "banner_title_other": "{{count}} people need confirming",
       "banner_body_one": "Until then, we won't send them this group. If they already joined through a link, they can still see it.",
       "banner_body_other": "Until then, we won't send them this group. Anyone who already joined through a link can still see it.",
-      "delete_body": "We aren't sending them the groups you share. If you delete your account without confirming them, they may lose access to those groups.",
+      "delete_body_one": "We aren't sending them the groups you share. If you delete your account before confirming this person, they may lose access to those groups.",
+      "delete_body_other": "We aren't sending them the groups you share. If you delete your account before confirming these people, they may lose access to those groups.",
       "banner_action": "Confirm {{name}}",
       "verified_title": "Contact confirmed",
       "verified_body": "{{name}} will get the groups you share automatically."

@@ -1,7 +1,7 @@
 import { useUserStore } from '@/src/store/userStore';
 import { syncedNow } from '@/src/utils/syncedClock';
 import type { ContactCard } from './contactChannel';
-import { esWrapPublicKeyValida, getPeer, savePeerFromCard, type PeerInfo } from './contactPeers';
+import { getPeer, savePeerFromCard, type PeerInfo } from './contactPeers';
 import { juzgarTarjeta, type Consulta } from './comprobarTarjeta';
 
 /**
@@ -46,12 +46,9 @@ export async function recibirTarjeta(
     });
   }
 
-  // R3-3(a): una `wrapPublicKey` inválida NUNCA se guarda — se trata como si la
-  // tarjeta no la trajera. Sin esto, quedaría persistida y envenenaría cada
-  // intento futuro de mandarle la clave de un grupo.
   savePeerFromCard(card.userId, {
     secret: card.contactSecret,
-    wrapPublicKey: esWrapPublicKeyValida(card.wrapPublicKey) ? card.wrapPublicKey : undefined,
+    wrapPublicKey: card.wrapPublicKey,
     identityPublicKey: card.identityPublicKey,
     ...juicio,
     perfil: { name: card.name, avatar: card.avatar },
