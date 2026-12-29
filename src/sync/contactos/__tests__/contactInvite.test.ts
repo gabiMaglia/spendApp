@@ -98,6 +98,20 @@ describe('sealContactClaim / openContactClaim', () => {
     expect(await openContactClaim('tok-1', 'no-es-un-sobre')).toBeNull();
   });
 
+  it.each(['wrapPublicKey', 'identityPublicKey'] as const)('T-422: con %s mal formada no abre', async campo => {
+    const wrap = generateWrapKeypair();
+    const abre = async (clave: unknown) => {
+      const { contactSecret: _s, ...tarjeta } = card();
+      return openContactClaim('tok-1', await reseal_sinFirmar('tok-1', {
+        kind: 'claim', card: { ...tarjeta, [campo]: clave }, wrappedSecret: 'ff',
+      }));
+    };
+    for (const mala of ['zz'.repeat(32), 'ab', wrap.publicKey + '00', `${wrap.publicKey}\n`, 'AB'.repeat(32), 5, { a: 1 }]) {
+      expect([mala, await abre(mala)]).toEqual([mala, null]);
+    }
+    expect(await abre(wrap.publicKey)).not.toBeNull();
+  });
+
   it('un grant sellado con el mismo token no se confunde con un claim', async () => {
     const id = generateIdentity();
     const senderWrap = generateWrapKeypair();

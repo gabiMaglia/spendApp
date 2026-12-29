@@ -1,9 +1,9 @@
 import {
   publishContactClaim, processContactInvite, activeContactInvites, processAllContactInvites,
 } from '../contactInviteEngine';
-import { createContactInvite, type ContactInvite } from '../contactInvite';
+import { createContactInvite, deriveContactInviteTopic, sealContactClaim, type ContactInvite } from '../contactInvite';
 import { ensureIdentity, ensureWrapKeypair, saveContactInvite, listPendingContactClaims } from '@/src/store/identityStore';
-import { getPeer } from '../contactChannel';
+import { getPeer, myContactCard, type ContactCard } from '../contactChannel';
 import { useAuthStore } from '@/src/store/authStore';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import type { User } from '@/src/types/models';
@@ -254,6 +254,40 @@ describe('lo que el buzón de invitación de contacto NO permite', () => {
     expect(resultadoMallory).toBe(false);
     expect(getPeer(ANA.id)).toBeUndefined();
     expect(getPeer(BETO.id)).toBeUndefined();
+  });
+
+  /**
+   * T-422: con el link y una app modificada. Antes el contacto quedaba guardado
+   * con claves que no sirven y el link se gastaba: había que volver a escanear.
+   */
+  it.each<[string, (c: ContactCard) => Partial<ContactCard>]>([
+    ['la identidad no es hex', () => ({ identityPublicKey: 'zz'.repeat(32) })],
+    ['la identidad es corta', () => ({ identityPublicKey: 'ab' })],
+    ['la clave del teléfono va en mayúsculas', c => ({ wrapPublicKey: c.wrapPublicKey.toUpperCase() })],
+    ['la clave del teléfono es corta', () => ({ wrapPublicKey: 'ab' })],
+  ])('un reclamo dañado (%s) no gasta el link: quien viene después entra', async (_n, danar) => {
+    usar('ana', ANA);
+    const invite = createContactInvite('Ana', ensureIdentity().publicKey, ensureWrapKeypair().publicKey);
+    saveContactInvite(invite);
+
+    usar('mallory', MALLORY);
+    const card = myContactCard()!;
+    const sobre = await sealContactClaim(
+      invite.token, { ...card, ...danar(card) }, invite.inviterWrapPublicKey, ensureWrapKeypair().privateKey,
+    );
+    const topic = await deriveContactInviteTopic(invite.token);
+    relayMock.__buzones.set(topic, [{ seq: 0.5, payload: sobre, sender: 'device-mallory' }]);
+
+    usar('beto', BETO);
+    await publishContactClaim(invite, 'device-beto');
+    usar('ana', ANA);
+    await processContactInvite(invite, 'device-ana');
+    expect(getPeer(MALLORY.id)).toBeUndefined();
+    expect(getPeer(BETO.id)).toBeDefined();
+
+    usar('beto', BETO);
+    expect(await processContactInvite(invite, 'device-beto')).toBe(true);
+    expect(getPeer(ANA.id)).toBeDefined();
   });
 
   it('una invitación vencida no publica reclamo ni se procesa', async () => {
