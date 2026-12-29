@@ -109,8 +109,9 @@ export async function armarEntregaDeClave(
     const clave = await contactKey(peer.secret);
     const sealed = sealEnvelope(clave, JSON.stringify(drop));
     // T-418: igual en cada reenvío, distinta por grupo, por quien manda (puede
-    // haber dos cuentas en el teléfono) y por quien recibe.
-    const ckey = await deriveCkey(clave, 'group_key', [group.id, me.id, peerUserId].join('|'));
+    // haber dos cuentas en el teléfono) y por quien recibe. También por su
+    // pública (T-419): si cambió, el sobre anterior sólo lo abre el otro teléfono.
+    const ckey = await deriveCkey(clave, 'group_key', [group.id, me.id, peerUserId, peer.wrapPublicKey].join('|'));
     return { ok: true, topic, sobre: sealed, ckey };
   } catch (e) {
     if (e instanceof RangeError) return { ok: false, reason: 'invalid_key', detail: String(e) };
