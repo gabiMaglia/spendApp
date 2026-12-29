@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import { extractDirectTCallArgs, extractStringLiterals, findDefaultValueKeys } from './deadKeysScanner';
+import { extractCallsWithoutCount, extractDirectTCallArgs, extractStringLiterals, findDefaultValueKeys } from './deadKeysScanner';
 
 /** Directorios que el ticket manda escanear (T-070). */
 const ROOT_DIRS = ['app', 'src', 'components', 'hooks', 'constants'];
@@ -38,6 +38,8 @@ export type UsoDeLocales = {
   calledLiterals: string[];
   /** Claves llamadas con `defaultValue`: la muleta que esconde una traducción faltante. */
   conDefaultValue: string[];
+  /** Claves llamadas sin `count`: no pueden existir sólo en plural. */
+  sinCount: string[];
 };
 
 /**
@@ -51,12 +53,14 @@ export function scanRepoUsage(repoRoot: string): UsoDeLocales {
   const usedLiterals = new Set<string>();
   const calledLiterals: string[] = [];
   const conDefaultValue: string[] = [];
+  const sinCount: string[] = [];
   for (const file of files) {
     const src = fs.readFileSync(file, 'utf8');
     const isTsx = file.endsWith('.tsx');
     for (const lit of extractStringLiterals(src, isTsx)) usedLiterals.add(lit);
     calledLiterals.push(...extractDirectTCallArgs(src, isTsx));
     conDefaultValue.push(...findDefaultValueKeys(src, isTsx));
+    sinCount.push(...extractCallsWithoutCount(src, isTsx));
   }
-  return { usedLiterals, calledLiterals, conDefaultValue };
+  return { usedLiterals, calledLiterals, conDefaultValue, sinCount };
 }
