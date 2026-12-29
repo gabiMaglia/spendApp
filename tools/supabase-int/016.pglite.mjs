@@ -66,6 +66,17 @@ const otraHora=()=>db.exec('delete from public.relay_quota');
 const abuso=async(uid,mb,zona)=>{let n=0,err=null;for(;n<mb;n++){await otraHora();err=await publica(uid,MB-1000,'authenticated',zona);if(err)break;}return{n,err}};
 const borrarCuenta=uid=>db.transaction(async t=>{await t.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:uid,role:'authenticated'})]);await t.query('select public.delete_my_account()')});
 
+// QA, 2ª vuelta: si el dueño de la función no puede leer las cuentas, con 016 no publicaría nadie.
+await db.exec('create role duenio; grant usage on schema auth to duenio');
+const dueño=u=>db.exec(`alter function public.relay_enforce_quota() owner to ${u}`);
+const SIN_LEER=[
+  ['sin permiso de lectura','revoke select on auth.users from duenio','select 1'],
+  ['con permiso pero con RLS que no saltea','grant select on auth.users to duenio; alter table auth.users enable row level security','alter table auth.users disable row level security'],
+  ['sin acceso al esquema','grant select on auth.users to duenio; revoke usage on schema auth from duenio','grant usage on schema auth to duenio'],
+];
+/** Corre `f` con la función en manos de alguien que no puede leer `auth.users`. */
+const sinLeer=async f=>{for(const [n,antes,despues] of SIN_LEER){await dueño('duenio');await db.exec(antes);await f(n);await db.exec(despues);await dueño('postgres');}};
+
 let r=await abuso(A,80); ok('ANTES de 016: 80 MB en un día entran sin freno',r.n===80,r.n);
 const sobres14=(await q('select count(*)::int n from public.envelopes'))[0].n;
 
@@ -76,11 +87,18 @@ const PREVIA=consulta('se_puede_aplicar'),ACTIVO=consulta('tope_diario_activo'),
 let p=(await q(PREVIA))[0]; ok('previa: con un día de 80 MB dice que NO',p.se_puede_aplicar===false,p); console.log('     ',p);
 await db.exec('update public.relay_write_stats set bytes=3000000');
 p=(await q(PREVIA))[0]; ok('previa: con uso normal dice que sí',p.se_puede_aplicar===true,p);
+await sinLeer(async n=>{
+  p=(await q(PREVIA))[0]; ok(`dueño ${n}: la previa dice que NO`,p.se_puede_aplicar===false&&p.puede_leer_cuentas===false,p);
+  e=await falla(pega('016_tope_diario.sql')); ok('  016 no se aplica y dice por qué',/no puede leer auth\.users/.test(e?.message),e?.message);
+  ok('  y queda todo como estaba',await def()===def14&&(await q("select 1 from information_schema.columns where column_name='bytes_per_day'")).length===0);
+});
 await db.exec('delete from public.relay_write_stats');
 p=(await q(PREVIA))[0]; ok('previa: sin datos dice que sí, con 0 días',p.se_puede_aplicar===true&&Number(p.dias_medidos)===0,p);
 
 await pega('016_tope_diario.sql'); await pega('016_tope_diario.sql');
 ok('aplicada dos veces: verificación da true',(await q(ACTIVO))[0]?.tope_diario_activo===true&&(await q(ACTIVO)).length===1);
+await sinLeer(async n=>{const v=(await q(ACTIVO))[0];ok(`dueño ${n}: la verificación da false`,v.tope_diario_activo===false&&v.puede_leer_cuentas===false,v)});
+ok('  y con el dueño de siempre, true',(await q(ACTIVO))[0].tope_diario_activo===true);
 ok('no borró sobres',(await q('select count(*)::int n from public.envelopes'))[0].n===sobres14);
 ok('mismos permisos que antes',await permisos()===perm14);
 ok('una sola versión de la función',(await q("select 1 from pg_proc where proname='relay_enforce_quota'")).length===1);

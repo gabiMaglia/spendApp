@@ -9,30 +9,57 @@ las versiones anteriores repetían algunos envíos y escriben más de lo necesar
 ## 1. Consulta previa (no modifica nada)
 
 ```sql
-select coalesce(max(bytes), 0) <= 25 * 1024 * 1024  as se_puede_aplicar,
-       pg_size_pretty(coalesce(max(bytes), 0))      as dia_mas_cargado,
-       count(*)                                     as dias_medidos,
-       current_setting('timezone')                  as zona_horaria,
-       current_setting('server_version')            as version
-  from public.relay_write_stats
- where role = 'authenticated';
+with permiso as (
+       select (select has_schema_privilege(p.proowner, 'auth', 'usage')
+                      and has_table_privilege(p.proowner, u.oid, 'select')
+                      and (not u.relrowsecurity or r.rolbypassrls or r.rolsuper)
+                 from pg_proc p
+                 join pg_roles r on r.oid = p.proowner
+                 join pg_class u on u.oid = 'auth.users'::regclass
+                where p.oid = 'public.relay_enforce_quota()'::regprocedure) as puede_leer_cuentas
+     ), uso as (
+       select coalesce(max(bytes), 0) as mayor, count(*) as dias
+         from public.relay_write_stats where role = 'authenticated'
+     )
+select mayor <= 25 * 1024 * 1024 and puede_leer_cuentas as se_puede_aplicar,
+       puede_leer_cuentas,
+       pg_size_pretty(mayor)                            as dia_mas_cargado,
+       dias                                             as dias_medidos,
+       current_setting('timezone')                      as zona_horaria,
+       current_setting('server_version')                as version
+  from permiso, uso;
 ```
 
-Esperado: `se_puede_aplicar` = `true`. Mira el día en que más se escribió de los últimos 90,
-sumando **todas** las cuentas. Si da `false`, **no seguir** y avisar. No significa que haya un
-abuso: puede ser uso normal repartido entre varias personas, y el tope es por cuenta.
+Esperado: `se_puede_aplicar` = `true`. Si da `false`, **no seguir** y avisar. Hay dos motivos:
+
+- `puede_leer_cuentas` = `false`: a la función le falta un permiso. El paso 2 tampoco se
+  aplicaría.
+- `dia_mas_cargado` pasa de 25 MB. Es el día en que más se escribió de los últimos 90, sumando
+  **todas** las cuentas. No significa que haya un abuso: puede ser uso normal repartido entre
+  varias personas, y el tope es por cuenta.
+
 `zona_horaria` y `version` son sólo para anotar (se probó con Postgres 17).
 
 ## 2. El paso
 
 Pegar entero `016_tope_diario.sql` y ejecutar. Si dice `falta correr 014 primero`, aplicar
-014 antes. Si corta por `lock_timeout`, no quedó nada a medias: volver a correrlo. Se puede
+014 antes. Si dice `no puede leer auth.users`, avisar: no cambió nada. Si corta por `lock_timeout`, no quedó nada a medias: volver a correrlo. Se puede
 correr más de una vez.
 
 ## 3. Verificación posterior
 
 ```sql
+with permiso as (
+       select (select has_schema_privilege(p.proowner, 'auth', 'usage')
+                      and has_table_privilege(p.proowner, u.oid, 'select')
+                      and (not u.relrowsecurity or r.rolbypassrls or r.rolsuper)
+                 from pg_proc p
+                 join pg_roles r on r.oid = p.proowner
+                 join pg_class u on u.oid = 'auth.users'::regclass
+                where p.oid = 'public.relay_enforce_quota()'::regprocedure) as puede_leer_cuentas
+     )
 select c.enforce
+         and puede_leer_cuentas
          and position('bytes_per_day' in p.prosrc) > 0
          and position('auth.users' in p.prosrc) > 0
          and coalesce('TimeZone=UTC' = any(p.proconfig), false)
@@ -42,13 +69,14 @@ select c.enforce
                         and t.tgname = 'envelopes_a_quota'
                         and t.tgfoid = p.oid
                         and t.tgenabled = 'O') as tope_diario_activo,
+       puede_leer_cuentas,
        pg_size_pretty(c.bytes_per_day)         as tope_por_dia
-  from public.relay_quota_config c, pg_proc p, pg_proc g
+  from permiso, public.relay_quota_config c, pg_proc p, pg_proc g
  where p.oid = 'public.relay_enforce_quota()'::regprocedure
    and g.oid = 'public.purge_relay_quota()'::regprocedure;
 ```
 
-Esperado: una fila, `tope_diario_activo` = `true` y `tope_por_dia` = `50 MB` (u otro, si lo
+Esperado: una fila, `tope_diario_activo` y `puede_leer_cuentas` = `true`, y `tope_por_dia` = `50 MB` (u otro, si lo
 cambiaste).
 
 Por último, abrir la app, cargar un gasto en un grupo compartido y ver que llega al otro

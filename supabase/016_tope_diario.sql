@@ -26,8 +26,8 @@
 -- permisos, triggers, sobres ni lecturas. El total del día va en la fila que
 -- `relay_quota_daily` ya guardaba por cuenta, sin topic, y se borra con ella.
 --
--- QUÉ NO CUBRE: muchas cuentas, a la vez o una tras otra (crearlas pide captcha y tiene su propio
--- límite por IP) ni cuánto se lee.
+-- QUÉ NO CUBRE: muchas cuentas, a la vez o una tras otra (crearlas pide captcha y
+-- tiene su propio límite por IP) ni cuánto se lee.
 --
 -- Requiere 014. Idempotente. Si después se vuelve a correr 011a o 014, repetir
 -- ésta. Instructivo: `016_instructivo.md`. Vuelta atrás: `016_rollback.sql`.
@@ -42,6 +42,18 @@ begin
                   where oid = to_regprocedure('public.relay_enforce_quota()')
                     and position('octet_length(new.sender)' in prosrc) > 0) then
     raise exception '016: falta correr 014 primero';
+  end if;
+  -- La función corre con los permisos de su dueño. Si no pudiera leer las cuentas,
+  -- ningún envío entraría: mejor no aplicar nada.
+  if not exists (
+    select 1 from pg_proc p
+      join pg_roles r on r.oid = p.proowner
+      join pg_class u on u.oid = 'auth.users'::regclass
+     where p.oid = 'public.relay_enforce_quota()'::regprocedure
+       and has_schema_privilege(p.proowner, 'auth', 'usage')
+       and has_table_privilege(p.proowner, u.oid, 'select')
+       and (not u.relrowsecurity or r.rolbypassrls or r.rolsuper)) then
+    raise exception '016: el dueño de relay_enforce_quota() no puede leer auth.users; no se cambió nada';
   end if;
 end $$;
 
