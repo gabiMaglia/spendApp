@@ -67,10 +67,11 @@ export type SendResult =
  * `compactable`: este sobre REEMPLAZA a los anteriores del mismo remitente en
  * el mismo topic, y el servidor los borra (T-032).
  *
- * Sólo vale para los sobres de grupo, que llevan **estado completo**. Los de
+ * Vale para los sobres de grupo, que llevan **estado completo**. Los de
  * contacto e invitación llevan MENSAJES distintos por el mismo canal —una
- * tarjeta y una entrega de clave— y compactarlos borraría el que el otro
- * todavía no leyó.
+ * tarjeta y una entrega de clave— y compactarlos sin `ckey` borraría el que el
+ * otro todavía no leyó. Las claves de grupo por contacto sí se compactan, con
+ * una `ckey` propia por grupo y destinatario (T-418).
  */
 export function sendEnvelope(
   ...args: Parameters<typeof enviarSobre>

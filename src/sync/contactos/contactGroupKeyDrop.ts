@@ -2,6 +2,7 @@ import { mismaPersona } from '@/src/store/identityAlias';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { sealEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
+import { deriveCkey } from '@/src/sync/nucleo/ckey';
 import { toHex, fromHex } from '@/src/sync/nucleo/hexBytes';
 import { sendEnvelope, type SendResult } from '@/src/sync/adaptadores/supabase/relay';
 import { ensureIdentity, ensureWrapKeypair } from '@/src/store/identityStore';
@@ -65,7 +66,7 @@ type FalloDeArmado = { ok: false; reason: 'no_data' | 'invalid_key' | 'network';
 export async function armarEntregaDeClave(
   peerUserId: string,
   group: { id: string; name: string },
-): Promise<{ ok: true; topic: string; sobre: string } | FalloDeArmado> {
+): Promise<{ ok: true; topic: string; sobre: string; ckey: string } | FalloDeArmado> {
   const me = useAuthStore.getState().currentUser;
   const peer = getPeer(peerUserId);
   const record = useGroupKeyStore.getState().getKey(group.id);
@@ -105,8 +106,13 @@ export async function armarEntregaDeClave(
     };
 
     const topic = await deriveContactTopic(peer.secret);
-    const sealed = sealEnvelope(await contactKey(peer.secret), JSON.stringify(drop));
-    return { ok: true, topic, sobre: sealed };
+    const clave = await contactKey(peer.secret);
+    const sealed = sealEnvelope(clave, JSON.stringify(drop));
+    // T-418: igual en cada reenvío, distinta por grupo, por quien manda (puede
+    // haber dos cuentas en el teléfono) y por quien recibe. También por su
+    // pública (T-419): si cambió, el sobre anterior sólo lo abre el otro teléfono.
+    const ckey = await deriveCkey(clave, 'group_key', [group.id, me.id, peerUserId, peer.wrapPublicKey].join('|'));
+    return { ok: true, topic, sobre: sealed, ckey };
   } catch (e) {
     if (e instanceof RangeError) return { ok: false, reason: 'invalid_key', detail: String(e) };
     return { ok: false, reason: 'network', detail: String(e) };
@@ -123,6 +129,10 @@ export async function armarEntregaDeClave(
  * las de `sendEnvelope` (`relay.ts`) — en particular `rate_limited`, que
  * `relayQueue` sabe reintentar solo (antes se perdía: `sendGroupKey` sólo
  * devolvía `boolean` y el motivo se descartaba).
+ *
+ * T-418: se reenvía en cada arranque, así que va compactable: la entrega nueva
+ * reemplaza en el buzón a la anterior del mismo grupo y destinatario. Dice lo
+ * mismo o algo más nuevo, y quien no leyó la vieja lee ésta.
  */
 export async function sendGroupKeyResultado(
   peerUserId: string,
@@ -132,7 +142,7 @@ export async function sendGroupKeyResultado(
   const entrega = await armarEntregaDeClave(peerUserId, group);
   if (!entrega.ok) return entrega;
   try {
-    return await sendEnvelope(entrega.topic, entrega.sobre, deviceId);
+    return await sendEnvelope(entrega.topic, entrega.sobre, deviceId, true, entrega.ckey);
   } catch (e) {
     return { ok: false, reason: 'network', detail: String(e) };
   }

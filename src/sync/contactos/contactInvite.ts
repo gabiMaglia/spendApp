@@ -48,6 +48,8 @@ export type ContactInvite = {
   expiresAt: number;
   /** Quién ya lo canjeó. Sólo en la copia persistida de quien comparte — nunca viaja en el link. */
   claimedBy?: string;
+  /** T-416: huellas de las entregas que ya salieron. Tampoco viaja en el link. */
+  entregas?: string[];
   /** T-316, sólo en la copia pendiente: ver `GroupInvite`. */
   claimUnsent?: boolean;
   claimSentBy?: string;

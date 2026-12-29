@@ -271,6 +271,9 @@ export async function sealClaim(token: string, claim: InviteClaim): Promise<stri
   return seal(token, claim);
 }
 
+/** Las dos públicas son de 32 bytes, y la app siempre las mandó en hex. */
+const esClavePublica = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{64}$/i.test(v);
+
 /**
  * Abre un reclamo. `null` si no se pudo: sin el token no se puede fabricar uno
  * válido, así que un reclamo que no abre es basura o un intento de sustitución.
@@ -289,6 +292,12 @@ export async function openClaim(token: string, sealed: string): Promise<InviteCl
     // D3 (T-151): rechazo por seguridad con rastro — sin la clave completa,
     // sólo el motivo, para poder diagnosticar sin filtrar datos sensibles.
     recordError({ message: 'openClaim_rechazado: id_forma_invalida', fatal: false, screen: 'sync.invite' });
+    return null;
+  }
+  // T-421: `fromHex` lee lo ilegible como 0, así que una clave armada a mano
+  // servía para envolver y la entrega salía.
+  if (!esClavePublica(msg.wrapPublicKey) || !esClavePublica(msg.identityPublicKey)) {
+    recordError({ message: 'openClaim_rechazado: clave_forma_invalida', fatal: false, screen: 'sync.invite' });
     return null;
   }
   // O3 (T-151, ronda 2): normalizar UNA sola vez acá, y usar siempre este

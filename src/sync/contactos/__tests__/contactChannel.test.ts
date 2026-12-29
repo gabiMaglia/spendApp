@@ -48,7 +48,7 @@ const relayEngineMock = jest.requireMock('@/src/sync/motor/relayEngine') as { dr
  */
 
 jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
-  const buzones = new Map<string, { seq: number; topic: string; payload: string; sender: string; created_at: string; compactable?: boolean }[]>();
+  const buzones = new Map<string, { seq: number; topic: string; payload: string; sender: string; created_at: string; compactable?: boolean; ckey?: string }[]>();
   let seq = 0;
 
   return {
@@ -56,9 +56,9 @@ jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
     __reset: () => { buzones.clear(); seq = 0; },
     isRelayConfigured: () => true,
     subscribeTopic: () => () => {},
-    sendEnvelope: async (topic: string, payload: string, sender: string, compactable = false) => {
+    sendEnvelope: async (topic: string, payload: string, sender: string, compactable = false, ckey?: string) => {
       const lista = buzones.get(topic) ?? [];
-      lista.push({ seq: ++seq, topic, payload, sender, created_at: '', compactable });
+      lista.push({ seq: ++seq, topic, payload, sender, created_at: '', compactable, ckey });
       buzones.set(topic, lista);
       return { ok: true, seq };
     },
@@ -75,7 +75,7 @@ jest.mock('@/src/sync/adaptadores/supabase/relay', () => {
 });
 
 const relayMock = jest.requireMock('@/src/sync/adaptadores/supabase/relay') as {
-  __buzones: Map<string, { seq: number; payload: string; sender: string; compactable?: boolean }[]>;
+  __buzones: Map<string, { seq: number; payload: string; sender: string; compactable?: boolean; ckey?: string }[]>;
   __reset: () => void;
 };
 
@@ -813,11 +813,12 @@ describe('guardar contactos sin perder datos', () => {
 
 /**
  * El buzón de contacto lleva MENSAJES distintos por el mismo canal y desde el
- * mismo remitente: una tarjeta y una entrega de clave de grupo. Marcarlos
- * compactables haría que la entrega borre la tarjeta que el otro todavía no
- * leyó — pérdida de datos silenciosa.
+ * mismo remitente: una tarjeta y una entrega de clave de grupo. Compactarlos
+ * juntos haría que la entrega borre la tarjeta que el otro todavía no leyó —
+ * pérdida de datos silenciosa. La entrega se compacta sólo con otra igual, por
+ * su `ckey` (T-418, `reenvioDeClaves.t418.test.ts`).
  */
-describe('el buzón de contacto NO se compacta', () => {
+describe('en el buzón de contacto una entrega no borra la tarjeta', () => {
   it('la tarjeta no se marca compactable', async () => {
     usar(ANA);
     const deAna = ensureContactSecret()!;
@@ -829,7 +830,7 @@ describe('el buzón de contacto NO se compacta', () => {
     expect(sobre.compactable).toBe(false);
   });
 
-  it('la entrega de clave tampoco', async () => {
+  it('la entrega de clave va con su propia ckey, nunca compactable sin ella', async () => {
     usar(BETO);
     const deBeto = ensureContactSecret()!;
     const tarjetaDeBeto = myContactCard()!;
@@ -844,7 +845,9 @@ describe('el buzón de contacto NO se compacta', () => {
     await sendGroupKey(BETO.id, { id: 'g1', name: 'Viaje' }, 'dev-ana');
 
     const sobres = relayMock.__buzones.get(await deriveContactTopic(deBeto))!;
-    expect(sobres.every(s => s.compactable === false)).toBe(true);
+    expect(sobres).toHaveLength(1);
+    expect(sobres[0]!.compactable).toBe(true);
+    expect(sobres[0]!.ckey).toMatch(/^[0-9a-f]{64}$/);
   });
 });
 

@@ -8,7 +8,7 @@ import { mergeAccountData, type MergeReport, type StoreAFusionar } from './merge
 import { syncedNow } from '@/src/utils/syncedClock';
 import { flushScopedWrites } from './userScope';
 import type { GroupInvite } from '@/src/sync/invitaciones/groupInvite';
-import type { Entrega } from './entregasStore';
+import { destinoDe, type Entrega } from './entregasStore';
 // Cargar `ranuras` registra TODAS: la purga y los guards dependen de eso.
 import {
   MERGEABLE_STORES, DATA_KEY, kVistos, kPublicacionPendiente, kSalidaPendiente, kAnuncioPendiente, kUsedJoins, kEntregas,
@@ -65,7 +65,7 @@ export function mergeAccounts(fromAccountId: string, toAccountId: string): Merge
   mergeInvites(fromAccountId, toAccountId);
   mergePendingJoins(fromAccountId, toAccountId);
   mergeInviteList<GroupInvite>(kUsedJoins, fromAccountId, toAccountId, viveDeGrupo);
-  mergeInviteList<Entrega>(kEntregas, fromAccountId, toAccountId, () => true); // T-356: no vencen
+  mergeInviteList<Entrega>(kEntregas, fromAccountId, toAccountId, () => true, destinoDe); // T-356: no vencen
   mergeContactInvites(fromAccountId, toAccountId);
   mergePendingContactClaims(fromAccountId, toAccountId);
   // T-407: al final; repetir una fusión cortada no puede reanotar lo ya avisado.

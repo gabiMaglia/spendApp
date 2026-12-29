@@ -1,12 +1,14 @@
+import { sha256 } from '@noble/hashes/sha2.js';
 import { useAuthStore } from '@/src/store/authStore';
 import { mismaPersona } from '@/src/store/identityAlias';
 import {
   ensureIdentity, ensureWrapKeypair, findContactInviteToken, markContactInviteClaimed,
   savePendingContactClaim, listContactInvites, listPendingContactClaims,
-  removePendingContactClaim, marcarContactoEnviado,
+  removePendingContactClaim, marcarContactoEnviado, marcarContactoEntregado,
 } from '@/src/store/identityStore';
 import { enviarUnaVez, anotarFrenoPorRitmo } from '@/src/sync/invitaciones/enviarUnaVez';
 import type { User } from '@/src/types/models';
+import { toHex, utf8Bytes } from '@/src/sync/nucleo/hexBytes';
 import { sendEnvelope, fetchSince } from '@/src/sync/adaptadores/supabase/relay';
 import {
   deriveContactInviteTopic, sealContactClaim, openContactClaim,
@@ -14,7 +16,7 @@ import {
   type ContactInvite, type ContactClaim,
 } from './contactInvite';
 import { unwrapGroupKey } from '@/src/sync/invitaciones/groupInvite';
-import { myContactCard, savePeerFromCard } from './contactChannel';
+import { myContactCard, savePeerFromCard, type ContactCard } from './contactChannel';
 import { withTimeout } from '@/src/utils/withTimeout';
 
 /**
@@ -75,12 +77,25 @@ async function enviarReclamo(invite: ContactInvite, me: User, deviceId: string):
 }
 
 /**
+ * Lo que el otro guarda de mí, y el teléfono que lo pidió. Si enlazo mi cuenta
+ * cambian mi id y mi secreto: es otra entrega y tiene que salir.
+ */
+function huellaDeEntrega(mia: ContactCard, wrapDelOtro: string): string {
+  return toHex(sha256(utf8Bytes([
+    mia.userId, mia.contactSecret, mia.wrapPublicKey, mia.identityPublicKey, wrapDelOtro.toLowerCase(),
+  ].join('|'))));
+}
+
+/**
  * Lado de quien comparte el link: admite el primer reclamo válido.
  *
  * Un solo uso (T-096): si ESTE dispositivo no fue quien generó la invitación
  * (`findContactInviteToken` no la encuentra), no hay nada que admitir — soy
  * sólo el reclamante. Si ya la admití para otra persona, un reclamante nuevo
  * se ignora sin efecto.
+ *
+ * T-416: el buzón se relee entero en cada vuelta y el pedido sigue ahí. La
+ * entrega que ya salió no se repite; la que falló se reintenta.
  */
 async function admitContactClaim(
   claim: ContactClaim,
@@ -118,16 +133,24 @@ async function admitContactClaim(
     identityPublicKey: claim.card.identityPublicKey,
   });
 
+  const huella = huellaDeEntrega(me, claim.card.wrapPublicKey);
+  if (actual.entregas?.includes(huella)) return false;
+
   const identity = ensureIdentity();
   // `forUserId` + secreto ENVUELTO (T-096 · ADR-015, C2 de la revisión final):
   // `claim.card.wrapPublicKey` es la pública de envoltura del reclamante — es
   // a ELLA que se envuelve mi `contactSecret`, no sólo se sella con la clave
   // del token. Sin esto, cualquier otro que tenga el mismo link (admitido o
   // no) leería igual mi secreto permanente en el sobre público de esta entrega.
-  const sealed = await sealContactGrant(
-    invite.token, me, claim.card.userId, claim.card.wrapPublicKey, identity.privateKey, wrap.privateKey,
-  );
-  await sendEnvelope(topic, sealed, deviceId);
+  await enviarUnaVez(`ec:${invite.token}:${huella}`, async () => {
+    const sealed = await sealContactGrant(
+      invite.token, me, claim.card.userId, claim.card.wrapPublicKey, identity.privateKey, wrap.privateKey,
+    );
+    const r = await sendEnvelope(topic, sealed, deviceId);
+    if (r.ok) marcarContactoEntregado(invite.token, huella);
+    else if (r.reason === 'rate_limited') anotarFrenoPorRitmo();
+    return r.ok;
+  });
   return true;
 }
 

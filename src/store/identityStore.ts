@@ -320,6 +320,13 @@ export function markContactInviteClaimed(token: string, userId: string): void {
   saveContactInvite({ ...invite, claimedBy: userId });
 }
 
+/** T-416: esa entrega ya está en el buzón del link; no hace falta repetirla. */
+export function marcarContactoEntregado(token: string, huella: string): void {
+  const invite = findContactInviteToken(token);
+  if (!invite || invite.entregas?.includes(huella)) return;
+  saveContactInvite({ ...invite, entregas: [...(invite.entregas ?? []), huella] });
+}
+
 export function savePendingContactClaim(invite: ContactInvite): void {
   guardarPendiente<ContactInvite>(K_CONTACT_PENDING, invite);
 }

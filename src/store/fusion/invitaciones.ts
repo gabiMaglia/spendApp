@@ -16,10 +16,13 @@ import { kContactInvites, kContactPending, kInvites, kPending } from './ranuras'
  * salvo coincidencia. Las vencidas se descartan de los dos lados, igual que
  * hace `identityStore.ts` al guardar: no tiene sentido heredar una invitación
  * muerta.
+ *
+ * `idDe` es para las listas donde un token se repite (T-420).
  */
 export function mergeInviteList<T extends { token: string; expiresAt: number }>(
   key: (uid: string) => string, fromAccountId: string, toAccountId: string,
   vive: (i: T) => boolean = i => i.expiresAt > Date.now(),
+  idDe: (i: T) => string = i => i.token,
 ): void {
   if (fromAccountId === toAccountId) return;
   const storage = createSecureStorage('groupkeys');
@@ -39,9 +42,9 @@ export function mergeInviteList<T extends { token: string; expiresAt: number }>(
 
   const origen = leer(fromAccountId);
   if (origen.length === 0) return;
-  const porToken = new Map(leer(toAccountId).map(i => [i.token, i]));
-  for (const inv of origen) if (!porToken.has(inv.token)) porToken.set(inv.token, inv);
-  storage.set(key(toAccountId), JSON.stringify([...porToken.values()]));
+  const porId = new Map(leer(toAccountId).map(i => [idDe(i), i]));
+  for (const inv of origen) if (!porId.has(idDe(inv))) porId.set(idDe(inv), inv);
+  storage.set(key(toAccountId), JSON.stringify([...porId.values()]));
 }
 
 /** Las de grupo van selladas con la hora corregida. */
