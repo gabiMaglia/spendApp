@@ -3,7 +3,7 @@
  * reenvío nuevo tiene que reemplazar al anterior en el buzón, sin llevarse nada
  * que el otro todavía no leyó.
  */
-import { sendGroupKey, announceContact, deriveContactTopic, savePeer, getPeer } from '../contactChannel';
+import { sendGroupKey, announceContact, deriveContactTopic, savePeer, getPeer } from '@/src/sync/contactos/contactChannel';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import {
