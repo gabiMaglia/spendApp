@@ -117,9 +117,10 @@ incluye lo que Postgres usa para sí. Conviene mirar esta consulta una vez por s
   | 20 | 26 | 43 |
   | 50 | 20 | 20 |
 
-  Con 8 personas y 700 gastos, el piso es subir el grupo entero cada vez: 1,1 MB, unas 17 a 20
-  veces por día. Un cambio solo, sin nada de otros, puede pesar hasta unos 0,27 MB. El tope es
-  por persona y suma todos sus grupos.
+  En el peor de los casos, cada cambio sube el grupo entero: con 8 personas y 700 gastos son
+  1,1 MB, unas 17 a 20 veces por día; con 10 y 3.000 son 5,4 MB, 3 veces por día (haría falta
+  que los demás carguen más de 1.000 cambios entre dos míos). Un cambio solo, sin nada de otros,
+  puede pesar hasta unos 0,27 MB. El tope es por persona y suma todos sus grupos.
 - **Reinstalar o cambiar de teléfono:** sube entero cada grupo. Uno de 10 personas y 3.000
   gastos ocupa 5,4 MB: entra 3 veces por día.
 - **Quien llegue al tope:** la app guarda todo en el teléfono y sigue recibiendo lo de los
@@ -135,7 +136,8 @@ incluye lo que Postgres usa para sí. Conviene mirar esta consulta una vez por s
   - link de grupo: hasta 2,7 MB si no parara. Lo corta el tope de 20 envíos por minuto y vuelve
     a empezar al abrir la app.
 
-  En el peor caso son 20 MB en unas 3 horas. Por eso 016 va recién con los teléfonos en la 1.0.11.
+  Con un solo link de contacto, en el peor caso son 20 MB en unas 3 horas; con varios links
+  usados a la vez, menos. Por eso 016 va recién con los teléfonos en la 1.0.11.
 
 Para cambiar el tope, sin volver a pegar nada (este ejemplo lo sube a 50 MB):
 
