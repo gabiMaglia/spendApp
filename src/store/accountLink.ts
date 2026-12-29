@@ -21,7 +21,7 @@ import { mergeSettings, mergeGroupKeys, mergeContactPeers, mergePersonal, mergeP
 import { recordMerge } from './fusion/purga';
 
 export {
-  RANURAS_FUSION, MERGEABLE_STORES, ALIAS_BASE, PENDIENTE_DRENAJE_BASE,
+  RANURAS_FUSION, MERGEABLE_STORES, ALIAS_BASE, ALIAS_DE_ARCHIVO_BASE, PENDIENTE_DRENAJE_BASE,
   PUBLICACION_PENDIENTE_BASE, SALIDA_PENDIENTE_BASE, ANUNCIO_PENDIENTE_BASE,
   LLEGADAS_BASE,
 } from './fusion/ranuras';

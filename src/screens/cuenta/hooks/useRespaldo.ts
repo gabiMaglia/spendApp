@@ -13,7 +13,7 @@ import { exportarDiagnostico } from '@/src/services/exportDiagnostico';
 import { useExportarCsv } from '@/src/screens/cuenta/hooks/useExportarCsv';
 import { useLiveValue } from '@/src/hooks/useLiveValue';
 import { useAuthStore } from '@/src/store/authStore';
-import { esRespaldoAjeno } from '@/src/services/backupConservados';
+import { esRespaldoAjeno, identidadesQueSuma } from '@/src/services/backupConservados';
 import { respaldoDeInvitadoAdoptable, adoptarRespaldoDeInvitado } from '@/src/services/adoptarRespaldoDeInvitado';
 import { claveDeErrorDeImport } from '@/src/screens/cuenta/perfilDeCuenta';
 import { almacenDegradado } from '@/src/utils/secureStorage';
@@ -84,9 +84,12 @@ export function useRespaldo() {
   }
 
   function confirmarYAplicar(backup: ReturnType<typeof parseBackup>, cuenta: string | undefined) {
+    const cuerpo = t(esRespaldoAjeno(backup) ? 'backup.import_confirm_foreign_body' : 'backup.import_confirm_body');
+    // T-415: el archivo puede decir que otra persona soy yo; se dice quién antes.
+    const suma = identidadesQueSuma(backup);
     Alert.alert(
       t('backup.import_confirm_title'),
-      t(esRespaldoAjeno(backup) ? 'backup.import_confirm_foreign_body' : 'backup.import_confirm_body'),
+      suma.length > 0 ? `${t('backup.import_identities', { names: suma.join(', ') })}\n\n${cuerpo}` : cuerpo,
       [
         { text: t('common.cancel'), style: 'cancel' },
         {

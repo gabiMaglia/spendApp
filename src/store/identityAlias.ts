@@ -1,6 +1,6 @@
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped, activeUserId } from './userScope';
-import { ALIAS_BASE } from './accountLink';
+import { ALIAS_BASE, ALIAS_DE_ARCHIVO_BASE } from './accountLink';
 import { proveedoresDeCuenta } from './authStore';
 
 /**
@@ -69,12 +69,12 @@ function cargar(): Set<string> {
 
   cargado = true;
   scopeCargado = uid;
-  alias = uid === null ? new Set() : leerDelScopeActivo();
+  alias = uid === null ? new Set() : leerDelScopeActivo(ALIAS_BASE);
   return alias;
 }
 
-function leerDelScopeActivo(): Set<string> {
-  const raw = readScoped(storage, ALIAS_BASE);
+function leerDelScopeActivo(base: string): Set<string> {
+  const raw = readScoped(storage, base);
   if (!raw) return new Set();
   try {
     const v = JSON.parse(raw);
@@ -86,8 +86,10 @@ function leerDelScopeActivo(): Set<string> {
   }
 }
 
-function guardar(set: Set<string>): void {
+/** Primero la marca: un corte entre las dos no deja una de archivo como enlazada. */
+function guardar(set: Set<string>, deArchivo: Iterable<string>): void {
   alias = set;
+  writeScoped(storage, ALIAS_DE_ARCHIVO_BASE, JSON.stringify([...deArchivo]));
   writeScoped(storage, ALIAS_BASE, JSON.stringify([...set]));
 }
 
@@ -225,14 +227,16 @@ export function aliasPersistidos(): string[] {
 }
 
 /**
- * Restaura el conjunto de alias tal cual venía en un backup PROPIO —
- * REEMPLAZO, no unión (mismo criterio RESTORE que el resto de
- * `applyBackup`; a diferencia de `mergeAlias`, que sí une). El id activo se
- * filtra por las dudas: una cuenta nunca es alias de sí misma.
+ * Los alias de un respaldo propio, más los que se enlazaron en este teléfono.
+ * El archivo no va firmado: lo que dijo otro archivo antes se reemplaza, así que
+ * restaurar el respaldo real saca una identidad ajena que metió uno falso (T-415).
  */
 export function restaurarAlias(aliases: readonly string[]): void {
   const uid = activeUserId();
-  guardar(new Set(aliases.filter(id => id !== uid)));
+  const deArchivo = leerDelScopeActivo(ALIAS_DE_ARCHIVO_BASE);
+  const enlazadas = new Set([...cargar()].filter(id => !deArchivo.has(id)));
+  const nuevas = aliases.filter(id => id !== uid && !enlazadas.has(id));
+  guardar(new Set([...enlazadas, ...nuevas]), new Set(nuevas));
 }
 
 export function sembrarAliasDesdeIndice(): void {
@@ -242,8 +246,8 @@ export function sembrarAliasDesdeIndice(): void {
   const viejas = proveedoresDeCuenta(uid).filter((p: string) => p !== uid);
   if (viejas.length === 0) return;
 
-  const set = new Set(cargar());
-  const antes = set.size;
-  for (const p of viejas) set.add(p);
-  if (set.size !== antes) guardar(set);
+  // El índice sólo lo escribe enlazar acá: lo que nombra deja de ser «de un archivo».
+  const deArchivo = leerDelScopeActivo(ALIAS_DE_ARCHIVO_BASE);
+  if (viejas.every(p => cargar().has(p) && !deArchivo.has(p))) return;
+  guardar(new Set([...cargar(), ...viejas]), [...deArchivo].filter(id => !viejas.includes(id)));
 }

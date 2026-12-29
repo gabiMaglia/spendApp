@@ -1,5 +1,5 @@
 import { createSecureStorage, type SecureId } from '@/src/utils/secureStorage';
-import { INBOX_MAX, kAlias, kArchived, kBloqueados, kInbox, kPendienteDrenaje } from './ranuras';
+import { INBOX_MAX, kAlias, kAliasDeArchivo, kArchived, kBloqueados, kInbox, kPendienteDrenaje } from './ranuras';
 
 /**
  * **El id viejo pasa a ser un alias del nuevo** (T-048 · D-1).
@@ -20,13 +20,16 @@ import { INBOX_MAX, kAlias, kArchived, kBloqueados, kInbox, kPendienteDrenaje } 
  *
  * Se escribe bajo el scope DESTINO, que es el que sobrevive: el del origen se
  * purga a los 30 días.
+ *
+ * T-415: la que en alguna de las dos cuentas estaba enlazada acá (el id de origen
+ * lo está ahora) queda como enlazada; las demás siguen siendo «de un archivo».
  */
 export function mergeAlias(fromAccountId: string, toAccountId: string): void {
   if (fromAccountId === toAccountId) return;
   const storage = createSecureStorage('auth');
 
-  const leer = (uid: string): string[] => {
-    const raw = storage.getString(kAlias(uid));
+  const leer = (clave: string): string[] => {
+    const raw = storage.getString(clave);
     if (!raw) return [];
     try {
       const v = JSON.parse(raw);
@@ -36,8 +39,14 @@ export function mergeAlias(fromAccountId: string, toAccountId: string): void {
     }
   };
 
-  const set = new Set([...leer(toAccountId), ...leer(fromAccountId), fromAccountId]);
+  const enlazadas = new Set([fromAccountId, ...[toAccountId, fromAccountId].flatMap(uid => {
+    const deArchivo = leer(kAliasDeArchivo(uid));
+    return leer(kAlias(uid)).filter(id => !deArchivo.includes(id));
+  })]);
+  const set = new Set([...leer(kAlias(toAccountId)), ...leer(kAlias(fromAccountId)), fromAccountId]);
   set.delete(toAccountId); // una cuenta no es alias de sí misma
+  // Primero la marca: un corte entre las dos no deja una de archivo como enlazada.
+  storage.set(kAliasDeArchivo(toAccountId), JSON.stringify([...set].filter(id => !enlazadas.has(id))));
   storage.set(kAlias(toAccountId), JSON.stringify([...set]));
 }
 
