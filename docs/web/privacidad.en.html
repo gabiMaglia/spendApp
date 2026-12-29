@@ -36,7 +36,7 @@
 <body>
 <p class="idiomas"><a href="privacidad.es.html">Español</a> <a href="privacidad.pt.html">Português</a></p>
 <h1>Privacy policy</h1>
-<p class="fecha">HushSplit · updated December 27, 2026</p>
+<p class="fecha">HushSplit · updated December 29, 2026</p>
 
 <h2>The short version</h2>
 <p>
@@ -65,6 +65,16 @@ the group key, the <strong>encrypted</strong> content, an identifier of the send
 lets that device delete it later, and its arrival and expiry dates. Packets delete themselves after
 <strong>30 days</strong>. Anyone who has or had a group's key can read its packets; an outsider cannot,
 because without the key the label can't be guessed and the content can't be decrypted.</p>
+<p><strong>What can still be worked out:</strong> your phone's identifier is the same across all your
+groups and contacts. Whoever runs the server, or anyone who managed to break into the database, cannot
+read your expenses or your groups' names. But they can see:</p>
+<ul>
+  <li>which groups and contacts the same phone uses, and which phones share a group;</li>
+  <li>when each phone sends packets, how many and how large;</li>
+  <li>which mailbox account that activity belongs to (with Google or Apple, that includes your email).</li>
+</ul>
+<p>In other words: they can tell <strong>who</strong> you share groups with, not <strong>what</strong>
+is in them.</p>
 <p><strong>Your account at the mailbox:</strong></p>
 <ul>
   <li>If you sign in with <strong>Google or Apple</strong>: your email, your identifier with that

@@ -288,19 +288,22 @@ describe('privacidad y borrado: los textos públicos dicen lo que hace el códig
     es: {
       otraMoneda: /la de tu presupuesto es otra/, huella: /huella de la cuenta borrada/,
       invitado: /los datos del invitado que sumaste a la cuenta/, dias: (n: number) => new RegExp(`${n} días distintos`),
-      sinApp: 'Si ya no tenés la app o no podés usarla', fecha: 'actualizada el 27 de diciembre de 2026',
+      sinApp: 'Si ya no tenés la app o no podés usarla', fecha: /actualizada el \d+ de diciembre de 2026/,
+      correlacion: [/el mismo en todos tus grupos y contactos/, /qué teléfonos comparten un grupo/, /a qué cuenta del buzón corresponde esa actividad/],
       falso: /una sola moneda, (esa llamada )?no se hace|[úu]ltimo aviso (cifrado|a tus grupos)|Es el único (dato|período)/i,
     },
     en: {
       otraMoneda: /your budget's currency is a different one/, huella: /fingerprint of the deleted account/,
       invitado: /the data of the guest you added to the account/, dias: (n: number) => new RegExp(`${n} different days`),
-      sinApp: 'If you no longer have the app or can\'t use it', fecha: 'updated December 27, 2026',
+      sinApp: 'If you no longer have the app or can\'t use it', fecha: /updated December \d+, 2026/,
+      correlacion: [/the same across all your groups and contacts/, /which phones share a group/, /which mailbox account that activity belongs to/],
       falso: /single currency, it never|last (encrypted )?notice|only (retention period|data)/i,
     },
     pt: {
       otraMoneda: /a do seu orçamento é outra/, huella: /impressão da conta excluída/,
       invitado: /os dados do convidado que você somou à conta/, dias: (n: number) => new RegExp(`${n} dias diferentes`),
-      sinApp: 'Se você não tem mais o app ou não consegue usá-lo', fecha: 'atualizada em 27 de dezembro de 2026',
+      sinApp: 'Se você não tem mais o app ou não consegue usá-lo', fecha: /atualizada em \d+ de dezembro de 2026/,
+      correlacion: [/o mesmo em todos os seus grupos e contatos/, /quais telefones compartilham um grupo/, /a qual conta da caixa essa atividade pertence/],
       falso: /uma moeda só, isso nunca|último aviso (criptografado|aos seus grupos)|É o único (dado|período)/i,
     },
   } as const;
@@ -323,7 +326,17 @@ describe('privacidad y borrado: los textos públicos dicen lo que hace el códig
       expect(d).not.toMatch(p.falso);
     }
     expect(plano(`docs/web/borrar-cuenta.${l}.html`)).toContain(p.sinApp);
-    for (const d of paginas(l)) expect(plano(d)).toContain(p.fecha);
+    for (const d of paginas(l)) expect(plano(d)).toMatch(p.fecha);
+  });
+
+  // T-425: `deviceId()` es uno solo para todos los buzones. Si algún día es uno por
+  // buzón, este texto pasa a decir de más y hay que revisarlo.
+  it.each(Object.entries(POR_IDIOMA))('%s: dice qué puede deducir el servidor sin abrir los paquetes', (l, p) => {
+    const cursor = readFileSync(join(RAIZ, 'src', 'sync', 'motor', 'cursor.ts'), 'utf8');
+    expect(cursor).toMatch(/export function deviceId\(\): string/);
+    for (const d of [`docs/web/privacidad.${l}.html`, ...(l === 'es' ? ['docs/PRIVACIDAD.md'] : [])]) {
+      for (const frase of p.correlacion) expect(plano(d)).toMatch(frase);
+    }
   });
 
   it('el aviso de la app tampoco lo llama «último aviso»', () => {

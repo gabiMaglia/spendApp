@@ -12,7 +12,7 @@
 > exactamente el error que esta app ya cometió una vez (la pantalla de privacidad afirmaba tres
 > cosas falsas hasta el 2026-09-02).
 
-**Última actualización:** 27 de diciembre de 2026
+**Última actualización:** 29 de diciembre de 2026
 **Contacto:** gab.maglia@gmail.com
 
 ---
@@ -59,13 +59,23 @@ temporal. De cada paquete se guarda:
 
 | Campo | Qué es |
 |---|---|
-| `topic` | Una etiqueta **derivada de la clave del grupo**. No dice el nombre del grupo ni quién lo integra. |
+| `topic` | Una etiqueta **derivada de la clave del grupo** (o de la que compartís con un contacto). No dice el nombre del grupo ni el de sus integrantes. |
 | `payload` | El contenido, **cifrado**. La clave nunca sale de los teléfonos, así que para el servidor es ruido. |
-| `sender` | Un identificador del dispositivo emisor. **No es tu nombre ni tu mail.** |
-| `owner_tag` / `owner_proof` | Una marca que le permite al dispositivo emisor borrar sus propios paquetes (ADR-009). |
+| `sender` | Un identificador del dispositivo emisor. No es tu nombre ni tu mail, pero **es el mismo en todos tus grupos y contactos**. |
+| `owner_tag` / `owner_proof` | Una marca que le permite al dispositivo emisor borrar sus propios paquetes (ADR-009). También es la misma en todos. |
+| `ckey` | Una marca que dice qué paquete reemplaza a cuál. No revela qué parte del grupo es, pero permite contar cuántas hay. |
 | `created_at` / `expires_at` | Cuándo llegó y cuándo caduca. |
 
 **En los paquetes no va tu mail, tu nombre, tu foto ni ningún gasto en claro.**
+
+**Lo que sí se puede deducir.** Quien administra el servidor, o quien lograra entrar en la base, no
+puede leer tus gastos ni el nombre de tus grupos. Pero sí puede ver:
+
+- qué grupos y contactos usa un mismo teléfono, y qué teléfonos comparten un grupo;
+- cuándo manda paquetes cada teléfono, cuántos y de qué tamaño;
+- a qué cuenta del buzón corresponde esa actividad (con Google o Apple, eso incluye tu mail).
+
+Es decir: puede saber **con quién** compartís grupos, no **qué** hay en ellos.
 
 ### Tu cuenta en el buzón (Supabase Auth)
 - Con **Google o Apple**: tu mail, tu identificador en ese proveedor y lo que el proveedor incluye
