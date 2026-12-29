@@ -14,6 +14,7 @@ import { toHex } from '@/src/sync/nucleo/hexBytes';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { useGroupStore } from '@/src/store/groupStore';
 import { useUserStore } from '@/src/store/userStore';
+import { createSecureStorage, SECURE_IDS } from '@/src/utils/secureStorage';
 import type { User } from '@/src/types/models';
 import { ANA, CLAVE, asentarMarcas, buzon, entrar, tomar } from './dosTelefonosDeContacto';
 
@@ -32,6 +33,13 @@ export function tarjetaDe(quien: User): ContactCard {
   tomar('inv');
   entrar(quien);
   return myContactCard()!;
+}
+
+/** Como `tarjetaDe`, desde un teléfono recién instalado: claves y buzón propios. */
+export function tarjetaDeOtroTelefono(quien: User): ContactCard {
+  tomar('inv');
+  for (const id of SECURE_IDS) createSecureStorage(id).clearAll();
+  return tarjetaDe(quien);
 }
 
 /** La que mandan la 1.0.10 y las anteriores. */
