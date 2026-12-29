@@ -191,47 +191,28 @@ export async function fetchSince(
  * y se perderían los sobres que llegaron mientras el socket estaba caído.
  */
 /**
- * T-147 (D5): además del `postgres_changes` de siempre, se escucha un canal de
- * Broadcast PRIVADO (`envelopes:<topic>`, `config: { private: true }`) —
- * después de 011b, revocar el SELECT directo también apaga `postgres_changes`
- * (Realtime aplica la RLS), así que el aviso pasa a un trigger de la base que
- * publica ahí. Es privado en los dos sentidos: sólo `authenticated` puede
- * ESCUCHARLO (policy de `realtime.messages`) y nadie puede PUBLICAR desde el
- * cliente (no hay policy de insert) — así que no se pueden falsificar avisos.
+ * T-147 (D5): el aviso lo publica un trigger de la base en un canal de Broadcast
+ * PRIVADO (`envelopes:<topic>`). Es privado en los dos sentidos: sólo
+ * `authenticated` puede ESCUCHARLO (policy de `realtime.messages`) y nadie puede
+ * PUBLICAR desde el cliente (no hay policy de insert) — así que no se pueden
+ * falsificar avisos. Necesita 011a en el servidor; sin ella queda el poll.
  *
- * Mientras conviven servidores con y sin 011a, se escuchan los DOS canales:
- * cualquiera de los dos dispara `onNews()`. El de `postgres_changes` se saca
- * en un ticket de limpieza posterior a 011b (los servidores sin 011a todavía
- * lo necesitan).
- */
-/**
- * `onStatus` (T-158a, DEC-04): avisa si el canal PRIVADO —el que sobrevive a
- * 011b— está `SUBSCRIBED` (`true`) o no (`CHANNEL_ERROR`/`TIMED_OUT`/`CLOSED`,
- * `false`). El motor lo usa para decidir cada cuánto vale la pena releer por
- * cursor: con el socket sano, el aviso realtime ya cubre casi todo y el poll
- * de respaldo puede espaciarse; caído, hay que volver a la cadencia corta de
- * siempre. El canal PÚBLICO (`postgres_changes`, de compatibilidad con
- * servidores sin 011a) no se reporta acá — ver el JSDoc de arriba.
+ * `onStatus` (T-158a, DEC-04): avisa si el canal está `SUBSCRIBED` (`true`) o no
+ * (`CHANNEL_ERROR`/`TIMED_OUT`/`CLOSED`, `false`). El motor lo usa para decidir
+ * cada cuánto vale la pena releer por cursor: con el socket sano, el aviso
+ * realtime ya cubre casi todo y el poll de respaldo puede espaciarse; caído, hay
+ * que volver a la cadencia corta de siempre.
  */
 export function subscribeTopic(topic: string, onNews: () => void, onStatus?: (ok: boolean) => void): () => void {
   const supabase = getRelayClient();
   if (!supabase) return () => {};
 
-  const privado = supabase
+  const canal = supabase
     .channel(`envelopes:${topic}`, { config: { private: true } })
     .on('broadcast', { event: 'news' }, () => onNews())
     .subscribe((status) => { onStatus?.(status === 'SUBSCRIBED'); });
 
-  const publico = supabase
-    .channel(`envelopes-pgc:${topic}`)
-    .on(
-      'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'envelopes', filter: `topic=eq.${topic}` },
-      () => onNews(),
-    )
-    .subscribe();
-
-  return () => { void supabase.removeChannel(privado); void supabase.removeChannel(publico); };
+  return () => { void supabase.removeChannel(canal); };
 }
 
 // T-192: `sendEnvelope` salió a `relaySend.ts`, `esFuncionAusente` a
