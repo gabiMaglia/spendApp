@@ -21,10 +21,16 @@ export type Entrega = GroupInvite & {
 const storage = createSecureStorage('groupkeys');
 export const K_ENTREGAS = 'entregas_v1';
 
+/** Sin link, sin identidad o con una clave ilegible no se puede mandar ni reconocer a nadie. */
+const sirve = (e: Partial<Entrega> | null): e is Entrega =>
+  typeof e?.token === 'string' && typeof e.identityPublicKey === 'string'
+  && typeof e.wrapPublicKey === 'string' && /^[0-9a-f]{64}$/i.test(e.wrapPublicKey);
+
+/** T-421: lo dañado se saltea acá, y se va del teléfono en la próxima escritura. */
 export function listarEntregas(): Entrega[] {
   const raw = readScoped(storage, K_ENTREGAS);
   if (!raw) return [];
-  try { return JSON.parse(raw) as Entrega[]; } catch { return []; }
+  try { return (JSON.parse(raw) as (Partial<Entrega> | null)[]).filter(sirve); } catch { return []; }
 }
 
 const escribir = (todas: Entrega[]) => writeScoped(storage, K_ENTREGAS, JSON.stringify(todas));
