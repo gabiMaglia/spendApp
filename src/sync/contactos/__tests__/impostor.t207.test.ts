@@ -40,7 +40,7 @@ beforeEach(() => {
 });
 
 /** Pedro, con su teléfono y sus claves, firma una tarjeta a nombre de Carla. */
-const deImpostor = () => tarjetaDe({ ...PEDRO, id: CARLA, name: 'Carla' });
+const deImpostor = (name = 'Carla') => tarjetaDe({ ...PEDRO, id: CARLA, name });
 
 describe('T-207 · la primera tarjeta de alguien no alcanza para creerle', () => {
   it.each([['firmada con su propia clave', false], ['sin firma', true]])(
@@ -57,10 +57,11 @@ describe('T-207 · la primera tarjeta de alguien no alcanza para creerle', () =>
     expect(await saleLaClave(CARLA)).toBe(false);
   });
 
-  it('no le cambia el nombre a alguien que ya conocía del grupo', async () => {
+  it.each([['firmada', false], ['sin firma', true]])('%s: no le cambia el nombre a alguien que ya conocía del grupo', async (_n, vieja) => {
     await anaTieneGrupoCon(CARLA);
     useUserStore.getState().addOrUpdateUser(persona(CARLA, 'Carla'));
-    await anaRecibe({ ...deImpostor(), name: 'Otro nombre' });
+    const card = deImpostor('Otro nombre');
+    await anaRecibe(vieja ? sinFirma(card) : card);
     expect(nombreDe(CARLA)).toBe('Carla');
   });
 });
@@ -74,7 +75,7 @@ describe('T-207 · un contacto que ya tengo', () => {
   });
 
   it.each([['firmada', false], ['sin firma', true]])('una tarjeta %s con otras claves no toca nombre ni claves', async (_n, vieja) => {
-    const card = { ...deImpostor(), name: 'Otro nombre' };
+    const card = deImpostor('Otro nombre');
     await anaRecibe(vieja ? sinFirma(card) : card);
     expect(nombreDe(CARLA)).toBe('Carla');
     expect(clavesDe(CARLA)).toBe('aa'.repeat(32));

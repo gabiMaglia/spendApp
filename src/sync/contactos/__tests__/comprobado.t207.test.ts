@@ -3,7 +3,7 @@
  * Primero quien ACTUALIZA: a los contactos que ya funcionan no les cambia nada.
  */
 import {
-  ANA, GOOGLE, INVITADO, anaInvitaContacto, buzon, pedir, reiniciarTelefonos, tomar, vuelta,
+  ANA, GOOGLE, INVITADO, anaInvitaContacto, buzon, entrar, pedir, reiniciarTelefonos, tomar, vuelta,
 } from '@/src/test-utils/dosTelefonosDeContacto';
 import {
   CARLA, anaRecibe, anaTieneGrupoCon, clavesDe, nombreDe, otraClave, persona, registro, saleLaClave, sinFirma, tarjetaDe,
@@ -17,7 +17,8 @@ import { repartirClavesA } from '@/src/sync/contactos/motorDeContactos';
 import { publishContactClaim } from '@/src/sync/contactos/contactInviteEngine';
 import { firmarTarjeta } from '@/src/sync/contactos/tarjetaFirmada';
 import { mergeContactPeers } from '@/src/store/fusion/registros';
-import { ensureIdentity } from '@/src/store/identityStore';
+import { ensureIdentity, ensureWrapKeypair, saveContactInvite } from '@/src/store/identityStore';
+import { createContactInvite } from '@/src/sync/contactos/contactInvite';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { useUserStore } from '@/src/store/userStore';
 
@@ -270,6 +271,18 @@ it('link de contacto: quien lo abre diciendo ser Carla queda sin comprobar', asy
   await vuelta();
   expect(estado(CARLA)).toBe('no_coincide');
   expect(buzon.sobres.get(await deriveContactTopic(getPeer(CARLA)!.secret))).toBeUndefined();
+});
+
+it('link de contacto: si quien lo mandó dice ser Carla, también queda sin comprobar', async () => {
+  registro.claves[CARLA] = [otraClave()];
+  tomar('ana');
+  entrar(persona(CARLA, 'Carla'));
+  const inv = createContactInvite('Carla', ensureIdentity().publicKey, ensureWrapKeypair().publicKey);
+  saveContactInvite(inv);
+  await pedir(() => publishContactClaim(inv, 'd-inv'));
+  tomar('ana'); await vuelta();
+  tomar('inv'); await vuelta();
+  expect(estado(CARLA)).toBe('no_coincide');
 });
 
 describe('enlazar mis cuentas conserva qué contactos comprobé', () => {

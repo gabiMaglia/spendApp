@@ -13,8 +13,10 @@ segundo paquete `@hushsplit/contact-keys` (identidad + canal QR + pineo +
 entrega de claves): `contactTopic`/`groupKeyWrap` migran chico, `contactChannel`
 es **medio-grande** porque mezcla canal + tarjeta con perfil de HushSplit +
 adopción de ofertas — hay que partirlo primero (puerto Perfil).
-**Hallazgo §7.4** (la tarjeta de `contactChannel.ts` no va firmada; un
-`userId` ajeno se puede ocupar de antemano) queda **T-207 (en pausa, decisión
-del PO)** — la corrección es firmar la tarjeta y autocertificar el `userId`.
+**T-207 (ADR-019).** La tarjeta va firmada (`tarjetaFirmada`) y quien la recibe
+(`recibirTarjeta`) comprueba la identidad contra `device_keys` (`comprobarTarjeta`).
+Si no se puede, el contacto queda `porComprobar` y no se le entregan claves de grupo
+hasta que la persona escanee su QR o confíe igual. Un registro sin ese campo es
+confiable: así quedan los contactos de quien actualiza.
 
-Leer: ADR-013, ADR-015, T-096, T-136. Tests: `contactos/__tests__`.
+Leer: ADR-013, ADR-015, ADR-019, T-096, T-136, T-207. Tests: `contactos/__tests__`.
