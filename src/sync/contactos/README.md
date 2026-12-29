@@ -18,5 +18,7 @@ adopción de ofertas — hay que partirlo primero (puerto Perfil).
 Si no se puede, el contacto queda `porComprobar` y no se le entregan claves de grupo
 hasta que la persona escanee su QR o confíe igual. Un registro sin ese campo es
 confiable: así quedan los contactos de quien actualiza.
+Si dos teléfonos dicen ser la misma persona y ninguno se comprueba, se guardan los
+dos (`candidatas`) y ninguno recibe claves hasta que el registro o el QR diga cuál es.
 
 Leer: ADR-013, ADR-015, ADR-019, T-096, T-136, T-207. Tests: `contactos/__tests__`.
