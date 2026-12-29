@@ -31,8 +31,13 @@ const escribir = (todas: Entrega[]) => writeScoped(storage, K_ENTREGAS, JSON.str
 
 type Destino = Pick<Entrega, 'token' | 'wrapPublicKey'>;
 
-const mismoDestino = (a: Destino, b: Destino) =>
-  a.token === b.token && a.wrapPublicKey.toLowerCase() === b.wrapPublicKey.toLowerCase();
+/**
+ * Lo que identifica una entrega: el link y el teléfono. También al fusionar
+ * cuentas (T-420). Tolera un registro dañado: si lanzara, cortaría la fusión.
+ */
+export const destinoDe = (d: Destino) => `${d.token}|${String(d.wrapPublicKey ?? '').toLowerCase()}`;
+
+const mismoDestino = (a: Destino, b: Destino) => destinoDe(a) === destinoDe(b);
 
 /** Una por invitación y teléfono: la misma persona puede pedir desde dos. */
 export function guardarEntrega(entrega: Entrega): void {
