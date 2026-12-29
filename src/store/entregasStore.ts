@@ -1,5 +1,7 @@
+import { sha256 } from '@noble/hashes/sha2.js';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped } from '@/src/store/userScope';
+import { toHex, utf8Bytes } from '@/src/sync/nucleo/hexBytes';
 import type { GroupInvite } from '@/src/sync/invitaciones/groupInvite';
 
 /**
@@ -12,6 +14,8 @@ export type Entrega = GroupInvite & {
   wrapPublicKey: string;
   identityPublicKey: string;
   enviada: boolean;
+  /** Huella de la clave de grupo que salió (T-416). */
+  huella?: string;
 };
 
 const storage = createSecureStorage('groupkeys');
@@ -25,13 +29,27 @@ export function listarEntregas(): Entrega[] {
 
 const escribir = (todas: Entrega[]) => writeScoped(storage, K_ENTREGAS, JSON.stringify(todas));
 
-/** Una por invitación: es de un solo uso. */
+type Destino = Pick<Entrega, 'token' | 'wrapPublicKey'>;
+
+const mismoDestino = (a: Destino, b: Destino) =>
+  a.token === b.token && a.wrapPublicKey.toLowerCase() === b.wrapPublicKey.toLowerCase();
+
+/** Una por invitación y teléfono: la misma persona puede pedir desde dos. */
 export function guardarEntrega(entrega: Entrega): void {
-  escribir([...listarEntregas().filter(e => e.token !== entrega.token), entrega]);
+  escribir([...listarEntregas().filter(e => !mismoDestino(e, entrega)), entrega]);
 }
 
-export function marcarEntregada(token: string): void {
-  escribir(listarEntregas().map(e => (e.token === token ? { ...e, enviada: true } : e)));
+const huellaDe = (clave: string) => toHex(sha256(utf8Bytes(clave)));
+
+export function marcarEntregada(destino: Destino, clave: string): void {
+  escribir(listarEntregas().map(e => (
+    mismoDestino(e, destino) ? { ...e, enviada: true, huella: huellaDe(clave) } : e)));
+}
+
+/** T-416: ESTA clave ya está en el buzón de esa invitación, para ese teléfono. */
+export function yaSalio(destino: Destino, clave: string): boolean {
+  const huella = huellaDe(clave);
+  return listarEntregas().some(e => e.enviada && e.huella === huella && mismoDestino(e, destino));
 }
 
 export function olvidarEntrega(token: string): void {
