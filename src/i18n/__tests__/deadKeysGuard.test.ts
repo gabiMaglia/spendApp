@@ -77,7 +77,7 @@ function esTolerada(k: string): boolean {
 describe('guard de claves i18n muertas', () => {
   const allKeys = flattenKeys(es as Record<string, unknown>);
   const repoRoot = path.resolve(__dirname, '../../..');
-  const { usedLiterals, calledLiterals, conDefaultValue } = scanRepoUsage(repoRoot);
+  const { usedLiterals, calledLiterals, conDefaultValue, sinCount } = scanRepoUsage(repoRoot);
 
   it('no sobrevive ninguna clave huérfana nueva en es.json', () => {
     const orphans = findOrphanKeys(allKeys, usedLiterals).filter(k => !esTolerada(k));
@@ -96,6 +96,11 @@ describe('guard de claves i18n muertas', () => {
   it('ninguna clave llamada con t()/i18n.t() falta en es.json (clave viva borrada)', () => {
     const missing = findMissingKeys(calledLiterals, allKeys);
     expect(missing).toEqual([]);
+  });
+
+  it('ninguna clave llamada sin `count` existe sólo en plural (se vería la clave cruda)', () => {
+    const claves = new Set(allKeys);
+    expect(sinCount.filter(k => !claves.has(k) && claves.has(`${k}_other`))).toEqual([]);
   });
 
   it('los namespaces de roadmap siguen sin construirse — si alguno tiene código, sacalo del set', () => {

@@ -176,6 +176,29 @@ export function extractDirectTCallArgs(source: string, isTsx: boolean): string[]
 }
 
 /**
+ * Las que se llaman SIN `count`. Si en es.json sólo existen `x_one`/`x_other`,
+ * `t('x')` sin `count` muestra la clave cruda (T-207: le pasó a «Eliminar grupo»).
+ */
+export function extractCallsWithoutCount(source: string, isTsx: boolean): string[] {
+  const sourceFile = parse(source, isTsx);
+  const aliases = collectTAliases(sourceFile);
+  const literales: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && esLlamadaAT(node.expression, aliases)) {
+      const [primero, segundo] = node.arguments;
+      const conCount = segundo && ts.isObjectLiteralExpression(segundo)
+        && segundo.properties.some(p => p.name && ts.isIdentifier(p.name) && p.name.text === 'count');
+      if (primero && !conCount && (ts.isStringLiteral(primero) || ts.isNoSubstitutionTemplateLiteral(primero))) {
+        literales.push(primero.text);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return literales;
+}
+
+/**
  * Claves llamadas con `defaultValue` — la muleta que esconde una clave faltante.
  *
  * `t('x.y', { defaultValue: 'Texto' })` devuelve ese texto cuando `x.y` no existe, así que la

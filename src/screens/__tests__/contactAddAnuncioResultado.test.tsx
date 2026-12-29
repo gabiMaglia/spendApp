@@ -121,6 +121,18 @@ describe('mensaje tras agregar por QR usa el resultado REAL de announceContact',
     );
   });
 
+  it('T-207: si soy invitado, avisa que del otro lado tienen que confirmarme', async () => {
+    mockAnnounce.mockResolvedValue(true);
+    useAuthStore.setState({ currentUser: { ...ANA, authProvider: 'guest' } });
+
+    escanearCodigo(CON_SECRETO);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+    expect(Alert.alert).toHaveBeenCalledWith(
+      'contact.added_title', expect.stringContaining('contact.added_both_guest_body'), expect.any(Array),
+    );
+  });
+
   it('un contacto agregado con anuncio fallido NO queda marcado como enviado — el reintento de `anunciarMiTarjeta` lo toma después (T-138-bis)', async () => {
     mockAnnounce.mockResolvedValue(false);
     escanearCodigo(CON_SECRETO);

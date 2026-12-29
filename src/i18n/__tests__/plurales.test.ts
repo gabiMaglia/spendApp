@@ -40,3 +40,14 @@ it.each([
 ])('el aviso de traspaso con un solo gasto, en %s', (lng, fragmento) => {
   expect(i18n.t('groups.traspaso_confirm_body', { lng, count: 1 })).toContain(fragmento);
 });
+
+/** T-207: los dos textos se llaman parecido, y uno terminó en el lugar del otro. */
+it.each([
+  ['es', 'Se elimina «Casa»', 'a esta persona', 'a estas personas'],
+  ['en', '“Casa” will be deleted', 'this person', 'these people'],
+  ['pt', '“Casa” será excluído', 'esta pessoa', 'estas pessoas'],
+])('eliminar un grupo y borrar la cuenta dicen cada uno lo suyo, en %s', (lng, grupo, uno, dos) => {
+  expect(i18n.t('group_detail.delete_body', { lng, name: 'Casa' })).toContain(grupo);
+  expect(i18n.t('contact.unverified.delete_body', { lng, count: 1 })).toContain(uno);
+  expect(i18n.t('contact.unverified.delete_body', { lng, count: 2 })).toContain(dos);
+});

@@ -72,6 +72,8 @@ export type Notice =
    * corrigen solas. Quién decide que avise UNA vez vive en `sync/clockNotice.ts`.
    */
   | { kind: 'clock_off'; offsetMs: number }
+  /** Un contacto en el que ya se confiaba apareció con otro teléfono de su cuenta (T-207, ADR-019). */
+  | { kind: 'contacto_cambio'; userId: string; name: string }
   /**
    * Un grupo del que soy miembro se traspasó a uno nuevo por el límite de
    * gastos (T-058, PO 2026-09-20) — el viejo queda archivado, de solo
@@ -111,11 +113,7 @@ export type Notice =
    * Comentaron un gasto compartido (T-194).
    *
    * Mismo criterio que `expenses`: se agrega por grupo (regla 2 — un aviso, no
-   * uno por comentario) y nunca avisa lo propio (regla 1). Antes de esto el
-   * comentario llegaba y se mergeaba bien (`acotarDeltaAlGrupo`/`commentStore`
-   * ya andaban) — lo que faltaba era que `Snapshot`/`noticesFor` ni siquiera
-   * miraran `comments`, así que no había NADA que comparar para decidir "esto
-   * es nuevo".
+   * uno por comentario) y nunca avisa lo propio (regla 1).
    */
   | { kind: 'comment'; groupId: string; groupName: string; count: number };
 
@@ -139,6 +137,8 @@ export function esAccionable(kind: Notice['kind']): boolean {
     // clasificara como historia, el usuario no arreglaría nunca la hora y
     // seguiría viendo fechas equivocadas sin saber por qué.
     case 'clock_off':
+    // T-207: hay que escanear su QR.
+    case 'contacto_cambio':
     // T-136: leerlo no resuelve nada; hay que elegir una clave.
     case 'group_key_conflict':
     // T-172 (ítem 2): igual que `clock_off`, lo que hay que hacer está FUERA

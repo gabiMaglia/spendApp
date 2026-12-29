@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -8,6 +8,9 @@ import { useTranslation } from 'react-i18next';
 import { Radius, Spacing } from '@/src/constants/spacing';
 import { Typography } from '@/src/constants/typography';
 import { DetailHeader, useRellenoDetailHeader } from '@/src/components/CollapsibleHeader';
+import { PersonasSinConfirmar } from '@/src/components/PersonasSinConfirmar';
+import { useGroupStore } from '@/src/store/groupStore';
+import { useUserStore } from '@/src/store/userStore';
 import { deleteAccount } from '@/src/services/deleteAccount';
 import { textoSinAlmacen, olvidarSinAlmacen } from '@/src/screens/cuenta/avisoSinAlmacen';
 import { useAuthStore } from '@/src/store/authStore';
@@ -32,6 +35,11 @@ export default function BorrarCuentaScreen() {
   const relleno = useRellenoDetailHeader();
   const { t } = useTranslation();
   const [borrando, setBorrando] = useState(false);
+  // T-207: a quien no se confirmó no se le entrega la clave de sus grupos, y
+  // después de borrar ya no hay quién se la mande.
+  const grupos = useGroupStore(s => s.groups);
+  const miembros = useMemo(() => [...new Set(grupos.filter(g => !g.isDeleted).flatMap(g => g.memberIds))], [grupos]);
+  const getUserName = (id: string) => useUserStore.getState().getUserById(id)?.name ?? '';
 
   async function borrar() {
     setBorrando(true);
@@ -91,6 +99,8 @@ export default function BorrarCuentaScreen() {
             {t('account_delete.peers_note')}
           </Text>
         </View>
+
+        <PersonasSinConfirmar uids={miembros} getUserName={getUserName} clave="contact.unverified.delete_body" />
 
         {/* La misma información, en la web: es la que Google exige que exista
           * fuera de la app, y desde acá se puede compartir o leer sin la app. */}

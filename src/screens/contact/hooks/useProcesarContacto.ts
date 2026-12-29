@@ -4,6 +4,9 @@ import { Alert } from 'react-native';
 import { hapticAdvertencia, hapticExito } from '@/src/utils/haptics';
 import type { ContactPayload } from '@/src/utils/contactLink';
 import { announceContact, savePeer, hasConflictingPinnedKeys } from '@/src/sync/contactos/contactChannel';
+import { resolverContactoCambio } from '@/src/services/notifications';
+import { contactosPorComprobar } from '@/src/sync/contactos/contactPeers';
+import { repartirClavesA } from '@/src/sync/contactos/motorDeContactos';
 import { deviceId } from '@/src/sync/motor/relayEngine';
 import { syncedNow } from '@/src/utils/syncedClock';
 import { esYo } from '@/src/store/identityAlias';
@@ -37,7 +40,7 @@ export function useProcesarContacto({
    * a cualquier contacto conocido — apenas el peer quede pinneado de nuevo, el
    * reparto (y con ADR-007, el estado completo del grupo) le llega solo.
    */
-  const reemplazarClaveDeContacto = useCallback((contact: ContactPayload) => {
+  const reemplazarClaveDeContacto = useCallback((contact: ContactPayload, comprobado = false) => {
     if (!contact.secret) return;
 
     savePeer(contact.id, {
@@ -54,11 +57,20 @@ export function useProcesarContacto({
       updatedAt:    syncedNow(),
       isDeleted:    false,
     });
+    resolverContactoCambio(contact.id);
     void announceContact(contact.secret, deviceId());
 
     hapticExito();
     setScanned(false);
-    Alert.alert(t('contact.replaced_title'), t('contact.replaced_body', { name: contact.name }), [{ text: 'OK' }]);
+    if (comprobado) {
+      repartirClavesA(contact.id);
+      volverAContactos();
+    }
+    Alert.alert(
+      t(comprobado ? 'contact.unverified.verified_title' : 'contact.replaced_title'),
+      t(comprobado ? 'contact.unverified.verified_body' : 'contact.replaced_body', { name: contact.name }),
+      [{ text: 'OK' }],
+    );
   }, [addOrUpdateUser, getUserById, t, setScanned]);
 
   /** Segunda confirmación explícita antes de pisar una clave pinneada (T-101). */
@@ -98,6 +110,15 @@ export function useProcesarContacto({
       return;
     }
 
+    // T-207: lo que había llegado sin comprobar se comprueba acá, mirando su
+    // pantalla. Manda el QR aunque las claves sean otras: las guardadas pudieron
+    // ser de un impostor, y no hay nada confiable que reemplazar.
+    if (origen === 'qr' && contact.secret && contact.wrapPublicKey && contact.identityPublicKey
+      && contactosPorComprobar()[contact.id]) {
+      reemplazarClaveDeContacto(contact, true);
+      return;
+    }
+
     // Ni por link ni por QR se pisa una clave ya pinneada que no coincide sin pedir
     // confirmación — ni la de un contacto borrado (tombstone): el peer sobrevive al
     // borrado (T-093 / SEC H-1 criterio 2). Por QR, T-101 agrega una salida explícita
@@ -128,6 +149,8 @@ export function useProcesarContacto({
     }
 
     if (getUserById(contact.id) && !getUserById(contact.id)?.isDeleted) {
+      // T-207: era el teléfono que ya tenía guardado.
+      if (origen === 'qr' && contact.wrapPublicKey && contact.identityPublicKey) resolverContactoCambio(contact.id);
       hapticAdvertencia();
       Alert.alert(t('contact.already_title'), t('contact.already_body', { name: contact.name }), [
         { text: 'OK', onPress: volverAContactos },
@@ -145,7 +168,7 @@ export function useProcesarContacto({
     // `currentUser` no aparece en el cuerpo pero la dependencia es REAL: `esYo` lee la
     // sesión activa, así que cambiar de cuenta tiene que recalcular esto.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser, getUserById, t, persistirContacto, confirmarReemplazoDeClave, setScanned, setPendingLinkContact]);
+  }, [currentUser, getUserById, t, persistirContacto, reemplazarClaveDeContacto, confirmarReemplazoDeClave, setScanned, setPendingLinkContact]);
 
   const cerrarConfirmacionLink = useCallback(() => {
     if (!confirmedRef.current) volverAContactos();

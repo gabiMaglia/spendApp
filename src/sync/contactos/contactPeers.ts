@@ -1,6 +1,8 @@
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped } from '@/src/store/userScope';
 import type { ContactCard } from './contactChannel';
+import { aplicar, candidatas, chocan, conCandidatas, conTarjeta, entera } from './candidatas';
+import { avisarCambioDeContactos } from './oyentesDeContactos';
 
 /**
  * Registro de contactos — salió de `contactChannel.ts` (T-192) para bajarlo
@@ -20,7 +22,42 @@ export type PeerInfo = {
   wrapPublicKey?: string;
   /** Ed25519: con ella se verifica que lo que llega lo mandó esta persona. */
   identityPublicKey?: string;
+  /** Falta saber si es quien dice ser: no se le mandan claves de grupo (T-207). Ausente = confiable. */
+  porComprobar?: PorComprobar;
+  /** Sus claves llegaron en una tarjeta firmada: desde entonces no se acepta una sin firma. */
+  firmada?: boolean;
+  /** Otros teléfonos que dicen ser la misma persona, mientras no se sepa cuál es (`candidatas.ts`). */
+  otras?: Candidata[];
+  /** Cuándo dejó de estar sin comprobar: hasta ahí no se le había entregado nada. */
+  comprobadoEl?: number;
+  /** Con qué se presentó quien no está comprobado. Se usa si resulta ser la persona. */
+  perfil?: { name: string; avatar?: string };
 };
+
+export type Candidata = Omit<PeerInfo, 'otras' | 'comprobadoEl'>;
+
+/**
+ * Por qué no se pudo comprobar (T-207 · ADR-019):
+ *  - `sin_respuesta`: el servidor no contestó; se reintenta solo.
+ *  - `sin_prueba`: invitado, app vieja o cuenta sin anotar: no hay contra qué comparar.
+ *  - `no_coincide`: su cuenta tiene teléfonos anotados y éste no es uno de ellos.
+ */
+export type PorComprobar = 'sin_respuesta' | 'sin_prueba' | 'no_coincide';
+
+/**
+ * Verifier R3-3(a): `wrapPublicKey` es una clave pública x25519 — 32 bytes,
+ * 64 caracteres hex. `fromHex` (`hexBytes.ts`) NO valida nada: un string
+ * corto o con caracteres no-hex produce un `Uint8Array` de largo distinto
+ * (o con bytes `NaN`), y recién explota más tarde, dentro de
+ * `x25519.getSharedSecret` (`wrapGroupKey`), con un `RangeError` — el PoC del
+ * verifier lo reprodujo así. Un contacto puede envenenar esto mandando
+ * cualquier string en `wrapPublicKey` de su tarjeta; validar ACÁ, al
+ * guardarla, es la primera barrera (la segunda es el `try/catch` de
+ * `sendGroupKeyResultado`).
+ */
+export function esWrapPublicKeyValida(hex: unknown): hex is string {
+  return typeof hex === 'string' && /^[0-9a-f]{64}$/i.test(hex);
+}
 
 /**
  * Guarda a alguien que tenemos DELANTE: su código lo estamos viendo en su
@@ -36,11 +73,14 @@ export type PeerInfo = {
  */
 export function savePeer(userId: string, info: PeerInfo): void {
   if (!info.secret) return;
-  const todos = listPeers();
+  const previo = getPeer(userId);
+  // Sus claves las vimos en su pantalla: ya está comprobado. Un código sin
+  // claves no dice nada de las que habían llegado por tarjeta.
+  const comprobado = info.wrapPublicKey && info.identityPublicKey
+    ? { porComprobar: null, firmada: previo && chocan(previo, info) ? null : undefined } : {};
   // Los campos vacíos no borran lo que ya sabíamos: un código viejo sin claves
   // no debe hacernos perder las que ya teníamos.
-  todos[userId] = { ...todos[userId], ...limpiar(info) };
-  writeScoped(storage, K_PEERS, JSON.stringify(todos));
+  guardar(userId, aplicar(previo, { ...info, ...comprobado }));
 }
 
 /**
@@ -57,24 +97,68 @@ export function savePeer(userId: string, info: PeerInfo): void {
  * escanearlo. Verificar en persona significa eso; aceptar la clave nueva por el
  * mismo canal que se quiere proteger no verificaría nada.
  */
-export function savePeerFromCard(userId: string, info: PeerInfo): void {
-  if (!info.secret) return;
-  const todos = listPeers();
-  const previo = todos[userId];
-
-  todos[userId] = {
-    secret:            previo?.secret            ?? info.secret,
-    wrapPublicKey:     previo?.wrapPublicKey     ?? info.wrapPublicKey,
-    identityPublicKey: previo?.identityPublicKey ?? info.identityPublicKey,
-  };
-  writeScoped(storage, K_PEERS, JSON.stringify(todos));
+export function savePeerFromCard(userId: string, tarjeta: Candidata): void {
+  if (!tarjeta.secret) return;
+  guardar(userId, conTarjeta(getPeer(userId), tarjeta));
 }
 
-/** Saca los campos vacíos, para que no pisen datos buenos al mezclar. */
-function limpiar(info: PeerInfo): PeerInfo {
-  return Object.fromEntries(
-    Object.entries(info).filter(([, v]) => Boolean(v)),
-  ) as PeerInfo;
+// ── Contactos sin comprobar (T-207) ──────────────────────────────────────
+function escribir(peers: Record<string, PeerInfo>): void {
+  writeScoped(storage, K_PEERS, JSON.stringify(peers));
+  avisarCambioDeContactos();
+}
+
+function guardar(userId: string, nuevo: PeerInfo): void {
+  const todos = listPeers();
+  const previo = todos[userId];
+  // Mi tarjeta le pudo haber llegado a otro buzón: al suyo hay que mandársela.
+  // Mientras no se sepa cuál es, no: el buzón nuevo puede ser de un impostor.
+  if (previo && !nuevo.porComprobar && (previo.porComprobar || previo.secret !== nuevo.secret)) olvidarCardEnviada(userId);
+  todos[userId] = nuevo;
+  escribir(todos);
+}
+
+/** Lo guardado, tal cual: cambia si cambió algún contacto o la cuenta. */
+export const fotoDeContactos = (): string => readScoped(storage, K_PEERS) ?? '';
+
+export function contactosPorComprobar(): Record<string, PeerInfo> {
+  return Object.fromEntries(Object.entries(listPeers()).filter(([, p]) => p.porComprobar));
+}
+
+/**
+ * Lo que contestó el registro, por identidad. Devuelve la reconocida, si hay:
+ * queda sola y comprobada. Lo que cambió mientras se preguntaba no se toca.
+ */
+export function anotarComprobacion(userId: string, respuestas: Record<string, 'si' | PorComprobar>): Candidata | null {
+  const peer = getPeer(userId);
+  if (!peer?.porComprobar) return null;
+  const lista = candidatas(peer).map(c => {
+    const r = c.firmada && c.identityPublicKey ? respuestas[c.identityPublicKey] : undefined;
+    // Sin respuesta sigue valiendo lo último que se supo.
+    return { c: r && r !== 'si' && r !== 'sin_respuesta' ? { ...c, porComprobar: r } : c, es: r === 'si' };
+  });
+  const suya = lista.find(x => x.es)?.c;
+  guardar(userId, suya
+    ? aplicar(peer, entera({ ...suya, porComprobar: undefined }))
+    : conCandidatas(peer, lista.map(x => x.c)));
+  return suya ?? null;
+}
+
+/**
+ * «Confiar igual» se ofrece con un solo teléfono y si el servidor contestó: sin
+ * respuesta, esperar alcanza (PO 2026-12-29).
+ */
+export function sePuedeConfiarIgual(userId: string): boolean {
+  const peer = getPeer(userId);
+  return !!peer?.porComprobar && peer.porComprobar !== 'sin_respuesta' && !peer.otras;
+}
+
+/** «Confiar igual»: lo decidió la persona. `false` si no se le puede ofrecer. */
+export function confiarEnContacto(userId: string): boolean {
+  const peer = getPeer(userId);
+  if (!peer || !sePuedeConfiarIgual(userId)) return false;
+  guardar(userId, aplicar(peer, { porComprobar: null }));
+  return true;
 }
 
 /**
@@ -91,6 +175,8 @@ export function cardFingerprint(card: ContactCard): string {
   return [
     card.userId, card.name,
     card.wrapPublicKey, card.identityPublicKey, card.avatar ?? '',
+    // T-207: al actualizar, la tarjeta firmada sale una vez para todos.
+    card.firma ? 'firmada' : '',
   ].join('|');
 }
 
@@ -118,6 +204,11 @@ export function marcarCardEnviada(userId: string, huella: string): void {
   const todas = tarjetasEnviadas();
   todas[userId] = huella;
   writeScoped(storage, K_CARD_SENT, JSON.stringify(todas));
+}
+
+function olvidarCardEnviada(userId: string): void {
+  const { [userId]: _era, ...resto } = tarjetasEnviadas();
+  writeScoped(storage, K_CARD_SENT, JSON.stringify(resto));
 }
 
 export function listPeers(): Record<string, PeerInfo> {
@@ -152,11 +243,7 @@ export function getPeer(userId: string): PeerInfo | undefined {
  */
 export function hasConflictingPinnedKeys(userId: string, incoming: PeerInfo): boolean {
   const previo = getPeer(userId);
-  if (!previo) return false;
-
-  const distinta = (a?: string, b?: string) => Boolean(a) && Boolean(b) && a !== b;
-  return distinta(previo.identityPublicKey, incoming.identityPublicKey)
-      || distinta(previo.wrapPublicKey, incoming.wrapPublicKey);
+  return previo ? chocan(previo, incoming) : false;
 }
 
 export function peerSecret(userId: string): string | undefined {
@@ -179,6 +266,6 @@ export function exportarPeers(): { peers: Record<string, PeerInfo>; cardSent: Re
  * a diferencia de `savePeer`/`savePeerFromCard`, que sólo completan huecos).
  */
 export function restaurarPeers(peers: Record<string, PeerInfo>, cardSent: Record<string, string>): void {
-  writeScoped(storage, K_PEERS, JSON.stringify(peers));
+  escribir(peers);
   writeScoped(storage, K_CARD_SENT, JSON.stringify(cardSent));
 }

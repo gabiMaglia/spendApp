@@ -20,6 +20,7 @@ import {
 import { createSecureStorage, SECURE_IDS } from '@/src/utils/secureStorage';
 import type { User } from '@/src/types/models';
 import { sendGroupKey, ensureContactSecret } from '@/src/sync/contactos/contactChannel';
+import { confirmarInvitado } from './confirmarInvitado';
 import { drainNow } from '@/src/sync/motor/agendaDeDrenaje';
 import * as avisos from '@/src/services/notifications';
 import { salirDelGrupo } from '@/src/services/salirDelGrupo';
@@ -125,7 +126,10 @@ export function reiniciarTelefonos(): void {
 export async function quedanDeContactos(): Promise<string> {
   const inv = anaInvitaContacto();
   await pedir(() => publishContactClaim(inv, 'd-inv'));
-  tomar('ana'); await vuelta(); tomar('inv'); await vuelta();
+  tomar('ana'); await vuelta();
+  // T-207: es un invitado, no hay registro contra el cual comprobarlo. Ana lo confirma.
+  confirmarInvitado(INVITADO.id);
+  tomar('inv'); await vuelta();
   return ensureContactSecret()!;
 }
 
