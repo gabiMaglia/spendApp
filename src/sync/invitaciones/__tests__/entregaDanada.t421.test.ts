@@ -1,9 +1,11 @@
 import { publishClaim, processInvite, reintentarEntregas } from '@/src/sync/invitaciones/inviteEngine';
-import { createInvite, type GroupInvite } from '@/src/sync/invitaciones/groupInvite';
+import { createInvite, deriveInviteTopic, sealClaim, type GroupInvite } from '@/src/sync/invitaciones/groupInvite';
+import { crearOnInviteNews } from '@/src/sync/invitaciones/suscripciones';
 import { deviceId } from '@/src/sync/motor/cursor';
 import { K_ENTREGAS, listarEntregas, type Entrega } from '@/src/store/entregasStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
-import { saveInvite } from '@/src/store/identityStore';
+import { useGroupStore } from '@/src/store/groupStore';
+import { findInviteToken, saveInvite } from '@/src/store/identityStore';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { ANA, BETO, anaInvita, olvidarTelefonos, usar } from '@/src/test-utils/telefonosDeInvitacion';
 
@@ -22,7 +24,8 @@ jest.mock('expo-notifications', () => ({
 }));
 
 const relayMock = jest.requireMock('@/src/sync/adaptadores/supabase/relay') as {
-  __estado: { sinRed: boolean; leidos: string[] };
+  __estado: { sinRed: boolean; leidos: string[]; alEnviar?: () => void };
+  sendEnvelope: (topic: string, payload: string, sender: string) => Promise<unknown>;
   __buzones: Map<string, { sender: string }[]>;
   __reset: () => void;
 };
@@ -108,3 +111,47 @@ it.each([['un objeto', {}], ['null', null], ['un texto', 'x']])(
     await processInvite(invite, deviceId());
     expect(await betoLee(invite)).toBe(clave);
   });
+
+/** Corta la prueba si el bucle existe, en vez de colgarla. */
+const TOPE = 8;
+const HEX = 'ab'.repeat(32);
+
+// `fromHex` lee lo ilegible como 0: con 64 caracteres la clave sale igual.
+describe.each([
+  ['la clave del teléfono no es hex', { wrapPublicKey: '09' + 'zz'.repeat(31) }],
+  ['la clave del teléfono es corta', { wrapPublicKey: 'ab' }],
+  ['la identidad no es hex', { identityPublicKey: 'zz'.repeat(32) }],
+])('T-421 · un pedido armado a mano (%s)', (_caso, claves) => {
+  it('no recibe nada, no entra al grupo y no gasta el link', async () => {
+    const { invite, clave } = anaInvita();
+    const topic = await deriveInviteTopic(invite.token);
+    await relayMock.sendEnvelope(topic, await sealClaim(invite.token, {
+      kind: 'claim', groupId: 'g1', userId: 'u-mallory-3', displayName: 'Mallory', claimedAt: Date.now(),
+      wrapPublicKey: HEX, identityPublicKey: HEX, ...claves,
+    }), 'dev-mallory');
+
+    // Ana escucha el buzón y ve también el aviso de lo que ella misma manda (T-416).
+    const mios = () => relayMock.__buzones.get(topic)!.filter(e => e.sender === deviceId()).length;
+    const avisos: Promise<unknown>[] = [];
+    const procesar = crearOnInviteNews(async () => {});
+    let vistas = 0;
+    relayMock.__estado.alEnviar = () => {
+      if (mios() === vistas || mios() >= TOPE) return;
+      vistas = mios();
+      avisos.push(new Promise(r => setTimeout(r, 0)).then(() => procesar(invite)));
+    };
+    await processInvite(invite, deviceId());
+    while (avisos.length) await avisos.shift();
+
+    expect(mios()).toBe(0);
+    expect(useGroupStore.getState().getById('g1')!.memberIds).toEqual([ANA.id]);
+    expect(findInviteToken('g1', invite.token)!.claimedBy).toBeUndefined();
+
+    // Beto, con el mismo link, entra normalmente.
+    usar('beto', BETO);
+    await publishClaim(invite, 'dev-beto');
+    usar('ana', ANA);
+    await processInvite(invite, deviceId());
+    expect(await betoLee(invite)).toBe(clave);
+  });
+});
