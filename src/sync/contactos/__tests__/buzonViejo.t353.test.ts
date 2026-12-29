@@ -3,6 +3,7 @@
  * identidad de invitado, que es el que tienen guardado quienes lo agregaron.
  * Dos teléfonos de punta a punta contra un buzón en memoria.
  */
+import { confiarEnContacto } from '@/src/sync/contactos/contactPeers';
 import { Alert } from 'react-native';
 import { processAllInvites } from '@/src/sync/invitaciones/inviteEngine';
 import { reintentarReclamos } from '@/src/sync/invitaciones/reclamosPendientes';
@@ -161,7 +162,9 @@ const DIA = 24 * 60 * 60 * 1000;
 async function quedanDeContactos(): Promise<string> {
   const inv = anaInvitaContacto();
   await pedir(() => publishContactClaim(inv, 'd-inv'));
-  tomar('ana'); await vuelta(); tomar('inv'); await vuelta();
+  tomar('ana'); await vuelta();
+  confiarEnContacto(INVITADO.id); // T-207: a un invitado lo confirma la persona
+  tomar('inv'); await vuelta();
   return ensureContactSecret()!;
 }
 

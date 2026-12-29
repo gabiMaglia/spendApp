@@ -57,7 +57,7 @@ function dropPayload(d: Omit<GroupKeyDrop, 'kind' | 'signature'>): string {
   return [d.groupId, d.fromUserId, d.forUserId, d.wrappedKey, d.senderWrapPublicKey, d.epoch].join('|');
 }
 
-type FalloDeArmado = { ok: false; reason: 'no_data' | 'invalid_key' | 'network'; detail?: string };
+type FalloDeArmado = { ok: false; reason: 'no_data' | 'sin_comprobar' | 'invalid_key' | 'network'; detail?: string };
 
 /**
  * La entrega sellada y el buzón al que va, sin mandarla (borrar la cuenta la
@@ -71,6 +71,8 @@ export async function armarEntregaDeClave(
   const peer = getPeer(peerUserId);
   const record = useGroupKeyStore.getState().getKey(group.id);
   if (!me || !peer?.secret || !peer.wrapPublicKey || !record) return { ok: false, reason: 'no_data' };
+  // T-207: hasta saber que es quien dice, no se le entrega nada.
+  if (peer.porComprobar) return { ok: false, reason: 'sin_comprobar' };
 
   /**
    * Verifier R3-3(a): antes, armar `drop` (incluido `wrapGroupKey`) corría
@@ -138,7 +140,7 @@ export async function sendGroupKeyResultado(
   peerUserId: string,
   group: { id: string; name: string },
   deviceId: string,
-): Promise<SendResult | { ok: false; reason: 'no_data' | 'invalid_key'; detail?: string }> {
+): Promise<SendResult | { ok: false; reason: 'no_data' | 'sin_comprobar' | 'invalid_key'; detail?: string }> {
   const entrega = await armarEntregaDeClave(peerUserId, group);
   if (!entrega.ok) return entrega;
   try {

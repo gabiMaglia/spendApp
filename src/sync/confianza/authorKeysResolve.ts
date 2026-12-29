@@ -38,7 +38,7 @@ import { knownAuthorKeys, ES_PUBLICA } from './authorKeysCache';
  */
 
 /** Sólo lo que se usa de cada módulo: el resto no se carga ni se tipa. */
-type ModuloPeers = { getPeer(userId: string): { identityPublicKey?: string } | undefined };
+type ModuloPeers = { getPeer(userId: string): { identityPublicKey?: string; porComprobar?: string } | undefined };
 type ModuloDirectorio = { fetchAccountKeys(accountId: string): Promise<string[]> };
 
 /**
@@ -82,7 +82,10 @@ function claveDelPeer(authorId: string): string | null {
   const mod = cargarPeers();
   if (!mod) return null;
   try {
-    const k = mod.getPeer(authorId)?.identityPublicKey;
+    const peer = mod.getPeer(authorId);
+    // T-207: el registro de su cuenta dice que ese teléfono no es suyo.
+    if (peer?.porComprobar === 'no_coincide') return null;
+    const k = peer?.identityPublicKey;
     return k && ES_PUBLICA.test(k) ? k : null;
   } catch {
     return null;

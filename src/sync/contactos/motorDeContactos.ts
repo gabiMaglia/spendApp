@@ -8,9 +8,10 @@ import {
   cardYaEnviada, marcarCardEnviada, ensureContactSecret, deriveContactTopic, drainContacts,
 } from './contactChannel';
 import { avisarConflictosDelDrenaje } from '@/src/sync/invitaciones/keyConflictNotice';
+import { volverAComprobar } from './comprobarTarjeta';
 import { secretosViejos } from './buzonesViejos';
 import { esYo, misIdentidades } from '@/src/store/identityAlias';
-import { encolar } from '@/src/sync/motor/relayQueue';
+import { encolar, type ResultadoTrabajo } from '@/src/sync/motor/relayQueue';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import {
   anotarAnuncio, olvidarAnuncio, anunciosPendientes, estaPublicacionPendiente,
@@ -133,6 +134,39 @@ export function __resetReenvioClaves(): void {
   storage.delete(ADOPCION_ALTA_PRIORIDAD_KEY);
 }
 
+/** Un trabajo de la cola. El dueño se fija al encolar (T-147, punto 4). */
+async function entregarClave(memberId: string, group: { id: string; name: string }, owner: string): Promise<ResultadoTrabajo> {
+  if ((useAuthStore.getState().currentUser?.id ?? null) !== owner) return 'descartar';
+  try {
+    const r = await sendGroupKeyResultado(memberId, group, deviceId());
+    if (r.ok) return 'hecho';
+    // `rate_limited` NO es un fallo permanente — cuenta contra un tope de
+    // horas, no de ~32s (ver `relayQueue.ts`).
+    if (r.reason === 'rate_limited') return 'reintentar_cuota';
+    // T-207: si ahora se pudo comprobar, sale en la próxima vuelta. Si no hay
+    // contra qué comparar, queda a la espera de la persona (aviso del grupo).
+    if (r.reason === 'sin_comprobar') {
+      const c = await volverAComprobar(memberId);
+      return c === 'si' || c === 'sin_respuesta' ? 'reintentar' : 'descartar';
+    }
+    return r.reason === 'network' ? 'reintentar' : 'descartar';
+  } catch {
+    return 'reintentar';
+  }
+}
+
+/** T-207: recién ahora se confía en esta persona. Le salen los grupos en común. */
+export function repartirClavesA(userId: string): void {
+  const me = useAuthStore.getState().currentUser;
+  if (!me) return;
+  for (const groupId of syncableGroupIds()) {
+    const group = useGroupStore.getState().getById(groupId);
+    if (!group?.memberIds.includes(userId)) continue;
+    if (estaPublicacionPendiente(groupId)) { anotarAnuncio(groupId); continue; }
+    encolar({ prioridad: 'alta', ejecutar: () => entregarClave(userId, group, me.id) });
+  }
+}
+
 /**
  * Reenvía la clave de cada grupo propio a los contactos que son miembros.
  * Reintento del reparto: si al crear el grupo todavía no conocíamos las
@@ -160,22 +194,7 @@ export async function reenviarClavesDeGrupo(adoptados: string[] = []): Promise<v
     const prioridad = prioridadAlta.has(groupId) ? 'alta' : 'normal';
     for (const memberId of group.memberIds) {
       if (memberId === me.id) continue;
-      encolar({
-        prioridad,
-        ejecutar: async () => {
-          if ((useAuthStore.getState().currentUser?.id ?? null) !== owner) return 'descartar';
-          try {
-            const r = await sendGroupKeyResultado(memberId, group, deviceId());
-            if (r.ok) return 'hecho';
-            // `rate_limited` NO es un fallo permanente — cuenta contra un
-            // tope de horas, no de ~32s (ver `relayQueue.ts`).
-            if (r.reason === 'rate_limited') return 'reintentar_cuota';
-            return r.reason === 'network' ? 'reintentar' : 'descartar';
-          } catch {
-            return 'reintentar';
-          }
-        },
-      });
+      encolar({ prioridad, ejecutar: () => entregarClave(memberId, group, owner) });
     }
   }
 }
@@ -232,22 +251,7 @@ function encolarClaves(groupId: string, owner: string): number {
   for (const memberId of group.memberIds) {
     if (esYo(memberId)) continue;
     encolados++;
-    encolar({
-      prioridad: 'alta',
-      ejecutar: async () => {
-        // T-147 (punto 4): el dueño se fija al encolar.
-        if ((useAuthStore.getState().currentUser?.id ?? null) !== owner) return 'descartar';
-        try {
-          const r = await sendGroupKeyResultado(memberId, group, deviceId());
-          if (r.ok) return 'hecho';
-          // R4-2: `rate_limited` no es un fallo permanente — no puede perderse.
-          if (r.reason === 'rate_limited') return 'reintentar_cuota';
-          return r.reason === 'network' ? 'reintentar' : 'descartar';
-        } catch {
-          return 'reintentar';
-        }
-      },
-    });
+    encolar({ prioridad: 'alta', ejecutar: () => entregarClave(memberId, group, owner) });
   }
   return encolados;
 }
