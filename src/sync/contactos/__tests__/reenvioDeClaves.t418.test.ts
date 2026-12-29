@@ -145,11 +145,28 @@ describe('T-418 · reenviar la clave de un grupo no acumula copias', () => {
     expect(useGroupStore.getState().getById('grupo-2')).toEqual(antes);
   });
 
+  it('T-419: si cambia el teléfono guardado de Beto, la entrega al anterior sigue en el buzón', async () => {
+    await quedanDeContactos();
+    await anaLoSumaAUnGrupo();
+    tomar('ana');
+    savePeer(INVITADO.id, { ...getPeer(INVITADO.id)!, wrapPublicKey: 'cd'.repeat(32) });
+    await anaReenvia();
+
+    expect(await deAna()).toHaveLength(2);
+    await betoAbreLaApp();
+    expect(tieneElGrupo()).toBe(true);
+  });
+
   it('la marca no le dice al servidor de qué grupo ni de quién es', async () => {
     await quedanDeContactos();
     await anaLoSumaAUnGrupo();
     const [sobre] = await deAna();
+    savePeer(INVITADO.id, { ...getPeer(INVITADO.id)!, secret: 'ab'.repeat(32) });
+    expect(await sendGroupKey(INVITADO.id, { id: 'grupo-2', name: 'Asado' }, 'd-ana')).toBe(true);
+    const [conOtroSecreto] = await deAna();
 
     expect(sobre!.ckey).toMatch(/^[0-9a-f]{64}$/);
+    // Mismo grupo y mismas personas: sólo cambió el secreto que comparten.
+    expect(conOtroSecreto!.ckey).not.toBe(sobre!.ckey);
   });
 });
