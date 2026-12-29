@@ -29,7 +29,7 @@ export const COBERTURA_FUSION: Record<string, string> = {
   'sync/motor/publicacionPendiente': 'aparte · mergePendingDrain con otra clave (pending_publish_v1 y pending_exit_v1: UNIÓN). Unir es el lado seguro: una marca de más cuesta una publicación redundante; perder una deja un cambio local sin publicar para siempre. (T-252)',
   'sync/contactos/llegadas':    'aparte · mergeLlegadas (group_arrivals_v1: unión por grupo; vale lo que pida cualquiera de las dos y el sello más nuevo). La marca de releer de un reingreso no se rearma sola. (T-407)',
   'sync/contactos/contactPeers': 'aparte · mergeContactPeers (contact_peers_v1: unión por userId, el destino gana campo por campo). El secreto propio y el acuse de tarjeta NO se fusionan — ver el docblock de mergeContactPeers. (T-206-A: mudanza)',
-  'store/entregasStore':  'aparte · mergeInviteList sin vencimiento (entregas_v1: unión por token; la clave pendiente y la wrap ya vista siguen a la persona — T-356)',
+  'store/entregasStore':  'aparte · mergeInviteList sin vencimiento (entregas_v1: unión por token y teléfono, T-420; la clave pendiente y la wrap ya vista siguen a la persona — T-356)',
   'store/identityStore':  'aparte · mergeInvites/mergePendingJoins/mergeContactInvites/mergePendingContactClaims (invites_v1/pending_joins_v1/used_joins_v1/contact_invites_v1/contact_pending_claims_v1: unión por token, vencidas descartadas de los dos lados). Las privadas (identity_v1/owner_secret_v1/wrapkeys_v1) siguen siendo del APARATO y no pasan por writeScoped ni por ranura().',
 };
 
