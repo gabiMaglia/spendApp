@@ -157,6 +157,46 @@ describe('ningún camino pierde un campo', () => {
   });
 });
 
+describe('casos sueltos de cómo se combina', () => {
+  const K = (n: number) => String(n).repeat(64);
+  const c = (n: number, mas: Partial<Candidata> = {}): Candidata => ({
+    secret: K(n), wrapPublicKey: K(n), identityPublicKey: K(n), porComprobar: 'sin_prueba', ...mas,
+  });
+  beforeEach(() => tomar('ana'));
+
+  it('la que ocupa el lugar de otra no hereda nada de ella', () => {
+    const falsa = (n: number) => c(n, { firmada: true, porComprobar: 'no_coincide', perfil: { name: 'Falsa' } });
+    restaurarPeers({ [CARLA]: { ...falsa(1), otras: [2, 3, 4, 5].map(falsa) } }, {});
+    savePeerFromCard(CARLA, c(6));
+    const { otras, ...principal } = getPeer(CARLA)!;
+    expect(principal).toEqual(c(6));
+    expect(otras).toHaveLength(4);
+  });
+
+  it('la misma persona con la app vieja y después al día no cuenta como dos', () => {
+    savePeerFromCard(CARLA, { secret: K(1), porComprobar: 'sin_prueba' });
+    savePeerFromCard(CARLA, c(1, { firmada: true }));
+    expect(getPeer(CARLA)?.otras).toBeUndefined();
+    expect(confiarEnContacto(CARLA)).toBe(true);
+    expect(getPeer(CARLA)).toMatchObject({ wrapPublicKey: K(1), firmada: true });
+  });
+
+  it('la fusión suma todas las candidatas de la otra cuenta', () => {
+    const storage = createSecureStorage('users');
+    storage.set(kContactPeers('origen'), JSON.stringify({ [CARLA]: { ...c(2), otras: [c(3)] } }));
+    storage.set(kContactPeers('destino'), JSON.stringify({ [CARLA]: c(1) }));
+    mergeContactPeers('origen', 'destino');
+    const p = (JSON.parse(storage.getString(kContactPeers('destino'))!) as Record<string, PeerInfo>)[CARLA]!;
+    expect([p, ...p.otras!].map(x => x.identityPublicKey)).toEqual([K(1), K(2), K(3)]);
+  });
+});
+
+it('una tarjeta firmada a la que le falta una clave no se guarda', async () => {
+  await anaRecibe(refirmar(impostor, { wrapPublicKey: undefined }));
+  tomar('ana');
+  expect(getPeer(CARLA)).toBeUndefined();
+});
+
 it.each<[string, object]>([
   ['la clave de envoltura no es hex', { wrapPublicKey: 'zz'.repeat(32) }],
   ['la identidad es corta', { identityPublicKey: 'ab' }],
