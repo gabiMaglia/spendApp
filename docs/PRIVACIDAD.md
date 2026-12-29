@@ -12,34 +12,42 @@
 > exactamente el error que esta app ya cometió una vez (la pantalla de privacidad afirmaba tres
 > cosas falsas hasta el 2026-09-02).
 
-**Última actualización:** 27 de diciembre de 2026
+**Última actualización:** 29 de diciembre de 2026
 **Contacto:** gab.maglia@gmail.com
 
 ---
 
 ## Lo corto
 
-HushSplit funciona **en tu teléfono**. Tus gastos, tus grupos y tus contactos no están en ninguna
-base de datos nuestra: viajan **cifrados de punta a punta** entre los teléfonos de tu grupo, a
+HushSplit funciona **en tu teléfono**. Tus gastos, tus grupos y tus contactos viajan **cifrados de punta a punta** entre los teléfonos de tu grupo, a
 través de un buzón que no los puede abrir. La llave la tienen los teléfonos, nunca el servidor.
 
-Del lado del servidor guardamos sólo lo necesario para que el buzón reconozca tu cuenta: si entrás
+Del lado del servidor quedan esos paquetes cifrados, durante unos 30 días, y tu cuenta del buzón: si entrás
 con Google o Apple, **tu mail y tu identificador de cuenta**. Si entrás como invitado, ni mail ni nombre:
 sólo un identificador al azar que genera la app, el mismo con el que figurás en tus grupos, para poder suspender cuentas denunciadas.
-(Corregido el 2026-09-29, auditoría pre-tiendas: este párrafo decía que no teníamos tu mail, y
+Y si tenés activadas las notificaciones, la dirección de tu teléfono para mandarte un aviso que no dice qué
+pasó ni quién lo hizo.
+
+El servidor **no puede leer** qué hay en tus grupos, pero **sí puede deducir con quién los compartís**.
+Más abajo contamos cómo.
+
+(Corregido el 2026-09-29, auditoría pre-tiendas: esta sección decía que no teníamos tu mail, y
 desde T-147-b la sesión del buzón con Google o Apple lo guarda en Supabase Auth.)
 
 ---
 
 ## Qué datos existen, y dónde
 
-### En tu teléfono, y sólo ahí
+### En tu teléfono
 - Tus gastos, grupos, pagos y movimientos personales.
 - Tu nombre, tu foto de perfil y tus preferencias.
 - Las claves criptográficas de tus grupos y la identidad de tu dispositivo.
 
-Nada de esto se nos envía. Si desinstalás la app sin exportar un respaldo, **se pierde**: no hay
-ninguna copia nuestra desde la cual restaurarlo.
+Tus movimientos personales no salen del teléfono. Lo que compartís —los grupos con sus gastos y pagos, tu
+nombre, tu foto y las claves que les pasás a tus contactos— sale cifrado, y nosotros no lo podemos
+leer. La excepción es tu cuenta del buzón, más abajo: con Google incluye tu nombre y la dirección de tu
+foto de Google. Si desinstalás la app sin exportar un respaldo, **se pierde**: no te lo podemos restaurar, porque no
+tenemos la clave.
 
 El archivo de respaldo (`.hushsplit`) incluye, en claro (sin cifrar), tus datos **y las claves
 criptográficas de tus grupos** — es lo que le permite a otro teléfono, con el mismo Google o
@@ -47,7 +55,7 @@ Apple, seguir sincronizando después de restaurarlo. Guardalo como algo privado.
 
 ### En los teléfonos de la gente de tus grupos
 Cuando compartís un grupo, los gastos de ese grupo —y tu nombre y tu foto— **quedan guardados en
-el teléfono de cada integrante**. Es lo que hace que la app funcione sin servidor y también que
+el teléfono de cada integrante**. Es lo que hace que la app funcione sin conexión y también que
 cada uno pueda ver el historial completo del grupo.
 
 **Esto es importante y no lo podemos deshacer:** una vez que un dato llegó al teléfono de otra
@@ -59,13 +67,27 @@ temporal. De cada paquete se guarda:
 
 | Campo | Qué es |
 |---|---|
-| `topic` | Una etiqueta **derivada de la clave del grupo**. No dice el nombre del grupo ni quién lo integra. |
-| `payload` | El contenido, **cifrado**. La clave nunca sale de los teléfonos, así que para el servidor es ruido. |
-| `sender` | Un identificador del dispositivo emisor. **No es tu nombre ni tu mail.** |
-| `owner_tag` / `owner_proof` | Una marca que le permite al dispositivo emisor borrar sus propios paquetes (ADR-009). |
+| `topic` | Una etiqueta **derivada de la clave del grupo** (o de la que compartís con un contacto). No dice el nombre del grupo ni el de sus integrantes. |
+| `payload` | El contenido, **cifrado**. La clave nunca sale de los teléfonos, así que el servidor no lo puede leer. En los paquetes de un grupo lo acompaña, sin cifrar, la clave pública con la que firma tu teléfono. |
+| `sender` | Un identificador del dispositivo emisor. No es tu nombre ni tu mail, pero **es el mismo en todos tus grupos y contactos**. |
+| `owner_tag` / `owner_proof` | Una marca que le permite al dispositivo emisor borrar sus propios paquetes (ADR-009). También es la misma en todos. |
+| `ckey` | Una marca que dice qué paquete reemplaza a cuál. No revela qué parte del grupo es, pero permite contar cuántas hay y, en el buzón que compartís con un contacto, cuántas entregas de claves de grupo tiene. |
 | `created_at` / `expires_at` | Cuándo llegó y cuándo caduca. |
 
 **En los paquetes no va tu mail, tu nombre, tu foto ni ningún gasto en claro.**
+
+**Lo que sí se puede deducir.** Quien administra el servidor, o quien lograra entrar en la base, no
+puede leer tus gastos ni el nombre de tus grupos. Pero sí puede ver:
+
+- qué grupos y contactos usa un mismo teléfono, y qué teléfonos comparten un grupo;
+- si tenés activadas las notificaciones, en qué grupos está tu teléfono, aunque no mande nada;
+- cuándo manda paquetes cada teléfono, cuántos y de qué tamaño;
+- a qué cuenta del buzón corresponde esa actividad (con Google o Apple, eso incluye tu mail).
+
+Es decir: puede saber **con quién** compartís grupos, no **qué** hay en ellos.
+Ese identificador no cambia al borrar la cuenta: si después usás otra en el mismo teléfono, se puede
+ver que es el mismo. Además, cuando la app se conecta, el servidor ve tu dirección IP, como cualquier
+servicio de internet.
 
 ### Tu cuenta en el buzón (Supabase Auth)
 - Con **Google o Apple**: tu mail, tu identificador en ese proveedor y lo que el proveedor incluye
@@ -74,11 +96,12 @@ temporal. De cada paquete se guarda:
   genera la app, el mismo con el que figurás en tus grupos, para poder suspender cuentas denunciadas.
 - En los dos casos: la **clave pública** del dispositivo (`device_keys`), para que los grupos
   verifiquen la autoría, y **contadores de uso** por cuenta (`relay_quota*`) para frenar abusos,
-  que se borran solos en un día como máximo.
+  que se borran solos en menos de dos días.
 
 Se usan sólo para que la sincronización funcione: no mandamos mails ni los compartimos.
 
-Los paquetes **se borran solos a los 30 días**, hayan sido leídos o no.
+Los paquetes **vencen a los 30 días y se borran solos, como mucho un día después**, hayan sido leídos o no
+(la limpieza corre una vez por día).
 
 Hay que decir algo más, porque es cierto: el buzón está abierto a la lectura para cualquiera que
 conozca el `topic`. Eso significa que quien tiene o tuvo la clave de un grupo puede leer sus
@@ -106,10 +129,11 @@ Como cualquier pedido a internet, ese servicio ve tu dirección IP.
 ### Avisos con la app cerrada
 Sólo si tenés activadas las notificaciones, el servidor guarda el **registro de tu teléfono**: su
 dirección de notificaciones (un token de Expo), las etiquetas de tus grupos —las mismas de los
-paquetes— y el idioma del aviso. No lleva tu mail ni tu identificador. Se borra al cerrar sesión o al
+paquetes— y el idioma del aviso. No lleva tu mail ni tu identificador, pero por las
+etiquetas de tus grupos **se lo puede relacionar con tu cuenta**. Se borra al cerrar sesión o al
 borrar la cuenta, y si no se renueva vence solo a los 30 días. Para frenar repeticiones y abusos se
-anotan además la etiqueta del grupo, el dispositivo que publicó y la hora del último aviso (unos 15 minutos como máximo), un contador de altas por hora de tu cuenta (una hora) y el comprobante de
-entrega de cada aviso (24 horas).
+anotan además la etiqueta del grupo, el dispositivo que publicó y la hora del último aviso (unos 15 minutos como máximo), un contador de altas por hora de tu cuenta (poco más de una hora) y el comprobante de
+entrega de cada aviso (unas 24 horas).
 
 ---
 
@@ -157,7 +181,7 @@ Y del buzón se sacan **los paquetes que dejó este teléfono**, su registro de 
 buzón** (mail, identificador, clave pública y contadores; `supabase/012_borrar_mi_cuenta.sql`).
 Con conexión suele hacerse en el momento. Si no hay conexión, o son demasiados envíos juntos, la app termina más tarde, cuando la abras. Tu cuenta del buzón se borra al final. Si la app te avisa que falta terminar, no la desinstales ni entres con otra cuenta: volvé a abrirla con conexión. Si no, la cuenta puede quedar sin borrar.
 
-Al borrar la cuenta, el teléfono deja en el buzón una última copia cifrada de cada grupo. Lleva los gastos (también los que se repiten), los pagos, los comentarios y los integrantes que tenía. Lleva tu perfil ya como «Cuenta borrada», sin tu nombre, tu mail ni tu foto. Si un contacto tuyo entró a un grupo en los últimos 30 días, también le deja la clave de ese grupo, cifrada. Todo eso se borra solo a los 30 días.
+Al borrar la cuenta, el teléfono deja en el buzón una última copia cifrada de cada grupo. Lleva los gastos (también los que se repiten), los pagos, los comentarios y los integrantes que tenía. Lleva tu perfil ya como «Cuenta borrada», sin tu nombre, tu mail ni tu foto. Si un contacto tuyo entró a un grupo en los últimos 30 días, también le deja la clave de ese grupo, cifrada. Todo eso vence a los 30 días y se borra solo, como mucho un día después.
 
 Si la app no logra enviar esa copia en 7 días distintos, aun teniendo conexión, borra la cuenta igual y te dice si pudo quedar algo sin limpiar. Para eso necesita conservar tu sesión. La espera por demasiados envíos juntos no cuenta. **Si volvés a entrar antes de que termine, el borrado se cancela** (lo ya borrado del
 teléfono no vuelve). Si la sesión se perdió no podemos borrar la cuenta: la app te avisa y, si entrabas con Google o Apple, se
@@ -175,12 +199,12 @@ Si en el teléfono queda otra cuenta o un invitado, se guarda en él durante 30 
    Si se pierde la sesión, puede que tus grupos no reciban el aviso y sigan viendo tu nombre y tu foto; los paquetes del buzón vencen a los 30 días.
 2. **Los paquetes que dejó otra instalación de la app.** Si reinstalaste, o si tenías la app en
    otro teléfono, esos paquetes ya no se pueden sacar desde acá: la llave que prueba que son tuyos
-   vive en el teléfono que los dejó. **Caducan solos a los 30 días**, como todos.
+   vive en el teléfono que los dejó. **Vencen a los 30 días**, como todos.
 
-**Cuánto queda guardado en el servidor:** los paquetes cifrados del buzón se borran solos **a los 30
-días** de haber llegado, se hayan leído o no, y no los podemos leer. Si la baja del registro de avisos
+**Cuánto queda guardado en el servidor:** los paquetes cifrados del buzón **vencen a los 30 días** de haber
+llegado y se borran solos, como mucho un día después, se hayan leído o no, y no los podemos leer. Si la baja del registro de avisos
 no llegó al servidor, ese registro vence también a los 30 días; lo que se anota para no repetir avisos
-se borra en 24 horas como máximo.
+se borra en unas 24 horas.
 
 Si no se pudo borrar tu cuenta de Google o Apple del buzón, queda en el servidor hasta que la borres de nuevo o nos lo pidas por mail. La cuenta de un invitado no tiene mail ni nombre, y también puede quedar en el servidor.
 

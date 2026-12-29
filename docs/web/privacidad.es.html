@@ -36,20 +36,24 @@
 <body>
 <p class="idiomas"><a href="privacidad.en.html">English</a> <a href="privacidad.pt.html">Português</a></p>
 <h1>Política de privacidad</h1>
-<p class="fecha">HushSplit · actualizada el 27 de diciembre de 2026</p>
+<p class="fecha">HushSplit · actualizada el 29 de diciembre de 2026</p>
 
 <h2>Lo corto</h2>
 <p>
-  HushSplit funciona <strong>en tu teléfono</strong>. Tus gastos, tus grupos y tus contactos no están
-  en ninguna base de datos nuestra: viajan <strong>cifrados de punta a punta</strong> entre los
-  teléfonos de tu grupo, a través de un buzón que no los puede abrir.
+  HushSplit funciona <strong>en tu teléfono</strong>. Tus gastos, tus grupos y tus contactos
+  viajan <strong>cifrados de punta a punta</strong> entre los teléfonos de tu grupo, a través de un
+  buzón que no los puede abrir.
 </p>
 <p>
-  Del lado del servidor guardamos sólo lo necesario para que el buzón reconozca tu cuenta: si entrás
+  Del lado del servidor quedan esos paquetes cifrados, durante unos 30 días, y tu cuenta del buzón: si entrás
   con Google o Apple, <strong>tu mail y tu identificador de cuenta</strong>. Si entrás como invitado,
   ni mail ni nombre: sólo un identificador al azar que genera la app, el mismo con el que figurás en tus grupos, para poder suspender cuentas
   denunciadas. Y si tenés activadas las notificaciones, la dirección de tu teléfono para mandarte el aviso
   «Hay novedades en uno de tus grupos», que no dice qué pasó ni quién lo hizo.
+</p>
+<p>
+  El servidor <strong>no puede leer</strong> qué hay en tus grupos, pero <strong>sí puede deducir con
+  quién los compartís</strong>. Más abajo contamos cómo.
 </p>
 
 <h2>Qué datos existen, y dónde</h2>
@@ -62,11 +66,24 @@ claves de tus grupos: guardalo como algo privado.</p>
 gastos —y tu nombre y tu foto— quedan guardados en el teléfono de cada integrante. Una vez que un
 dato llegó ahí, ni vos ni nosotros lo podemos borrar.</p>
 <p><strong>En el buzón de sincronización</strong> (alojado en Supabase), de cada paquete se guarda:
-una etiqueta derivada de la clave del grupo, el contenido <strong>cifrado</strong>, un
+una etiqueta derivada de la clave del grupo o del contacto, el contenido <strong>cifrado</strong>, un
 identificador del dispositivo que lo mandó, una marca que le permite a ese dispositivo borrarlo
-después, y las fechas de llegada y de vencimiento. Los paquetes se borran solos a los
-<strong>30 días</strong>. Quien tiene o tuvo la clave de un grupo puede leer sus paquetes; alguien
+después, y las fechas de llegada y de vencimiento. Los paquetes vencen a los
+<strong>30 días</strong> y se borran solos, como mucho un día después. Quien tiene o tuvo la clave de un grupo puede leer sus paquetes; alguien
 de afuera no, porque sin la clave la etiqueta no se adivina ni el contenido se descifra.</p>
+<p><strong>Lo que sí se puede deducir:</strong> el identificador de tu teléfono es el mismo en todos
+tus grupos y contactos. Quien administra el servidor, o quien lograra entrar en la base, no puede leer
+tus gastos ni el nombre de tus grupos. Pero sí puede ver:</p>
+<ul>
+  <li>qué grupos y contactos usa un mismo teléfono, y qué teléfonos comparten un grupo;</li>
+  <li>si tenés activadas las notificaciones, en qué grupos está tu teléfono, aunque no mande nada;</li>
+  <li>cuándo manda paquetes cada teléfono, cuántos y de qué tamaño;</li>
+  <li>a qué cuenta del buzón corresponde esa actividad (con Google o Apple, eso incluye tu mail).</li>
+</ul>
+<p>Es decir: puede saber <strong>con quién</strong> compartís grupos, no <strong>qué</strong> hay en
+ellos. Ese identificador no cambia al borrar la cuenta: si después usás otra en el mismo teléfono, se
+puede ver que es el mismo. Además, cuando la app se conecta, el servidor ve tu dirección IP, como
+cualquier servicio de internet.</p>
 <p><strong>Tu cuenta en el buzón:</strong></p>
 <ul>
   <li>Si entrás con <strong>Google o Apple</strong>: tu mail, tu identificador en ese proveedor y lo
@@ -75,18 +92,19 @@ de afuera no, porque sin la clave la etiqueta no se adivina ni el contenido se d
       identificador al azar que genera la app, el mismo con el que figurás en tus grupos, para poder suspender cuentas denunciadas.</li>
   <li>En los dos casos, la <strong>clave pública</strong> de tu dispositivo, para que tus grupos
       puedan verificar que lo que escribís es tuyo, y <strong>contadores de uso</strong> (cuántos
-      paquetes y bytes mandás) para frenar abusos. Los contadores se borran solos en un día como
-      máximo.</li>
+      paquetes y bytes mandás) para frenar abusos. Los contadores se borran solos en menos de
+      dos días.</li>
 </ul>
 <p><strong>Avisos con la app cerrada</strong> (sólo si tenés activadas las notificaciones):</p>
 <ul>
   <li>El <strong>registro de tu teléfono</strong>: su dirección de notificaciones (un token de Expo),
-      las etiquetas de tus grupos —las mismas de los paquetes— y el idioma del aviso. <strong>No está
-      atado a tu cuenta</strong>: no lleva tu mail ni tu identificador. Se borra al cerrar sesión o
+      las etiquetas de tus grupos —las mismas de los paquetes— y el idioma del aviso. No lleva
+      tu mail ni tu identificador, pero por las etiquetas de tus grupos <strong>se lo puede relacionar
+      con tu cuenta</strong>. Se borra al cerrar sesión o
       al borrar la cuenta, y si no se renueva vence solo a los <strong>30 días</strong>.</li>
   <li>Para no mandar un aviso por cada cambio: la etiqueta del grupo, el identificador del
-      dispositivo que publicó y la hora del último aviso, durante unos <strong>15 minutos</strong> como máximo. Un contador de altas por hora de tu cuenta, para frenar abusos, que se borra en una
-      hora. Y el comprobante de entrega de cada aviso, que se borra en <strong>24 horas</strong>.</li>
+      dispositivo que publicó y la hora del último aviso, durante unos <strong>15 minutos</strong> como máximo. Un contador de altas por hora de tu cuenta, para frenar abusos, que se borra en poco más
+      de una hora. Y el comprobante de entrega de cada aviso, que se borra en unas <strong>24 horas</strong>.</li>
 </ul>
 <p>Esos datos se usan <strong>sólo para que la sincronización funcione</strong>. No te mandamos
 mails, no los usamos para publicidad y no los compartimos con nadie.</p>
@@ -133,9 +151,9 @@ mails, no los usamos para publicidad y no los compartimos con nadie.</p>
   los datos del invitado que sumaste a la cuenta; del buzón, los paquetes que dejó ese teléfono, el registro de avisos de ese teléfono y
   <strong>tu cuenta del buzón</strong>: mail, identificador, clave pública y contadores. Con conexión suele hacerse en el momento. Si no hay conexión, o son demasiados envíos juntos, la app termina más tarde, cuando la abras. Tu cuenta del buzón se borra al final. Si la app te avisa que falta terminar, no la desinstales ni entres con otra cuenta: volvé a abrirla con conexión. Si no, la cuenta puede quedar sin borrar.
 </p>
-<p>Al borrar la cuenta, el teléfono deja en el buzón una última copia cifrada de cada grupo. Lleva los gastos (también los que se repiten), los pagos, los comentarios y los integrantes que tenía. Lleva tu perfil ya como «Cuenta borrada», sin tu nombre, tu mail ni tu foto. Si un contacto tuyo entró a un grupo en los últimos 30 días, también le deja la clave de ese grupo, cifrada. Todo eso se borra solo a los 30 días.</p>
+<p>Al borrar la cuenta, el teléfono deja en el buzón una última copia cifrada de cada grupo. Lleva los gastos (también los que se repiten), los pagos, los comentarios y los integrantes que tenía. Lleva tu perfil ya como «Cuenta borrada», sin tu nombre, tu mail ni tu foto. Si un contacto tuyo entró a un grupo en los últimos 30 días, también le deja la clave de ese grupo, cifrada. Todo eso vence a los 30 días y se borra solo, como mucho un día después.</p>
 <p>
-  Si la app no logra enviar esa copia en 7 días distintos, aun teniendo conexión, borra la cuenta igual y te dice si pudo quedar algo sin limpiar. Para eso necesita conservar tu sesión. La espera por demasiados envíos juntos no cuenta. Si volvés a entrar antes de que termine, el borrado se cancela. Si se pierde la sesión, la app te avisa para que entres y borres la cuenta de nuevo. Tus grupos pueden seguir viendo tu nombre y tu foto. Lo que quede en el buzón vence a los 30 días.
+  Si la app no logra enviar esa copia en 7 días distintos, aun teniendo conexión, borra la cuenta igual y te dice si pudo quedar algo sin limpiar. Para eso necesita conservar tu sesión. La espera por demasiados envíos juntos no cuenta. Si volvés a entrar antes de que termine, el borrado se cancela. Si se pierde la sesión, la app te avisa. Si entrabas con Google o Apple, entrá y borrá la cuenta de nuevo. Si eras invitado, no se puede volver a entrar: esa cuenta, sin mail ni nombre, puede quedar en el servidor. Tus grupos pueden seguir viendo tu nombre y tu foto. Lo que quede en el buzón vence a los 30 días.
 </p>
 <p>Si en el teléfono queda otra cuenta o un invitado, se guarda en él durante 30 días una huella de la cuenta borrada (no su identificador ni tus datos), sólo para que tus grupos la sigan viendo como “Cuenta borrada”. Mientras el borrado no termina, tu teléfono guarda el identificador de la cuenta, tu sesión del buzón (con tu mail, si entraste con Google o Apple) y, cifrado, lo que falta enviar a tus grupos. Si el borrado se cancela o no se puede completar, la app sigue intentando ese envío cuando la abrís con una cuenta, hasta 30 días después de tu pedido. Después lo descarta.</p>
 <p>

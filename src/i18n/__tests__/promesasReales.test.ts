@@ -288,19 +288,28 @@ describe('privacidad y borrado: los textos públicos dicen lo que hace el códig
     es: {
       otraMoneda: /la de tu presupuesto es otra/, huella: /huella de la cuenta borrada/,
       invitado: /los datos del invitado que sumaste a la cuenta/, dias: (n: number) => new RegExp(`${n} días distintos`),
-      sinApp: 'Si ya no tenés la app o no podés usarla', fecha: 'actualizada el 27 de diciembre de 2026',
+      sinApp: 'Si ya no tenés la app o no podés usarla', fecha: /actualizad[ao]s? el (\d+) de diciembre de 2026/,
+      correlacion: [/el mismo en todos tus grupos y contactos/, /qué teléfonos comparten un grupo/, /a qué cuenta del buzón corresponde esa actividad/],
+      contadores: /se borran solos en menos de dos días/, purga: /como mucho un día después/,
+      deMas: /no está atado a tu cuenta|no están en ninguna base de datos|se borran? solos? a los 30 días/i, avisos: /se lo puede relacionar con tu cuenta/,
       falso: /una sola moneda, (esa llamada )?no se hace|[úu]ltimo aviso (cifrado|a tus grupos)|Es el único (dato|período)/i,
     },
     en: {
       otraMoneda: /your budget's currency is a different one/, huella: /fingerprint of the deleted account/,
       invitado: /the data of the guest you added to the account/, dias: (n: number) => new RegExp(`${n} different days`),
-      sinApp: 'If you no longer have the app or can\'t use it', fecha: 'updated December 27, 2026',
+      sinApp: 'If you no longer have the app or can\'t use it', fecha: /updated December (\d+), 2026/,
+      correlacion: [/the same across all your groups and contacts/, /which phones share a group/, /which mailbox account that activity belongs to/],
+      contadores: /delete themselves in less than two days/, purga: /a day later at most/,
+      deMas: /isn't tied to your account|not in any database|(delete themselves|deleted on (its|their) own) after 30 days/i, avisos: /it can be linked to your account/,
       falso: /single currency, it never|last (encrypted )?notice|only (retention period|data)/i,
     },
     pt: {
       otraMoneda: /a do seu orçamento é outra/, huella: /impressão da conta excluída/,
       invitado: /os dados do convidado que você somou à conta/, dias: (n: number) => new RegExp(`${n} dias diferentes`),
-      sinApp: 'Se você não tem mais o app ou não consegue usá-lo', fecha: 'atualizada em 27 de dezembro de 2026',
+      sinApp: 'Se você não tem mais o app ou não consegue usá-lo', fecha: /atualizad[ao]s? em (\d+) de dezembro de 2026/,
+      correlacion: [/o mesmo em todos os seus grupos e contatos/, /quais telefones compartilham um grupo/, /a qual conta da caixa essa atividade pertence/],
+      contadores: /se apagam sozinhos em menos de dois dias/, purga: /no máximo um dia depois/,
+      deMas: /não está ligado à sua conta|em nenhum banco de dados|(apagam sozinhos|apagados? sozinhos?) em 30 dias/i, avisos: /dá para relacioná-lo com sua conta/,
       falso: /uma moeda só, isso nunca|último aviso (criptografado|aos seus grupos)|É o único (dado|período)/i,
     },
   } as const;
@@ -323,7 +332,59 @@ describe('privacidad y borrado: los textos públicos dicen lo que hace el códig
       expect(d).not.toMatch(p.falso);
     }
     expect(plano(`docs/web/borrar-cuenta.${l}.html`)).toContain(p.sinApp);
-    for (const d of paginas(l)) expect(plano(d)).toContain(p.fecha);
+    for (const d of paginas(l)) expect(plano(d)).toMatch(p.fecha);
+  });
+
+  // T-425: `deviceId()` es uno solo para todos los buzones. Si algún día es uno por
+  // buzón, este texto pasa a decir de más y hay que revisarlo.
+  it.each(Object.entries(POR_IDIOMA))('%s: dice qué puede deducir el servidor sin abrir los paquetes', (l, p) => {
+    const cursor = readFileSync(join(RAIZ, 'src', 'sync', 'motor', 'cursor.ts'), 'utf8');
+    expect(cursor).toMatch(/export function deviceId\(\): string/);
+    for (const d of [`docs/web/privacidad.${l}.html`, ...(l === 'es' ? ['docs/PRIVACIDAD.md'] : [])]) {
+      for (const frase of p.correlacion) expect(plano(d)).toMatch(frase);
+    }
+  });
+
+  it('las tres versiones de cada página llevan la misma fecha', () => {
+    const dias = (pagina: string) => Object.entries(POR_IDIOMA)
+      .map(([l, p]) => p.fecha.exec(plano(`docs/web/${pagina}.${l}.html`))?.[1]);
+    for (const pagina of ['privacidad', 'borrar-cuenta', 'terminos']) {
+      const [es, en, pt] = dias(pagina);
+      expect(es).toBeDefined();
+      expect([en, pt]).toEqual([es, es]);
+    }
+    for (const [md, pagina] of [['PRIVACIDAD', 'privacidad'], ['TERMINOS', 'terminos']] as const) {
+      expect(plano(`docs/${md}.md`)).toContain(`Última actualización: ${dias(pagina)[0]} de diciembre de 2026`);
+    }
+  });
+
+  // La purga de paquetes corre una vez por día y `fetch_since` no mira el vencimiento.
+  it.each(Object.entries(POR_IDIOMA))('%s: no promete de más sobre los paquetes ni los avisos', (l, p) => {
+    expect(readFileSync(join(RAIZ, 'supabase', '007_ttl_cron.sql'), 'utf8')).toContain("'15 3 * * *'");
+    const documentos = [...paginas(l), ...(l === 'es' ? ['docs/PRIVACIDAD.md'] : [])].map(plano);
+    for (const d of documentos) {
+      expect(d).toMatch(p.purga);
+      expect(d).not.toMatch(p.deMas);
+    }
+    expect(plano(`docs/web/privacidad.${l}.html`)).toMatch(p.avisos);
+  });
+
+  it.each(Object.entries(POR_IDIOMA))('%s: ni los términos ni la app niegan que haya un servidor', (l, p) => {
+    const NIEGA = /ning[uú]n servidor|sin servidor|servidor de usuarios|any server|no user server|nenhum servidor|sem servidor|servidor de usuários/i;
+    const app = textos(DICTS[l]);
+    const documentos = [...paginas(l), `docs/web/terminos.${l}.html`, 'docs/web/index.html',
+      ...(l === 'es' ? ['docs/PRIVACIDAD.md', 'docs/TERMINOS.md'] : [])].map(plano);
+    expect([...app, ...documentos].filter(t => NIEGA.test(t))).toEqual([]);
+    expect((DICTS[l] as { account_delete: { kept_2: string } }).account_delete.kept_2).toMatch(p.purga);
+  });
+
+  // La fila diaria se purga por fecha: un día entero más la retención de 011b, unas 26 h.
+  it.each(Object.entries(POR_IDIOMA))('%s: el plazo de los contadores de uso alcanza', (l, p) => {
+    const corte = readFileSync(join(RAIZ, 'supabase', '011b_relay_rls_corte.sql'), 'utf8');
+    expect(corte).toMatch(/set enforce = true, retention = interval '2 hours'/);
+    for (const d of [`docs/web/privacidad.${l}.html`, ...(l === 'es' ? ['docs/PRIVACIDAD.md'] : [])]) {
+      expect(plano(d)).toMatch(p.contadores);
+    }
   });
 
   it('el aviso de la app tampoco lo llama «último aviso»', () => {

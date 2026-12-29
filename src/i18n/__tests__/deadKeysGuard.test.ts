@@ -25,9 +25,9 @@ import { scanRepoUsage } from '../scanLocaleUsage';
  * Cada grupo tiene su propia razón — no es una licencia para sumar más acá
  * sin la misma revisión.
  *
- * - `auth.privacy_*` / `auth.understood`: `app/auth/index.tsx` se reescribió
- *   el 02/09 (T-048/identidad) y no queda claro si el modal de privacidad que
- *   consumía estas claves se sacó a propósito o quedó pendiente de reconectar.
+ * - `auth.understood`: era del modal de privacidad de `app/auth/index.tsx`, que se
+ *   reescribió el 02/09 (T-048/identidad). Sus textos `auth.privacy_*` se borraron
+ *   en T-425: uno decía que la clave nunca sale de tus dispositivos.
  * - `trust.payment`: no la llama ningún call site hoy, pero
  *   `trustCopy.test.ts` la testea explícitamente por contenido (tono, no
  *   acusatorio) junto con `badge`/`expense`/`vote` — un test dedicado
@@ -45,15 +45,6 @@ import { scanRepoUsage } from '../scanLocaleUsage';
  * Todas están reportadas en el handoff de T-070.
  */
 const HUERFANAS_EN_REVISION = new Set([
-  'auth.privacy_title',
-  'auth.privacy_no_server_title',
-  'auth.privacy_no_server_body',
-  'auth.privacy_p2p_title',
-  'auth.privacy_p2p_body',
-  'auth.privacy_members_title',
-  'auth.privacy_members_body',
-  'auth.privacy_tracking_title',
-  'auth.privacy_tracking_body',
   'auth.understood',
   'trust.payment',
   'invite.groups_in_common',
