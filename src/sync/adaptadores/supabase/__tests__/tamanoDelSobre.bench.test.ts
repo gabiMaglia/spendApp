@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs';
 jest.mock('../relay', () => {
   const actual = jest.requireActual('../relay') as typeof import('../relay');
   const buzones = new Map<string, { seq: number; payload: string; sender: string; ckey?: string }[]>();
@@ -233,5 +234,27 @@ describe('P17: costo real de una edición con publicación incremental (T-191)',
     const tope = 2 * (SPLIT_BYTES * 4 / 3) + 4_000;
     expect(bytesPorEdicion).toBeLessThan(tope);
   });
-});
 
+  /** 016 (T-423): el tope es por cuenta y por día, y pasarlo deja a la persona sin publicar hasta mañana. */
+  it('en el tope diario del buzón entra de sobra un día cargado de un grupo grande', async () => {
+    const sql = readFileSync('supabase/016_tope_diario.sql', 'utf8');
+    const topeDiario = Number(/bytes_per_day bigint not null default (\d+)/.exec(sql)![1]);
+    const subido = () => [...relayMock.__buzones.values()].flat()
+      .reduce((acc, s) => acc + Buffer.byteLength(s.payload, 'utf8'), 0);
+
+    relayMock.__reset();
+    const yo = publicarConClave(8, 700);
+    await publishToGroup('G', yo, 'device-tope');
+    const entero = subido();
+
+    relayMock.__reset();
+    const gastos = useExpenseStore.getState().expenses;
+    useExpenseStore.setState({
+      expenses: [{ ...gastos[0]!, description: 'editado', updatedAt: Date.now() }, ...gastos.slice(1)],
+    } as never);
+    await publishToGroup('G', yo, 'device-tope');
+
+    // Lo publica entero 5 veces y además hace 100 cambios.
+    expect(5 * entero + 100 * subido()).toBeLessThan(topeDiario);
+  });
+});

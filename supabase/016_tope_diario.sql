@@ -9,11 +9,12 @@
 -- Además, los topes se podían saltear de dos maneras: borrando la cuenta y
 -- siguiendo con el mismo token, o pidiendo otra zona horaria en cada envío.
 --
--- CUÁNTO: 50 MB por día UTC y por cuenta. Demora el abuso, no lo hace inofensivo:
+-- CUÁNTO: 20 MB por día UTC y por cuenta. Demora el abuso, no lo hace inofensivo:
 -- una cuenta en el tope todos los días pasa los 500 MB de base del plan gratuito
--- en unos 10 días. Por eso el instructivo trae una consulta para mirar cada tanto.
--- Se cambia sin volver a correr nada:
---   update public.relay_quota_config set bytes_per_day = 100 * 1024 * 1024;
+-- en unos 25 días. Por eso el instructivo trae una consulta para mirar cada tanto.
+-- Es lo mismo que el tope por hora: mientras valgan igual, corta el diario. El de
+-- la hora queda por si el diario se sube. Se cambia sin volver a correr nada:
+--   update public.relay_quota_config set bytes_per_day = 50 * 1024 * 1024;
 --
 -- CUENTA BORRADA: el token sigue siendo válido hasta que vence (una hora, por
 -- defecto). Ahora no puede publicar: 401 `relay_account_deleted`. La app publica
@@ -58,7 +59,7 @@ begin
 end $$;
 
 alter table public.relay_quota_config
-  add column if not exists bytes_per_day bigint not null default 52428800;
+  add column if not exists bytes_per_day bigint not null default 20971520;
 alter table public.relay_quota_daily
   add column if not exists bytes bigint not null default 0;
 
