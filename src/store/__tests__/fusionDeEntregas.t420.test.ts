@@ -1,7 +1,7 @@
 import { mergeAccounts } from '@/src/store/accountLink';
 import { useAuthStore } from '@/src/store/authStore';
 import {
-  guardarEntrega, listarEntregas, marcarEntregada, yaLeEntregueA, yaSalio, type Entrega,
+  guardarEntrega, K_ENTREGAS, listarEntregas, marcarEntregada, yaLeEntregueA, yaSalio, type Entrega,
 } from '@/src/store/entregasStore';
 import { createSecureStorage, SECURE_IDS } from '@/src/utils/secureStorage';
 import type { User } from '@/src/types/models';
@@ -90,6 +90,40 @@ describe('T-420 · enlazar la cuenta conserva las entregas de cada teléfono', (
     como('cuenta');
 
     expect(listarEntregas()).toHaveLength(1);
+    expect(yaSalio(entrega(TEL_2), CLAVE)).toBe(true);
+  });
+});
+
+/** Lo que quedó escrito en el teléfono, sin pasar por el store. */
+function enDisco(cuenta: string, lista: unknown[]): void {
+  createSecureStorage('groupkeys').set(`${K_ENTREGAS}::u:${cuenta}`, JSON.stringify(lista));
+}
+
+describe.each([
+  ['sin la clave del teléfono', undefined],
+  ['con la clave en null', null],
+  ['con un número en la clave', 5],
+])('T-420 · una entrega dañada (%s)', (_caso, wrapPublicKey) => {
+  const rota = { ...entrega(TEL_1), wrapPublicKey };
+
+  it.each([['invitado', 'cuenta'], ['cuenta', 'invitado']])(
+    'en «%s» no corta la fusión ni tapa a la sana del mismo link', (conRota, conSana) => {
+      enDisco(conRota, [rota]);
+      enDisco(conSana, [entrega(TEL_2)]);
+
+      mergeAccounts('invitado', 'cuenta');
+      como('cuenta');
+
+      expect(listarEntregas().map(e => e.wrapPublicKey)).toContain(TEL_2);
+    });
+
+  it('no impide guardar ni marcar otra', () => {
+    enDisco('cuenta', [rota]);
+    como('cuenta');
+
+    guardarEntrega(entrega(TEL_2));
+    marcarEntregada(entrega(TEL_2), CLAVE);
+
     expect(yaSalio(entrega(TEL_2), CLAVE)).toBe(true);
   });
 });
