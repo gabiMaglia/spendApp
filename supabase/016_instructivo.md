@@ -3,8 +3,10 @@
 La aplicás vos en el SQL editor de Supabase. No muestra ni borra contenido de nadie.
 
 **Orden:** después de 014. No depende de 015. Si alguna vez volvés a pegar 011a o 014, hay
-que volver a pegar 016. Conviene hacerlo cuando los teléfonos en uso ya tengan la 1.0.11:
-las versiones anteriores repetían algunos envíos y escriben más de lo necesario.
+que volver a pegar 016.
+
+**Cuándo:** recién con todos los teléfonos en uso en la 1.0.11. Las versiones anteriores
+repiten envíos y pueden gastar solas buena parte de los 20 MB (el detalle, en el punto 5).
 
 ## 1. Consulta previa (no modifica nada)
 
@@ -104,19 +106,36 @@ incluye lo que Postgres usa para sí. Conviene mirar esta consulta una vez por s
 
 ## 5. Qué nota la gente
 
-- **Uso normal:** nada. Medido con el código que publica: un grupo de 8 personas y 700 gastos
-  ocupa 1,1 MB entero, y cada cambio posterior sube menos de 0,1 MB. En 20 MB entran unas 17
-  publicaciones enteras de ese grupo, o unos 250 cambios sueltos, por persona y por día.
-- **Uso enorme:** un grupo de 10 personas y 3.000 gastos ocupa 5,4 MB entero. Los cambios
-  sueltos entran igual de bien (más de 200), pero publicarlo entero, como pasa al reinstalar,
-  entra 3 veces por día.
+- **Uso normal:** nada. Lo que sube un cambio depende de cuánto cargaron los demás desde la
+  última vez que publicó ese teléfono, porque también vuelve a subir lo de ellos. Medido con el
+  código que publica, en 20 MB por persona y por día entran, aproximadamente:
+
+  | Cambios de otros entre dos míos | 8 personas, 700 gastos | 10 personas, 3.000 gastos |
+  |---|---|---|
+  | ninguno | 300 cambios míos | 280 |
+  | 4 | 65 | 130 |
+  | 20 | 26 | 43 |
+  | 50 | 20 | 20 |
+
+  Con 8 personas y 700 gastos, el piso es subir el grupo entero cada vez: 1,1 MB, unas 17 a 20
+  veces por día. Un cambio solo, sin nada de otros, puede pesar hasta unos 0,27 MB. El tope es
+  por persona y suma todos sus grupos.
+- **Reinstalar o cambiar de teléfono:** sube entero cada grupo. Uno de 10 personas y 3.000
+  gastos ocupa 5,4 MB: entra 3 veces por día.
 - **Quien llegue al tope:** la app guarda todo en el teléfono y sigue recibiendo lo de los
   demás, pero lo suyo no sale hasta las 00:00 UTC (21:00 en Argentina). No pierde gastos.
   Hoy la app no le avisa que llegó al tope, y cada reintento vuelve a subir el envío.
 - **Quien borra su cuenta:** nada. La app manda lo último antes de borrarla. Lo que se
   intente publicar después con esa cuenta se rechaza.
-- **1.0.10 y anteriores:** igual. El rechazo es el mismo que ya daban los topes por minuto y
-  por hora, y esas versiones ya lo reconocen y reintentan solas.
+- **1.0.10 y anteriores:** pueden llegar al tope sin cargar nada. Reconocen el rechazo y
+  reintentan solas, pero mientras un link de contacto o de grupo ya usado siga vigente (48 h)
+  repiten la respuesta. Medido en la 1.0.10, por hora de app abierta:
+  - link de contacto, por cada uno: 0,4 MB con una foto de perfil común, o 1,7 MB si la conexión
+    en vivo está caída. Con la foto más pesada que admite la app, 1,7 y 7,5 MB;
+  - link de grupo: hasta 2,7 MB si no parara. Lo corta el tope de 20 envíos por minuto y vuelve
+    a empezar al abrir la app.
+
+  En el peor caso son 20 MB en unas 3 horas. Por eso 016 va recién con los teléfonos en la 1.0.11.
 
 Para cambiar el tope, sin volver a pegar nada (este ejemplo lo sube a 50 MB):
 

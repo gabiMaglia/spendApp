@@ -236,25 +236,51 @@ describe('P17: costo real de una edición con publicación incremental (T-191)',
   });
 
   /** 016 (T-423): el tope es por cuenta y por día, y pasarlo deja a la persona sin publicar hasta mañana. */
-  it('en el tope diario del buzón entra de sobra un día cargado de un grupo grande', async () => {
+  describe('tope diario del buzón, con 8 personas y 700 gastos', () => {
     const sql = readFileSync('supabase/016_tope_diario.sql', 'utf8');
     const topeDiario = Number(/bytes_per_day bigint not null default (\d+)/.exec(sql)![1]);
-    const subido = () => [...relayMock.__buzones.values()].flat()
-      .reduce((acc, s) => acc + Buffer.byteLength(s.payload, 'utf8'), 0);
+    let yo: string;
+    let entero: number;
+    let vuelta = 0;
 
-    relayMock.__reset();
-    const yo = publicarConClave(8, 700);
-    await publishToGroup('G', yo, 'device-tope');
-    const entero = subido();
+    async function publicar(): Promise<number> {
+      relayMock.__reset();
+      expect((await publishToGroup('G', yo, 'device-tope')).ok).toBe(true);
+      return [...relayMock.__buzones.values()].flat()
+        .reduce((acc, s) => acc + Buffer.byteLength(s.payload, 'utf8'), 0);
+    }
+    /** Lo que sube un cambio mío si antes bajé `ajenos` cambios de otros. El peor de cinco. */
+    async function unCambio(ajenos: number): Promise<number> {
+      let peor = 0;
+      for (let i = 0; i < 5; i++) {
+        vuelta++;
+        const tocados = new Set(Array.from({ length: ajenos + 1 }, (_, n) => (vuelta * 37 + n * 101) % 700));
+        useExpenseStore.setState({ expenses: useExpenseStore.getState().expenses.map((e, n) =>
+          (tocados.has(n) ? { ...e, description: `cambio ${vuelta}` } : e)) } as never);
+        peor = Math.max(peor, await publicar());
+      }
+      return peor;
+    }
 
-    relayMock.__reset();
-    const gastos = useExpenseStore.getState().expenses;
-    useExpenseStore.setState({
-      expenses: [{ ...gastos[0]!, description: 'editado', updatedAt: Date.now() }, ...gastos.slice(1)],
-    } as never);
-    await publishToGroup('G', yo, 'device-tope');
+    beforeEach(async () => {
+      yo = publicarConClave(8, 700);
+      entero = await publicar();
+    });
 
-    // Lo publica entero 5 veces y además hace 100 cambios.
-    expect(5 * entero + 100 * subido()).toBeLessThan(topeDiario);
+    it('si nadie más carga, entra 5 veces entero y además 100 cambios', async () => {
+      expect(5 * entero + 100 * await unCambio(0)).toBeLessThan(topeDiario);
+    });
+
+    // El teléfono sólo anota lo que publicó él: lo que bajó de otros lo vuelve a subir.
+    it('con 20 cambios de otros entre uno mío y el siguiente, entran 15 míos', async () => {
+      const conAjenos = await unCambio(20);
+      expect(conAjenos).toBeGreaterThan(5 * await unCambio(0));
+      expect(15 * conAjenos).toBeLessThan(topeDiario);
+    });
+
+    it('por más que carguen los otros, un cambio no pasa del grupo entero, y ése entra 15 veces', async () => {
+      expect(await unCambio(200)).toBeLessThan(entero * 1.05);
+      expect(15 * entero * 1.05).toBeLessThan(topeDiario);
+    });
   });
 });
