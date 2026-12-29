@@ -35,6 +35,12 @@ jest.mock('expo-notifications', () => ({
   scheduleNotificationAsync: async () => 'id',
 }));
 
+/** T-207: el registro de claves. `usar` anota el teléfono de cada cuenta, como hace el login. */
+const mockRegistro: Record<string, string[]> = {};
+jest.mock('@/src/sync/confianza/deviceKeys', () => ({
+  queryAccountKeys: async (cuenta: string) => ({ ok: true, keys: mockRegistro[cuenta] ?? [] }),
+}));
+
 const relayEngineMock = jest.requireMock('@/src/sync/motor/relayEngine') as { drainNow: jest.Mock };
 
 /**
@@ -128,6 +134,7 @@ function usar(me: User): void {
   useAuthStore.setState({ currentUser: me });
   useUserStore.setState({ users: [me] });
   actual = me.id;
+  mockRegistro[me.id] = [ensureIdentity().publicKey];
 }
 
 beforeEach(() => {

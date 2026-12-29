@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs';
 jest.mock('../relay', () => {
   const actual = jest.requireActual('../relay') as typeof import('../relay');
   const buzones = new Map<string, { seq: number; payload: string; sender: string; ckey?: string }[]>();
@@ -233,5 +234,53 @@ describe('P17: costo real de una edición con publicación incremental (T-191)',
     const tope = 2 * (SPLIT_BYTES * 4 / 3) + 4_000;
     expect(bytesPorEdicion).toBeLessThan(tope);
   });
-});
 
+  /** 016 (T-423): el tope es por cuenta y por día, y pasarlo deja a la persona sin publicar hasta mañana. */
+  describe('tope diario del buzón, con 8 personas y 700 gastos', () => {
+    const sql = readFileSync('supabase/016_tope_diario.sql', 'utf8');
+    const topeDiario = Number(/bytes_per_day bigint not null default (\d+)/.exec(sql)![1]);
+    let yo: string;
+    let entero: number;
+    let vuelta = 0;
+
+    async function publicar(): Promise<number> {
+      relayMock.__reset();
+      expect((await publishToGroup('G', yo, 'device-tope')).ok).toBe(true);
+      return [...relayMock.__buzones.values()].flat()
+        .reduce((acc, s) => acc + Buffer.byteLength(s.payload, 'utf8'), 0);
+    }
+    /** Lo que sube un cambio mío si antes bajé `ajenos` cambios de otros. El peor de cinco. */
+    async function unCambio(ajenos: number): Promise<number> {
+      let peor = 0;
+      for (let i = 0; i < 5; i++) {
+        vuelta++;
+        const tocados = new Set(Array.from({ length: ajenos + 1 }, (_, n) => (vuelta * 37 + n * 101) % 700));
+        useExpenseStore.setState({ expenses: useExpenseStore.getState().expenses.map((e, n) =>
+          (tocados.has(n) ? { ...e, description: `cambio ${vuelta}` } : e)) } as never);
+        peor = Math.max(peor, await publicar());
+      }
+      return peor;
+    }
+
+    beforeEach(async () => {
+      yo = publicarConClave(8, 700);
+      entero = await publicar();
+    });
+
+    it('si nadie más carga, entra 5 veces entero y además 100 cambios', async () => {
+      expect(5 * entero + 100 * await unCambio(0)).toBeLessThan(topeDiario);
+    });
+
+    // El teléfono sólo anota lo que publicó él: lo que bajó de otros lo vuelve a subir.
+    it('con 20 cambios de otros entre uno mío y el siguiente, entran 15 míos', async () => {
+      const conAjenos = await unCambio(20);
+      expect(conAjenos).toBeGreaterThan(5 * await unCambio(0));
+      expect(15 * conAjenos).toBeLessThan(topeDiario);
+    });
+
+    it('por más que carguen los otros, un cambio no pasa del grupo entero, y ése entra 15 veces', async () => {
+      expect(await unCambio(200)).toBeLessThan(entero * 1.05);
+      expect(15 * entero * 1.05).toBeLessThan(topeDiario);
+    });
+  });
+});

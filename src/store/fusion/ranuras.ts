@@ -127,6 +127,9 @@ export const kProfile         = ranura('auth', AUTH_KEYS.PROFILE);
  */
 export const ALIAS_BASE = 'alias_v1';
 export const kAlias           = ranura('auth', ALIAS_BASE);
+/** T-415: cuáles de esas se enlazaron en este teléfono; las demás las dijo un respaldo. */
+export const ALIAS_ENLAZADOS_BASE = 'alias_enlazados_v1';
+export const kAliasEnlazados  = ranura('auth', ALIAS_ENLAZADOS_BASE);
 
 /**
  * Grupos que todavía no drenaron su buzón y por lo tanto no pueden publicar

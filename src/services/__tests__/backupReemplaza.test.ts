@@ -50,7 +50,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   COLECCIONES.forEach(([, store, campo]) => (store as unknown as StoreSuelto).setState({ [campo]: [] }));
   useGroupStore.setState({ groups: [] });
-  useAuthStore.setState({ currentUser: null });
+  useAuthStore.setState({ currentUser: { ...base('yo'), name: 'Yo', authProvider: 'google' } as User });
   useGroupKeyStore.setState({ keys: [] });
 });
 

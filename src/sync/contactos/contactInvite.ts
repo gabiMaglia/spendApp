@@ -151,11 +151,17 @@ async function open(token: string, sealed: string): Promise<ContactInviteMessage
   }
 }
 
+/**
+ * T-422: 32 bytes en hex, como sale de `toHex`. En mayúsculas tampoco: entra
+ * como texto en la clave con que se envuelve, y el otro lado no podría abrir.
+ */
+const esClavePublica = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+
 /** Validación de la tarjeta de una entrega o de un reclamo — los dos viajan SIN `contactSecret` (C2/I1). */
 function tarjetaSinSecretoValida(card: unknown): card is ContactCardSinSecreto {
   const c = card as ContactCardSinSecreto;
   return Boolean(c) && c.kind === 'contact' && Boolean(c.userId) && Boolean(c.name)
-    && Boolean(c.wrapPublicKey) && Boolean(c.identityPublicKey);
+    && esClavePublica(c.wrapPublicKey) && esClavePublica(c.identityPublicKey);
 }
 
 /**

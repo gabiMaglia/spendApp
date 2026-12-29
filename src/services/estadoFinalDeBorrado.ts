@@ -11,6 +11,7 @@ import { misIdentidades } from '@/src/store/identityAlias';
 import { useUserStore } from '@/src/store/userStore';
 import { borradasAcaEntre } from './cuentasBorradas';
 import { armarEntregaDeClave } from '@/src/sync/contactos/contactGroupKeyDrop';
+import { getPeer } from '@/src/sync/contactos/contactPeers';
 import { recordError } from './errorLog';
 
 /**
@@ -80,7 +81,9 @@ async function anotarClaves(
 ): Promise<void> {
   const desde = syncedNow() - ALTA_RECIENTE_MS;
   for (const id of grupo.memberIds) {
-    if (mios.includes(id) || !((grupo.miembros?.[id]?.at ?? 0) > desde)) continue;
+    // T-207: a quien se confirmó hace poco tampoco le llegó antes, aunque sea miembro viejo.
+    const entregableDesde = Math.max(grupo.miembros?.[id]?.at ?? 0, getPeer(id)?.comprobadoEl ?? 0);
+    if (mios.includes(id) || !(entregableDesde > desde)) continue;
     const entrega = await armarEntregaDeClave(id, grupo);
     if (!entrega.ok) continue;
     finales[entrega.topic] = [...(finales[entrega.topic] ?? []), entrega.sobre];

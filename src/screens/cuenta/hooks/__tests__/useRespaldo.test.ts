@@ -50,7 +50,7 @@ function botones() {
 }
 
 beforeEach(() => {
-  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  jest.spyOn(Alert, 'alert').mockReset().mockImplementation(() => {});
   mockAdoptar.mockReset();
   useGroupStore.setState({ groups: [] });
   useExpenseStore.setState({ expenses: [] });
@@ -70,6 +70,19 @@ describe('useRespaldo.handleImport · invitado (T-249)', () => {
     expect(mockAdoptar).not.toHaveBeenCalled();
     act(() => b[1].onPress!());
     expect(mockAdoptar).toHaveBeenCalledWith(expect.objectContaining({ ownerId: DUENO.id }), DUENO);
+  });
+
+  it('si el respaldo dice que también es otra persona, la nombra antes (T-415)', async () => {
+    useAuthStore.setState({ currentUser: SESION });
+    mockArchivo = JSON.stringify({ ...respaldo([DUENO, { ...DUENO, id: 'ana', name: 'Ana' }]), aliases: ['ana'] });
+    const { result } = renderHook(() => useRespaldo());
+
+    await act(async () => { await result.current.handleImport(); });
+
+    const [titulo, cuerpo] = (Alert.alert as jest.Mock).mock.calls.at(-1);
+    expect(titulo).toBe('backup.guest_title');
+    expect(cuerpo).toContain('backup.import_identities');
+    expect(cuerpo).toContain('Ana');
   });
 
   it('cancelar no adopta ni importa nada', async () => {
@@ -129,9 +142,9 @@ describe('useRespaldo.handleImport · almacén caído (T-374)', () => {
 describe('useRespaldo.handleImport · texto de la confirmación (T-346)', () => {
   const cuerpo = () => (Alert.alert as jest.Mock).mock.calls.at(-1)[1] as string;
 
-  async function hastaConfirmar(sesion: User) {
+  async function hastaConfirmar(sesion: User, over: Partial<BackupFile> = {}) {
     useAuthStore.setState({ currentUser: sesion });
-    mockArchivo = JSON.stringify(respaldo([DUENO]));
+    mockArchivo = JSON.stringify({ ...respaldo([DUENO]), ...over });
     const { result } = renderHook(() => useRespaldo());
     await act(async () => { await result.current.handleImport(); });
     if (botones().titulo === 'backup.foreign_title') act(() => botones().botones[1].onPress!());
@@ -145,5 +158,18 @@ describe('useRespaldo.handleImport · texto de la confirmación (T-346)', () => 
   it('con el propio', async () => {
     await hastaConfirmar(DUENO);
     expect(cuerpo()).toBe('backup.import_confirm_body');
+  });
+
+  it('si el propio dice que también soy otra persona, la nombra antes (T-415)', async () => {
+    await hastaConfirmar(DUENO, { aliases: ['ana'], users: [DUENO, { ...DUENO, id: 'ana', name: 'Ana' }] });
+    expect(cuerpo()).toContain('backup.import_identities');
+    expect(cuerpo()).toContain('Ana');
+    expect(cuerpo()).toContain('backup.import_confirm_body');
+  });
+
+  it('uno que no dice de quién es pasa por el aviso de ajeno (T-415)', async () => {
+    await hastaConfirmar(DUENO, { ownerId: undefined });
+    expect((Alert.alert as jest.Mock).mock.calls.map(c => c[0])).toContain('backup.foreign_title');
+    expect(cuerpo()).toBe('backup.import_confirm_foreign_body');
   });
 });

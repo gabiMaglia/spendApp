@@ -56,6 +56,11 @@ const INVENTARIO: Record<string, string> = {
    */
   group_key_conflict: 'dos o más contactos entregaron claves distintas para un grupo y hay que elegir una',
   /**
+   * **Pide escanear, y entra igual** (T-207 · ADR-019). No acusa: dice que
+   * apareció otro teléfono, que puede ser simplemente uno nuevo.
+   */
+  contacto_cambio: 'un contacto en el que ya confiaba apareció con otro teléfono de su cuenta',
+  /**
    * **Informativo, T-058.** El traspaso ya se aplicó — el grupo viejo queda
    * archivado, de solo lectura — así que no hay nada que aprobar u objetar,
    * sólo enterarse de que el grupo activo ahora es otro.

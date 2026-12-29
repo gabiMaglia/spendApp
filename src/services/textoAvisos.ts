@@ -64,6 +64,11 @@ export function textFor(
         body: t('sync.key_conflict.body'),
       };
     }
+    case 'contacto_cambio':
+      return {
+        title: t('contact.changed.title', { name: notice.name }),
+        body: t('contact.changed.body', { name: notice.name }),
+      };
     case 'group_replaced':
       return {
         title: t('notifications.group_replaced_title', { group: notice.groupName }),

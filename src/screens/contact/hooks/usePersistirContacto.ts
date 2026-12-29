@@ -160,7 +160,8 @@ export function usePersistirContacto({
         if (anuncioOk) {
           Alert.alert(
             t('contact.added_title'),
-            t('contact.added_both_body', { name: contact.name }),
+            // T-207: a un invitado no hay contra qué comprobarlo del otro lado.
+            t(currentUser?.authProvider === 'guest' ? 'contact.added_both_guest_body' : 'contact.added_both_body', { name: contact.name }),
             [{ text: 'OK' }],
           );
           return;

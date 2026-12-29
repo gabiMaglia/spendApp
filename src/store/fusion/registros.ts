@@ -1,3 +1,5 @@
+import { fusionar } from '@/src/sync/contactos/candidatas';
+import type { PeerInfo } from '@/src/sync/contactos/contactPeers';
 import { createSecureStorage } from '@/src/utils/secureStorage';
 import { createStorage } from '@/src/utils/createStorage';
 import { mergeAccountData, type MergeReport, type ReglaDeFusion } from '../mergeAccountData';
@@ -109,7 +111,6 @@ export function mergeContactPeers(fromAccountId: string, toAccountId: string): v
   const storage = createSecureStorage('users');
   const k = kContactPeers;
 
-  type PeerInfo = { secret: string; wrapPublicKey?: string; identityPublicKey?: string };
   const leer = (uid: string): Record<string, PeerInfo> => {
     const raw = storage.getString(k(uid));
     if (!raw) return {};
@@ -128,11 +129,8 @@ export function mergeContactPeers(fromAccountId: string, toAccountId: string): v
   for (const [userId, peer] of Object.entries(origen)) {
     if (!peer?.secret) continue; // un peer sin buzón no sirve para nada
     const previo = destino[userId];
-    destino[userId] = {
-      secret:            previo?.secret            ?? peer.secret,
-      wrapPublicKey:     previo?.wrapPublicKey     ?? peer.wrapPublicKey,
-      identityPublicKey: previo?.identityPublicKey ?? peer.identityPublicKey,
-    };
+    // T-207: las claves y si están comprobadas van juntas.
+    destino[userId] = previo ? fusionar(previo, peer) : peer;
   }
   storage.set(k(toAccountId), JSON.stringify(destino));
 }

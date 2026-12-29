@@ -17,6 +17,8 @@ import {
 } from './contactInvite';
 import { unwrapGroupKey } from '@/src/sync/invitaciones/groupInvite';
 import { myContactCard, savePeerFromCard, type ContactCard } from './contactChannel';
+import { avisarSiContradice } from './avisarSiContradice';
+import { crearConsulta, juzgarTarjeta } from './comprobarTarjeta';
 import { withTimeout } from '@/src/utils/withTimeout';
 
 /**
@@ -122,16 +124,18 @@ async function admitContactClaim(
   const secretoReclamante = unwrapGroupKey(claim.wrappedSecret, claim.card.wrapPublicKey, wrap.privateKey);
   if (!secretoReclamante || !/^[0-9a-f]{64}$/i.test(secretoReclamante)) return false;
 
+  // T-207: el id lo elige quien reclama. Se juzga antes de gastar el link.
+  const juicio = await juzgarTarjeta({ ...claim.card, contactSecret: secretoReclamante }, crearConsulta());
+  if (!juicio || useAuthStore.getState().currentUser?.id !== myUserId) return false;
+
   if (!actual.claimedBy) markContactInviteClaimed(invite.token, claim.card.userId);
 
   // Guardo al que reclamó: nunca pisa una clave pinneada que ya tuviera
   // (mismo criterio que `savePeerFromCard` en cualquier tarjeta que llega por
   // relay, no por presencia física).
-  savePeerFromCard(claim.card.userId, {
-    secret: secretoReclamante,
-    wrapPublicKey: claim.card.wrapPublicKey,
-    identityPublicKey: claim.card.identityPublicKey,
-  });
+  const { userId, name, wrapPublicKey, identityPublicKey } = claim.card;
+  savePeerFromCard(userId, { secret: secretoReclamante, wrapPublicKey, identityPublicKey, ...juicio });
+  avisarSiContradice(userId, name, { wrapPublicKey, identityPublicKey, ...juicio });
 
   const huella = huellaDeEntrega(me, claim.card.wrapPublicKey);
   if (actual.entregas?.includes(huella)) return false;
@@ -197,12 +201,13 @@ export async function processContactInvite(invite: ContactInvite, deviceId: stri
         // mismo link haya podido abrir el sobre exterior con la clave del token.
         const wrap = ensureWrapKeypair();
         const secret = unwrapGroupKey(grant.wrappedSecret, grant.card.wrapPublicKey, wrap.privateKey);
-        if (secret && /^[0-9a-f]{64}$/i.test(secret)) {
-          savePeerFromCard(grant.card.userId, {
-            secret,
-            wrapPublicKey: grant.card.wrapPublicKey,
-            identityPublicKey: grant.card.identityPublicKey,
-          });
+        const juicio = secret && /^[0-9a-f]{64}$/i.test(secret)
+          ? await juzgarTarjeta({ ...grant.card, contactSecret: secret }, crearConsulta()) : null;
+        if (useAuthStore.getState().currentUser?.id !== me.id) return huboNovedad;
+        if (secret && juicio) {
+          const { userId, name, wrapPublicKey, identityPublicKey } = grant.card;
+          savePeerFromCard(userId, { secret, wrapPublicKey, identityPublicKey, ...juicio });
+          avisarSiContradice(userId, name, { wrapPublicKey, identityPublicKey, ...juicio });
           removePendingContactClaim(invite.token);
           huboNovedad = true;
         }

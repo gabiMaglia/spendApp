@@ -3,33 +3,19 @@ import { createSecureStorage } from '@/src/utils/secureStorage';
 import { readScoped, writeScoped } from '@/src/store/userScope';
 import { avatarValido } from '@/src/services/avatarSize';
 import { useAuthStore } from '@/src/store/authStore';
-import { useUserStore } from '@/src/store/userStore';
 import { sealEnvelope, openEnvelope } from '@/src/sync/nucleo/envelopeCrypto';
 import { toHex } from '@/src/sync/nucleo/hexBytes';
 import { sendEnvelope, fetchSince, type SendResult } from '@/src/sync/adaptadores/supabase/relay';
 import { ensureIdentity, ensureWrapKeypair } from '@/src/store/identityStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
-import { syncedNow } from '@/src/utils/syncedClock';
 import { estado, marcarAdoptada, ofertasDe } from '@/src/sync/invitaciones/groupKeyOffers';
 import { mismaPersona } from '@/src/store/identityAlias';
-import { getPeer, savePeerFromCard, listPeers, exportarPeers, restaurarPeers, type PeerInfo } from './contactPeers';
+import { listPeers, exportarPeers, restaurarPeers, type PeerInfo } from './contactPeers';
 import { deriveContactTopic, contactKey } from './contactTopic';
+import { firmarTarjeta } from './tarjetaFirmada';
+import { crearConsulta } from './comprobarTarjeta';
+import { recibirTarjeta } from './recibirTarjeta';
 import { type GroupKeyDrop, registrarDropComoOferta } from './contactGroupKeyDrop';
-
-/**
- * Verifier R3-3(a): `wrapPublicKey` es una clave pública x25519 — 32 bytes,
- * 64 caracteres hex. `fromHex` (`hexBytes.ts`) NO valida nada: un string
- * corto o con caracteres no-hex produce un `Uint8Array` de largo distinto
- * (o con bytes `NaN`), y recién explota más tarde, dentro de
- * `x25519.getSharedSecret` (`wrapGroupKey`), con un `RangeError` — el PoC del
- * verifier lo reprodujo así. Un contacto puede envenenar esto mandando
- * cualquier string en `wrapPublicKey` de su tarjeta; validar ACÁ, al
- * guardarla, es la primera barrera (la segunda es el `try/catch` de
- * `sendGroupKeyResultado`).
- */
-export function esWrapPublicKeyValida(hex: unknown): hex is string {
-  return typeof hex === 'string' && /^[0-9a-f]{64}$/i.test(hex);
-}
 
 /**
  * Buzón de contactos: lo que hace que agregar a alguien quede en LOS DOS
@@ -130,6 +116,8 @@ export type ContactCard = {
    */
   avatar?: string;
   sentAt: number;
+  /** Con `identityPublicKey`, sobre todo lo de arriba (T-207). Falta en las que manda la 1.0.10 o anterior. */
+  firma?: string;
 };
 
 /** Tarjeta de la cuenta activa. `null` si no hay sesión. */
@@ -138,7 +126,8 @@ export function myContactCard(): ContactCard | null {
   const secret = ensureContactSecret();
   if (!me || !secret) return null;
 
-  return {
+  const identidad = ensureIdentity();
+  return firmarTarjeta({
     kind: 'contact',
     userId: me.id,
     name: me.name,
@@ -147,9 +136,9 @@ export function myContactCard(): ContactCard | null {
     avatar: avatarValido(me.avatar) ? me.avatar : undefined,
     contactSecret: secret,
     wrapPublicKey: ensureWrapKeypair().publicKey,
-    identityPublicKey: ensureIdentity().publicKey,
+    identityPublicKey: identidad.publicKey,
     sentAt: Date.now(),
-  };
+  }, identidad.privateKey);
 }
 
 /**
@@ -202,6 +191,8 @@ export async function announceCardResultado(
 
 export type DrainContactsResult = {
   added: number;
+  /** Recién ahora se les pueden mandar los grupos en común (T-207). */
+  comprobados: string[];
   /** Grupos cuya clave adoptamos: el llamador tiene que drenarlos. */
   joinedGroups: string[];
   /**
@@ -219,7 +210,7 @@ export type DrainContactsResult = {
 };
 
 function sinNovedades(cursor: number): DrainContactsResult {
-  return { added: 0, joinedGroups: [], conflictedGroups: [], reenviados: [], reenviadoEn: {}, nombresDeDrop: {}, cursor };
+  return { added: 0, comprobados: [], joinedGroups: [], conflictedGroups: [], reenviados: [], reenviadoEn: {}, nombresDeDrop: {}, cursor };
 }
 
 /**
@@ -283,9 +274,12 @@ export async function drainContacts(
   const r = await fetchSince(topic, sinceSeq, deviceId);
   if (!r.ok) return sinNovedades(sinceSeq);
   // T-315: si la cuenta cambió esperando la red, nada de esto es de la nueva.
-  if (useAuthStore.getState().currentUser?.id !== me.id) return sinNovedades(sinceSeq);
+  const sigoSiendoYo = () => useAuthStore.getState().currentUser?.id === me.id;
+  if (!sigoSiendoYo()) return sinNovedades(sinceSeq);
 
+  const consultar = crearConsulta();
   let added = 0;
+  const comprobados: string[] = [];
   /** Buzones a los que hay que devolverles nuestra tarjeta. Ver abajo. */
   const responder: string[] = [];
   /** Grupos con una oferta nueva en ESTE lote, con el nombre con que llegó. */
@@ -301,38 +295,11 @@ export async function drainContacts(
 
     if (msg.kind === 'contact') {
       if (mismaPersona(msg.userId, me.id)) continue;
-      useUserStore.getState().addOrUpdateUser({
-        id: msg.userId,
-        name: msg.name,
-        // La tarjeta ya no trae email (T-093 / SEC H-1): se conserva el que ya
-        // hubiera localmente en vez de pisarlo con vacío.
-        email: useUserStore.getState().getUserById(msg.userId)?.email ?? '',
-        avatar: msg.avatar,
-        authProvider: 'google',
-        createdAt: Date.now(),
-        updatedAt: syncedNow(),
-        isDeleted: false,
-      });
-      // Si de esta persona todavía no teníamos sus públicas y ahora sí, le
-      // devolvemos la nuestra. Es lo que repara los contactos creados con una
-      // versión anterior del código, que viajaba sin ellas: los dos lados se
-      // completan solos al abrir la app, sin volver a escanear nada.
-      //
-      // No hay ping-pong: sólo se responde cuando la tarjeta trae algo que no
-      // teníamos, así que a la segunda vuelta ya nadie responde.
-      const previo = getPeer(msg.userId);
-      // R3-3(a): una `wrapPublicKey` inválida NUNCA se guarda — se trata
-      // como si la tarjeta no la trajera. Sin esto, quedaría persistida y
-      // envenenaría cada intento futuro de mandarle la clave de un grupo.
-      const wrapPublicKeyValida = esWrapPublicKeyValida(msg.wrapPublicKey) ? msg.wrapPublicKey : undefined;
-      const esNuevo = Boolean(wrapPublicKeyValida) && !previo?.wrapPublicKey;
-
-      savePeerFromCard(msg.userId, {
-        secret: msg.contactSecret,
-        wrapPublicKey: wrapPublicKeyValida,
-        identityPublicKey: msg.identityPublicKey,
-      });
-      if (esNuevo) responder.push(msg.contactSecret);
+      const r = await recibirTarjeta(msg, consultar, sigoSiendoYo);
+      if (!sigoSiendoYo()) return sinNovedades(sinceSeq);
+      if (!r) continue;
+      if (r.responder) responder.push(r.responder);
+      if (r.comprobado) comprobados.push(msg.userId);
       added++;
       continue;
     }
@@ -351,11 +318,11 @@ export async function drainContacts(
 
   for (const secreto of responder) {
     // La tarjeta se arma al mandarla: con otra cuenta activa saldría la suya.
-    if (useAuthStore.getState().currentUser?.id !== me.id) return sinNovedades(sinceSeq);
+    if (!sigoSiendoYo()) return sinNovedades(sinceSeq);
     await announceContact(secreto, deviceId);
   }
 
-  return { added, joinedGroups, conflictedGroups, reenviados: [...reenviados], reenviadoEn, nombresDeDrop, cursor: r.cursor };
+  return { added, comprobados, joinedGroups, conflictedGroups, reenviados: [...reenviados], reenviadoEn, nombresDeDrop, cursor: r.cursor };
 }
 
 /**
@@ -392,7 +359,7 @@ function parseMessage(plain: string | null): ChannelMessage | null {
 // Re-exportado para que la ruta pública no cambie.
 export {
   type PeerInfo, savePeer, savePeerFromCard, cardFingerprint, cardYaEnviada,
-  marcarCardEnviada, listPeers, getPeer, hasConflictingPinnedKeys, peerSecret,
+  esWrapPublicKeyValida, marcarCardEnviada, listPeers, getPeer, hasConflictingPinnedKeys, peerSecret,
 } from './contactPeers';
 export {
   type GroupKeyDrop, sendGroupKeyResultado, sendGroupKey,

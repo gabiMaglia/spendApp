@@ -36,20 +36,24 @@
 <body>
 <p class="idiomas"><a href="privacidad.es.html">Español</a> <a href="privacidad.en.html">English</a></p>
 <h1>Política de privacidade</h1>
-<p class="fecha">HushSplit · atualizada em 27 de dezembro de 2026</p>
+<p class="fecha">HushSplit · atualizada em 29 de dezembro de 2026</p>
 
 <h2>O resumo</h2>
 <p>
-  O HushSplit funciona <strong>no seu telefone</strong>. Suas despesas, seus grupos e seus contatos não
-  estão em nenhum banco de dados nosso: viajam <strong>criptografados de ponta a ponta</strong> entre
-  os telefones do seu grupo, através de uma caixa postal que não consegue abri-los.
+  O HushSplit funciona <strong>no seu telefone</strong>. Suas despesas, seus grupos e seus contatos
+  viajam <strong>criptografados de ponta a ponta</strong> entre os telefones do seu grupo, através de
+  uma caixa postal que não consegue abri-los.
 </p>
 <p>
-  Do lado do servidor guardamos só o necessário para a caixa reconhecer sua conta: se você entra com
+  Do lado do servidor ficam esses pacotes criptografados, por uns 30 dias, e sua conta da caixa: se você entra com
   Google ou Apple, <strong>seu e-mail e seu identificador de conta</strong>. Se entra como convidado,
   nem e-mail nem nome: só um identificador aleatório gerado pelo app, o mesmo com que você aparece nos seus grupos, para poder suspender contas
   denunciadas. E, se as notificações estiverem ativadas, o endereço do seu telefone para enviar o aviso
   "Há novidades em um dos seus grupos", que não diz o que aconteceu nem quem fez.
+</p>
+<p>
+  O servidor <strong>não pode ler</strong> o que há nos seus grupos, mas <strong>pode deduzir com quem
+  você os compartilha</strong>. Mais abaixo explicamos como.
 </p>
 
 <h2>Que dados existem, e onde</h2>
@@ -62,11 +66,25 @@ grupos: guarde-o como algo privado.</p>
 despesas dele —e seu nome e sua foto— ficam guardadas no telefone de cada integrante. Depois que um
 dado chegou lá, nem você nem nós podemos apagá-lo.</p>
 <p><strong>Na caixa de sincronização</strong> (hospedada no Supabase), de cada pacote se guarda: uma
-etiqueta derivada da chave do grupo, o conteúdo <strong>criptografado</strong>, um identificador do
+etiqueta derivada da chave do grupo ou do contato, o conteúdo <strong>criptografado</strong>, um identificador do
 dispositivo que o enviou, uma marca que permite a esse dispositivo apagá-lo depois, e as datas de
-chegada e de vencimento. Os pacotes se apagam sozinhos em <strong>30 dias</strong>. Quem tem ou teve a
+chegada e de vencimento. Os pacotes vencem em <strong>30 dias</strong> e se apagam
+sozinhos, no máximo um dia depois. Quem tem ou teve a
 chave de um grupo pode ler seus pacotes; alguém de fora não, porque sem a chave a etiqueta não se
 adivinha nem o conteúdo se decifra.</p>
+<p><strong>O que ainda dá para deduzir:</strong> o identificador do seu telefone é o mesmo em todos os
+seus grupos e contatos. Quem administra o servidor, ou quem conseguisse entrar no banco de dados, não
+pode ler suas despesas nem o nome dos seus grupos. Mas pode ver:</p>
+<ul>
+  <li>quais grupos e contatos um mesmo telefone usa, e quais telefones compartilham um grupo;</li>
+  <li>se as notificações estiverem ativadas, em quais grupos seu telefone está, mesmo que não envie nada;</li>
+  <li>quando cada telefone envia pacotes, quantos e de que tamanho;</li>
+  <li>a qual conta da caixa essa atividade pertence (com Google ou Apple, isso inclui seu e-mail).</li>
+</ul>
+<p>Ou seja: pode saber <strong>com quem</strong> você compartilha grupos, não <strong>o que</strong> há
+neles. Esse identificador não muda ao excluir a conta: se depois você usar outra no mesmo telefone, dá
+para ver que é o mesmo. Além disso, quando o app se conecta, o servidor vê seu endereço IP, como
+qualquer serviço de internet.</p>
 <p><strong>Sua conta na caixa:</strong></p>
 <ul>
   <li>Se você entra com <strong>Google ou Apple</strong>: seu e-mail, seu identificador nesse provedor
@@ -75,19 +93,20 @@ adivinha nem o conteúdo se decifra.</p>
       um identificador aleatório gerado pelo app, o mesmo com que você aparece nos seus grupos, para poder suspender contas denunciadas.</li>
   <li>Nos dois casos, a <strong>chave pública</strong> do seu dispositivo, para que seus grupos
       possam verificar que o que você escreve é seu, e <strong>contadores de uso</strong> (quantos
-      pacotes e bytes você envia) para frear abusos. Os contadores se apagam sozinhos em no máximo
-      um dia.</li>
+      pacotes e bytes você envia) para frear abusos. Os contadores se apagam sozinhos em menos de
+      dois dias.</li>
 </ul>
 <p><strong>Avisos com o app fechado</strong> (só se as notificações estiverem ativadas):</p>
 <ul>
   <li>O <strong>registro do seu telefone</strong>: o endereço de notificações dele (um token do Expo),
-      as etiquetas dos seus grupos —as mesmas dos pacotes— e o idioma do aviso. <strong>Não está
-      ligado à sua conta</strong>: não leva seu e-mail nem seu identificador. É apagado ao sair da
+      as etiquetas dos seus grupos —as mesmas dos pacotes— e o idioma do aviso. Não leva
+      seu e-mail nem seu identificador, mas pelas etiquetas dos seus grupos <strong>dá para relacioná-lo
+      com sua conta</strong>. É apagado ao sair da
       conta ou ao excluí-la e, se não for renovado, vence sozinho em <strong>30 dias</strong>.</li>
   <li>Para não enviar um aviso a cada mudança: a etiqueta do grupo, o identificador do dispositivo que
       publicou e a hora do último aviso, por no máximo uns <strong>15 minutos</strong>. Um contador de
-      registros por hora da sua conta, para frear abusos, apagado em uma hora. E o comprovante de
-      entrega de cada aviso, apagado em <strong>24 horas</strong>.</li>
+      registros por hora da sua conta, para frear abusos, apagado em pouco mais de uma hora. E o comprovante de
+      entrega de cada aviso, apagado em cerca de <strong>24 horas</strong>.</li>
 </ul>
 <p>Esses dados são usados <strong>só para a sincronização funcionar</strong>. Não enviamos e-mails,
 não usamos para publicidade e não compartilhamos com ninguém.</p>
@@ -135,9 +154,9 @@ não usamos para publicidade e não compartilhamos com ninguém.</p>
   os dados do convidado que você somou à conta; da caixa, os pacotes que esse telefone deixou, o registro de avisos desse telefone e
   <strong>sua conta da caixa</strong>: e-mail, identificador, chave pública e contadores. Com conexão isso costuma ser feito na hora. Se não houver conexão, ou se forem muitos envios juntos, o app termina mais tarde, quando você o abrir. Sua conta da caixa é apagada por último. Se o app avisar que falta terminar, não desinstale o app nem entre com outra conta: abra-o de novo com conexão. Caso contrário, a conta pode ficar sem ser apagada.
 </p>
-<p>Ao excluir a conta, o telefone deixa na caixa uma última cópia criptografada de cada grupo. Ela leva as despesas (também as que se repetem), os pagamentos, os comentários e os integrantes que ele tinha. Leva seu perfil já como «Conta excluída», sem seu nome, seu e-mail nem sua foto. Se um contato seu entrou em um grupo nos últimos 30 dias, também deixa para ele a chave desse grupo, criptografada. Tudo isso é apagado sozinho em 30 dias.</p>
+<p>Ao excluir a conta, o telefone deixa na caixa uma última cópia criptografada de cada grupo. Ela leva as despesas (também as que se repetem), os pagamentos, os comentários e os integrantes que ele tinha. Leva seu perfil já como «Conta excluída», sem seu nome, seu e-mail nem sua foto. Se um contato seu entrou em um grupo nos últimos 30 dias, também deixa para ele a chave desse grupo, criptografada. Tudo isso vence em 30 dias e é apagado sozinho, no máximo um dia depois.</p>
 <p>
-  Se o app não conseguir enviar essa cópia em 7 dias diferentes, mesmo com conexão, ele apaga a conta mesmo assim e diz se algo pode ter ficado sem limpar. Para isso precisa ainda ter a sua sessão. A espera por muitos envios juntos não conta. Se você entrar de novo antes de terminar, a exclusão é cancelada. Se a sessão for perdida, o app avisa para você entrar e apagar a conta de novo. Seus grupos podem continuar vendo seu nome e sua foto. O que ficar na caixa expira em 30 dias.
+  Se o app não conseguir enviar essa cópia em 7 dias diferentes, mesmo com conexão, ele apaga a conta mesmo assim e diz se algo pode ter ficado sem limpar. Para isso precisa ainda ter a sua sessão. A espera por muitos envios juntos não conta. Se você entrar de novo antes de terminar, a exclusão é cancelada. Se a sessão for perdida, o app avisa. Se você entrava com Google ou Apple, entre e apague a conta de novo. Se era convidado, não dá para entrar de novo: essa conta, sem e-mail nem nome, pode ficar no servidor. Seus grupos podem continuar vendo seu nome e sua foto. O que ficar na caixa expira em 30 dias.
 </p>
 <p>Se no telefone ficar outra conta ou um convidado, fica guardada nele por 30 dias uma impressão da conta excluída (não o identificador nem seus dados), só para que seus grupos continuem vendo-a como “Conta excluída”. Enquanto a exclusão não termina, seu telefone guarda o identificador da conta, sua sessão da caixa (com seu e-mail, se você entrou com Google ou Apple) e, criptografado, o que falta enviar aos seus grupos. Se a exclusão for cancelada ou não puder ser concluída, o app continua tentando esse envio quando você o abre com uma conta, até 30 dias depois do seu pedido. Depois descarta.</p>
 <p>

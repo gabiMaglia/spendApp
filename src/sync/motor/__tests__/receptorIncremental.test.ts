@@ -401,8 +401,8 @@ describe('V1 (verifier, segunda tanda): restaurar backup con la misma clave deja
       format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: Date.now(),
       groups: [grupo()], expenses: [], payments: [], users: [],
       personalEntries: [], personalBudget: { currency: 'ARS', monthlyAmount: 0, includeOwedToMe: false },
-      recurring: [], comments: [],
-      // Sin `ownerId`/`groupKeys`: no dispara el bloque de adopción de
+      recurring: [], comments: [], ownerId: 'u1',
+      // Propio pero sin `groupKeys`: no dispara el bloque de adopción de
       // claves/re-entrada — lo que se prueba acá es el reset del drenaje,
       // no ese camino (que sí llama a `marcarConTopic` cuando adopta algo).
     };

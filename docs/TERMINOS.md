@@ -6,15 +6,16 @@
 > responsabilidad, ley aplicable— la tiene que revisar un abogado.** Lo que garantizo es que no
 > afirma nada que el código contradiga.
 
-**Última actualización:** [fecha de publicación]
+**Última actualización:** 29 de diciembre de 2026
 **Contacto:** gab.maglia@gmail.com
 
 ---
 
 ## 1 · Qué es HushSplit
 
-Una app para anotar y dividir gastos entre personas. **Funciona en tu teléfono**: tus gastos no
-están en ningún servidor nuestro: viajan cifrados, y nosotros no vemos lo que cargás.
+Una app para anotar y dividir gastos entre personas. **Funciona en tu teléfono**. Para llegar
+a los demás, tus gastos viajan cifrados y quedan un tiempo, también cifrados, en nuestro servidor. No
+los podemos leer.
 
 ## 2 · Es una herramienta de registro, no un medio de pago
 
@@ -38,15 +39,14 @@ Esto tiene dos consecuencias que conviene entender antes de usarla:
 - Cargar datos que tengas derecho a cargar. Si sumás a alguien a un grupo, sus gastos y su nombre
   van a quedar en los teléfonos de los demás integrantes.
 - No usar la app para nada ilegal.
-- Cuidar tu teléfono: quien tenga acceso a él desbloqueado tiene acceso a tus datos, porque están
-  ahí y no detrás de un servidor.
+- Cuidar tu teléfono: quien tenga acceso a él desbloqueado puede ver tus datos.
 
 ## 5 · Lo que no garantizamos
 
 La app se ofrece **como está**. En particular, y siendo concretos en vez de genéricos:
 
 - **La sincronización depende de que los teléfonos se conecten.** Si alguien no abre la app, sus
-  cambios no llegan. Los paquetes pendientes **caducan a los 30 días**.
+  cambios no llegan. Los paquetes pendientes **vencen a los 30 días**.
 - **Puede haber diferencias temporales entre dos teléfonos** hasta que sincronizan. La app resuelve
   los conflictos automáticamente, pero durante un rato dos personas pueden ver números distintos.
 - **No garantizamos que los cálculos sirvan para nada legal o contable.** Es una herramienta para
@@ -54,7 +54,7 @@ La app se ofrece **como está**. En particular, y siendo concretos en vez de gen
 
 ## 6 · Cuenta y borrado
 
-Entrás con Google o con Apple. Podés borrar tu cuenta desde Ajustes; lo que ese borrado alcanza y
+Entrás con Google, con Apple o como invitado. Podés borrar tu cuenta desde **Yo → Borrar cuenta**; lo que ese borrado alcanza y
 lo que no está detallado en la [política de privacidad](PRIVACIDAD.md).
 
 ## 7 · Precio

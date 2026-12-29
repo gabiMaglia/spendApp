@@ -241,7 +241,7 @@ describe('restaurar mi respaldo real limpia lo que metió un archivo', () => {
   };
 
   describe.each(Object.entries(cadenas))('con %s', (_, fantasmas) => {
-    it.each([['v1', undefined], ['propio falsificado', YO]])('metido por un %s', async (_v, ownerId) => {
+    it.each([['archivo sin dueño', undefined], ['propio falsificado', YO]])('metido por un %s', async (_v, ownerId) => {
       await sembrar('mio');
       const real = buildBackup();
       const antes = deudas('mio');
@@ -275,7 +275,7 @@ describe('restaurar mi respaldo real limpia lo que metió un archivo', () => {
     });
 
     it.each([
-      ['v1', undefined, false], ['propio falsificado', YO, false], ['ajeno, sin tener el grupo', 'otra-cuenta', true],
+      ['archivo sin dueño, sin tener el grupo', undefined, true], ['propio falsificado', YO, false], ['ajeno, sin tener el grupo', 'otra-cuenta', true],
     ])('metido por un %s', async (_v, ownerId, limpio) => {
       await sembrar('mio');
       const real = buildBackup();

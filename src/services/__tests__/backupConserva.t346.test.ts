@@ -13,7 +13,8 @@ import { usePersonalStore } from '@/src/store/personalStore';
 import { useArchiveStore } from '@/src/store/archiveStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { flushScopedWrites } from '@/src/store/userScope';
-import { restaurarAlias, aliasPersistidos } from '@/src/store/identityAlias';
+import { mergeAccounts } from '@/src/store/accountLink';
+import { recargarAlias, aliasPersistidos } from '@/src/store/identityAlias';
 import { listPeers, savePeer } from '@/src/sync/contactos/contactPeers';
 import { estaPendienteDeDrenaje } from '@/src/sync/motor/pendingDrain';
 import { marcarPublicacionPendiente, marcarSalidaPendiente, anotarAnuncio, gruposConPublicacionPendiente, salidasPendientes, anunciosPendientes } from '@/src/sync/motor/publicacionPendiente';
@@ -103,7 +104,8 @@ describe('un grupo que no está en el archivo', () => {
     const archivo = exportar();
     await sembrar('nuevo', [YO, 'beto']);
     savePeer('beto', { secret: 's2' }); savePeer('sin-grupo', { secret: 's3' });
-    restaurarAlias(['mi-invitado']);
+    mergeAccounts('mi-invitado', YO);
+    recargarAlias();
 
     restaurar(archivo);
 

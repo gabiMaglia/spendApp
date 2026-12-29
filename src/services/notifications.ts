@@ -136,6 +136,8 @@ export function isEnabled(notice: Notice): boolean {
      * vez por desvío (`sync/clockNotice.ts`), así que no puede volverse ruido.
      */
     case 'clock_off': return true;
+    // T-207: puede ser que el contacto guardado no sea quien dice. Sin toggle.
+    case 'contacto_cambio': return true;
     // T-136: es sobre a qué grupo entrás; mismo dominio que `joined`.
     case 'group_key_conflict': return s.notifInvites;
     // T-058: es sobre a qué grupo pertenecés de ahora en más — mismo dominio
@@ -283,6 +285,21 @@ export async function announceJoinStalled(groupId: string, groupName: string, in
   if (yaSeAviso(clave)) return 0;
   marcarAvisado(clave);
   return announce([{ kind: 'join_claim_stalled', groupId, groupName, inviteToken }]);
+}
+
+/** T-207: una vez por persona y por teléfono (`claves`), aunque la tarjeta vuelva a llegar. */
+export async function announceContactoCambio(userId: string, name: string, claves: string): Promise<number> {
+  const clave = `contacto_cambio|${userId}|${claves}`;
+  if (yaSeAviso(clave)) return 0;
+  marcarAvisado(clave);
+  return announce([{ kind: 'contacto_cambio', userId, name }]);
+}
+
+/** Se escaneó su QR: no queda nada que resolver. */
+export function resolverContactoCambio(userId: string): void {
+  try {
+    useNoticeInboxStore.getState().markReadWhere(i => i.notice.kind === 'contacto_cambio' && i.notice.userId === userId);
+  } catch { /* best effort, como el resto */ }
 }
 
 /**

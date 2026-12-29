@@ -24,6 +24,7 @@ import { useGroupStore } from '@/src/store/groupStore';
 import { useUserStore } from '@/src/store/userStore';
 import { useGroupKeyStore } from '@/src/store/groupKeyStore';
 import { announceGroupToContacts } from '@/src/sync/motor/relayEngine';
+import { avisarSinComprobar } from '@/src/screens/contact/preguntarPorContacto';
 import { UserAvatar } from '@/src/components/UserAvatar';
 import { useTranslation } from 'react-i18next';
 import { syncedNow } from '@/src/utils/syncedClock';
@@ -136,6 +137,7 @@ export default function NewGroupScreen() {
     void announceGroupToContacts(id);
 
     router.back();
+    avisarSinComprobar(t, elegidos);
     return true;
   }
 

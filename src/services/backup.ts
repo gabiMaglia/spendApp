@@ -180,9 +180,13 @@ export function applyBackup(backup: BackupFile): void {
   useUserStore.setState({ users: conservado.users });
   useUserStore.getState().mergeUsers(archivo.users);
 
-  usePersonalStore.setState({ entries: [] });
-  usePersonalStore.getState().mergeEntries(backup.personalEntries);
-  usePersonalStore.getState().setBudget(backup.personalBudget);
+  // PO 2026-12-29 (T-427): uno ajeno no toca mis gastos personales ni mi presupuesto.
+  const propio = !esRespaldoAjeno(backup);
+  if (propio) {
+    usePersonalStore.setState({ entries: [] });
+    usePersonalStore.getState().mergeEntries(backup.personalEntries);
+    usePersonalStore.getState().setBudget(backup.personalBudget);
+  }
 
   // Plantillas recurrentes y comentarios, con el mismo criterio: si el backup no
   // los trae (es anterior a estas features), de sus grupos y de lo personal no
@@ -217,7 +221,7 @@ export function applyBackup(backup: BackupFile): void {
   // El nombre del perfil sale de authStore (no de userStore): refrescar el
   // usuario de sesión con su registro restaurado, si viene en el backup.
   const current = useAuthStore.getState().currentUser;
-  if (current && !esRespaldoAjeno(backup)) {
+  if (current && propio) {
     const restored = backup.users.find(u => u.id === current.id);
     if (restored) useAuthStore.getState().setUser(restored);
   }
@@ -240,7 +244,7 @@ export function applyBackup(backup: BackupFile): void {
    * las de otra persona sería el mismo tipo de apropiación que adoptar su
    * clave de grupo, sólo que de la cuenta en vez del grupo.
    */
-  if (backup.ownerId !== undefined && esYo(backup.ownerId)) {
+  if (propio) {
     if (backup.archived) {
       const { ids: archivados, reasons } = archivadoCon(ids, backup.archived);
       useArchiveStore.getState().restore(archivados, reasons);
@@ -333,17 +337,15 @@ export function applyBackup(backup: BackupFile): void {
       void anunciarMiTarjeta();
     }
 
-    if (backup.aliases) {
-      // Con grupos conservados, mis identidades de ahora siguen siendo mías en ellos.
-      restaurarAlias(ids.size > 0 ? [...aliasPersistidos(), ...backup.aliases] : backup.aliases);
-    }
+    // El dueño del archivo ya era yo: si es una cuenta vieja mía, lo sigue siendo.
+    if (backup.aliases) restaurarAlias([...backup.aliases, backup.ownerId!]);
   }
 
   // El respaldo puede traer un traspaso sin el viejo archivado (T-311). Va al
   // final: ya están el archivado del archivo y mis alias. Antes sale la marca
   // que un traspaso de la 1.0.9 nunca publicó (T-383).
   if (current) {
-    if (backup.ownerId !== undefined && esYo(backup.ownerId)) {
+    if (propio) {
       republicarMarcasDeTraspaso(current.id, { trasRestaurar: true });
     }
     archivarTraspasados(current.id);
