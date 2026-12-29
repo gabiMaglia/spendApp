@@ -11,14 +11,17 @@ las versiones anteriores repetían algunos envíos y escriben más de lo necesar
 ```sql
 select coalesce(max(bytes), 0) <= 25 * 1024 * 1024  as se_puede_aplicar,
        pg_size_pretty(coalesce(max(bytes), 0))      as dia_mas_cargado,
-       count(*)                                     as dias_medidos
+       count(*)                                     as dias_medidos,
+       current_setting('timezone')                  as zona_horaria,
+       current_setting('server_version')            as version
   from public.relay_write_stats
  where role = 'authenticated';
 ```
 
 Esperado: `se_puede_aplicar` = `true`. Mira el día en que más se escribió de los últimos 90,
-sumando **todas** las cuentas. Si da `false`, **no seguir** y avisar: hay que ver si es uso
-normal repartido entre mucha gente o una sola cuenta.
+sumando **todas** las cuentas. Si da `false`, **no seguir** y avisar. No significa que haya un
+abuso: puede ser uso normal repartido entre varias personas, y el tope es por cuenta.
+`zona_horaria` y `version` son sólo para anotar (se probó con Postgres 17).
 
 ## 2. El paso
 
@@ -29,13 +32,24 @@ correr más de una vez.
 ## 3. Verificación posterior
 
 ```sql
-select c.enforce and c.bytes_per_day = 52428800
-         and position('bytes_per_day' in p.prosrc) > 0 as tope_diario_activo
-  from public.relay_quota_config c, pg_proc p
- where p.oid = 'public.relay_enforce_quota()'::regprocedure;
+select c.enforce
+         and position('bytes_per_day' in p.prosrc) > 0
+         and position('auth.users' in p.prosrc) > 0
+         and coalesce('TimeZone=UTC' = any(p.proconfig), false)
+         and coalesce('TimeZone=UTC' = any(g.proconfig), false)
+         and exists (select 1 from pg_trigger t
+                      where t.tgrelid = 'public.envelopes'::regclass
+                        and t.tgname = 'envelopes_a_quota'
+                        and t.tgfoid = p.oid
+                        and t.tgenabled = 'O') as tope_diario_activo,
+       pg_size_pretty(c.bytes_per_day)         as tope_por_dia
+  from public.relay_quota_config c, pg_proc p, pg_proc g
+ where p.oid = 'public.relay_enforce_quota()'::regprocedure
+   and g.oid = 'public.purge_relay_quota()'::regprocedure;
 ```
 
-Esperado: una fila, `true`.
+Esperado: una fila, `tope_diario_activo` = `true` y `tope_por_dia` = `50 MB` (u otro, si lo
+cambiaste).
 
 Por último, abrir la app, cargar un gasto en un grupo compartido y ver que llega al otro
 teléfono.
@@ -48,12 +62,17 @@ select case when pg_database_size(current_database()) < 400 * 1024 * 1024
        pg_size_pretty(pg_database_size(current_database()))          as base_entera,
        pg_size_pretty(pg_total_relation_size('public.envelopes'))    as buzon,
        (select count(*) from public.relay_quota_daily d, public.relay_quota_config c
-         where d.day = current_date and d.bytes > c.bytes_per_day * 0.8) as cuentas_cerca_del_tope;
+         where d.day = (now() at time zone 'utc')::date and d.bytes > c.bytes_per_day * 0.8) as cuentas_cerca_del_tope;
 ```
 
 Esperado: `OK` y `cuentas_cerca_del_tope` = 0. Los 400 MB son para el plan gratuito, que
-incluye 500 MB de base; en uno pago se puede subir. Según su documentación, Supabase además
-avisa por mail al pasarse de la cuota del plan.
+incluye 500 MB de base; en uno pago se puede subir. Según su documentación, al pasarse de la
+cuota Supabase avisa por mail y da un plazo; si no se resuelve, puede dejar de responder los
+pedidos de todo el proyecto (error 402).
+
+El tope demora un abuso, no lo hace inofensivo: una sola cuenta escribiendo 50 MB todos los
+días pasa los 500 MB en unos 10 días. El disco de 2 GB tampoco es todo para los sobres:
+incluye lo que Postgres usa para sí. Conviene mirar esta consulta una vez por semana.
 
 ## 5. Qué nota la gente
 
@@ -61,6 +80,9 @@ avisa por mail al pasarse de la cuota del plan.
   gastos.
 - **Quien llegue al tope:** la app guarda todo en el teléfono y sigue recibiendo lo de los
   demás, pero lo suyo no sale hasta las 00:00 UTC (21:00 en Argentina). No pierde gastos.
+  Hoy la app no le avisa que llegó al tope, y cada reintento vuelve a subir el envío.
+- **Quien borra su cuenta:** nada. La app manda lo último antes de borrarla. Lo que se
+  intente publicar después con esa cuenta se rechaza.
 - **1.0.10 y anteriores:** igual. El rechazo es el mismo que ya daban los topes por minuto y
   por hora, y esas versiones ya lo reconocen y reintentan solas.
 
@@ -83,15 +105,17 @@ Esperado: `false`.
 
 ## Qué NO cubre
 
-- Muchas cuentas a la vez: cada una tiene su tope. Crear cuentas de invitado pide captcha y
+- Muchas cuentas, a la vez o una tras otra: cada cuenta nueva tiene su tope. Crear cuentas de invitado pide captcha y
   Supabase las limita por IP (Authentication → Rate Limits).
 - Cuánto se lee del buzón: sólo se limita lo que se escribe.
 
 ## Qué se probó
 
-En un Postgres embebido, no en Supabase: Docker no arrancaba en esta máquina. Se aplicaron
+En un Postgres 17 embebido, no en Supabase: Docker no arrancaba en esta máquina. Se aplicaron
 todas las migraciones, 016 dos veces, la vuelta atrás y 016 otra vez. Sin 016 entran 80 MB en
 un día; con 016 cortan a los 50 MB, sólo para esa cuenta, y al día siguiente vuelve a publicar.
+Borrar la cuenta y seguir con el mismo token, o cambiar la zona horaria en cada envío, ya no
+da más lugar: sin el arreglo entraban unos 150 y 100 MB.
 Las consultas de este instructivo se ejecutaron tal como están. **No se probó contra
 producción** ni con la app hablándole a un servidor con el tope.
 

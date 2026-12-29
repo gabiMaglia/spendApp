@@ -6,7 +6,7 @@
  * vault, net): NO reemplaza a `scripts/supabase-int.sh 016`.
  *
  * PGlite no es dependencia del proyecto. Desde una carpeta temporal:
- *   npm i --ignore-scripts @electric-sql/pglite
+ *   npm i --ignore-scripts @electric-sql/pglite@0.3.16   # Postgres 17, como Supabase
  *   cp <repo>/tools/supabase-int/016.pglite.mjs . && node 016.pglite.mjs <repo>
  */
 /* eslint-disable import/no-unresolved -- PGlite se instala aparte, ver arriba */
@@ -44,37 +44,43 @@ let e=await falla(pega('016_tope_diario.sql'));
 ok('sin 014 no se aplica y lo dice',/falta correr 014/.test(e?.message),e?.message);
 ok('  y no deja nada a medias',(await q("select 1 from information_schema.columns where column_name='bytes_per_day'")).length===0);
 await pega('014_buzon_topes.sql');
-const def=async()=>(await q("select pg_get_functiondef('public.relay_enforce_quota()'::regprocedure) d"))[0].d;
+const def=async()=>(await q("select string_agg(pg_get_functiondef(oid),'' order by proname) d from pg_proc where proname in ('relay_enforce_quota','purge_relay_quota')"))[0].d;
 const permisos=async()=>JSON.stringify(await q(`select p.oid::regprocedure::text f, r, has_function_privilege(r,p.oid,'execute') x from pg_proc p, unnest(array['anon','authenticated']) r where pronamespace='public'::regnamespace order by 1,2`)
   .then(async a=>[a,await q(`select c.relname, r, has_table_privilege(r,c.oid,'select, insert, update, delete') x from pg_class c, unnest(array['anon','authenticated']) r where relnamespace='public'::regnamespace and relkind='r' order by 1,2`)]));
 const def14=await def(), perm14=await permisos();
 
 const A='00000000-0000-0000-0000-00000000000a',B='00000000-0000-0000-0000-00000000000b',C='00000000-0000-0000-0000-00000000000c';
 const MB=1048576;
+const crear=async(...us)=>{for(const u of us)await q('insert into auth.users values($1) on conflict do nothing',[u])};
+await crear(A,B,C);
 let k=0;
-const publica=(uid,bytes,role='authenticated')=>falla(db.transaction(async t=>{
+/** `zona`: lo que PostgREST hace con el encabezado `Prefer: timezone=`. */
+const publica=(uid,bytes,role='authenticated',zona='UTC')=>falla(db.transaction(async t=>{
+  await t.query("select set_config('timezone',$1,true)",[zona]);
   await t.query("select set_config('request.jwt.claims',$1,true)",[uid?JSON.stringify({sub:uid,role}):'']);
   await t.exec('set local role '+role);
   await t.query("select * from public.publish_envelope($1,$2,'d_abc')",['t'+(++k),'x'.repeat(bytes)]);
 }));
 /** Cierra las ventanas de minuto y hora, como hace el reloj: queda sólo el día. */
 const otraHora=()=>db.exec('delete from public.relay_quota');
-const abuso=async(uid,mb)=>{let n=0,err=null;for(;n<mb;n++){await otraHora();err=await publica(uid,MB-1000);if(err)break;}return{n,err}};
+const abuso=async(uid,mb,zona)=>{let n=0,err=null;for(;n<mb;n++){await otraHora();err=await publica(uid,MB-1000,'authenticated',zona);if(err)break;}return{n,err}};
+const borrarCuenta=uid=>db.transaction(async t=>{await t.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:uid,role:'authenticated'})]);await t.query('select public.delete_my_account()')});
 
 let r=await abuso(A,80); ok('ANTES de 016: 80 MB en un día entran sin freno',r.n===80,r.n);
 const sobres14=(await q('select count(*)::int n from public.envelopes'))[0].n;
 
 // Las consultas del instructivo, tal cual.
 const md=lee('016_instructivo.md'); const sql=[...md.matchAll(/```sql\n([\s\S]*?)```/g)].map(m=>m[1]);
-ok('instructivo: 5 consultas',sql.length===5,sql.length);
-let p=(await q(sql[0]))[0]; ok('previa: con un día de 80 MB dice que NO',p.se_puede_aplicar===false,p); console.log('     ',p);
+const consulta=t=>{const c=sql.filter(x=>x.includes(t));ok(`instructivo: hay una consulta «${t}»`,c.length===1,c.length);return c[0]};
+const PREVIA=consulta('se_puede_aplicar'),ACTIVO=consulta('tope_diario_activo'),TANTO=consulta('cuentas_cerca_del_tope'),CAMBIAR=consulta('update public.relay_quota_config'),SIGUE=consulta('sigue_el_tope_diario');
+let p=(await q(PREVIA))[0]; ok('previa: con un día de 80 MB dice que NO',p.se_puede_aplicar===false,p); console.log('     ',p);
 await db.exec('update public.relay_write_stats set bytes=3000000');
-p=(await q(sql[0]))[0]; ok('previa: con uso normal dice que sí',p.se_puede_aplicar===true,p);
+p=(await q(PREVIA))[0]; ok('previa: con uso normal dice que sí',p.se_puede_aplicar===true,p);
 await db.exec('delete from public.relay_write_stats');
-p=(await q(sql[0]))[0]; ok('previa: sin datos dice que sí, con 0 días',p.se_puede_aplicar===true&&Number(p.dias_medidos)===0,p);
+p=(await q(PREVIA))[0]; ok('previa: sin datos dice que sí, con 0 días',p.se_puede_aplicar===true&&Number(p.dias_medidos)===0,p);
 
 await pega('016_tope_diario.sql'); await pega('016_tope_diario.sql');
-ok('aplicada dos veces: verificación da true',(await q(sql[1]))[0]?.tope_diario_activo===true&&(await q(sql[1])).length===1);
+ok('aplicada dos veces: verificación da true',(await q(ACTIVO))[0]?.tope_diario_activo===true&&(await q(ACTIVO)).length===1);
 ok('no borró sobres',(await q('select count(*)::int n from public.envelopes'))[0].n===sobres14);
 ok('mismos permisos que antes',await permisos()===perm14);
 ok('una sola versión de la función',(await q("select 1 from pg_proc where proname='relay_enforce_quota'")).length===1);
@@ -100,25 +106,48 @@ await otraHora();
 e=await publica(null,10,'anon'); ok('sin sesión sigue sin poder publicar',/permission denied/.test(e?.message),e?.message);
 await db.exec('update public.relay_quota_config set bytes_per_day=1000'); e=await publica(A,2000);
 ok('cambiar el tope vale en el momento',e?.code==='PT429');
-await db.exec(sql[3]); ok('  el ejemplo del instructivo lo deja en 100 MB',Number((await q('select bytes_per_day b from public.relay_quota_config'))[0].b)===100*MB&&(await publica(A,2000))===null);
+await db.exec(CAMBIAR); ok('  el ejemplo del instructivo lo deja en 100 MB',Number((await q('select bytes_per_day b from public.relay_quota_config'))[0].b)===100*MB&&(await publica(A,2000))===null);
 await db.exec('update public.relay_quota_config set bytes_per_day=52428800');
 await pega('016_tope_diario.sql');
-p=(await q(sql[2]))[0]; ok('consulta de cada tanto',['OK','REVISAR'].includes(p.estado)&&Number(p.cuentas_cerca_del_tope)===0,p); console.log('     ',p);
+p=(await q(TANTO))[0]; ok('consulta de cada tanto',['OK','REVISAR'].includes(p.estado)&&Number(p.cuentas_cerca_del_tope)===0,p); console.log('     ',p);
 await q('update public.relay_quota_daily set bytes=50000000 where uid=$1 and day=current_date',[C]);
-ok('  cuenta a quien está cerca del tope',Number((await q(sql[2]))[0].cuentas_cerca_del_tope)===1);
-await q('insert into auth.users values($1)',[C]);
-await db.transaction(async t=>{await t.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:C,role:'authenticated'})]);await t.query('select public.delete_my_account()')});
+ok('  cuenta a quien está cerca del tope',Number((await q(TANTO))[0].cuentas_cerca_del_tope)===1);
+await borrarCuenta(C);
 ok('borrar la cuenta borra su contador',(await q('select 1 from public.relay_quota_daily where uid=$1',[C])).length===0);
-await pega('014_buzon_topes.sql'); ok('re-pegar 014 la deshace, y la verificación lo dice',(await q(sql[1]))[0].tope_diario_activo===false);
+
+// QA, 1ª vuelta. 1) Borrar la cuenta y seguir con el mismo token.
+const D='00000000-0000-0000-0000-00000000000d',E='00000000-0000-0000-0000-00000000000e',F='00000000-0000-0000-0000-00000000000f';
+await crear(D,E,F);
+let total=0; for(let i=0;i<3;i++){ total+=(await abuso(D,60)).n; await borrarCuenta(D).catch(()=>{}); }
+ok('QA 1: borrar la cuenta no reinicia el tope (3 rondas)',total<=50,total+' MB');
+e=await publica(D,10); ok('  la cuenta borrada no publica más, con 401',e?.code==='PT401',e?.code);
+ok('  y no deja contadores a su nombre',(await q('select 1 from public.relay_quota where uid=$1 union all select 1 from public.relay_quota_daily where uid=$1',[D])).length===0);
+// 2) La zona horaria la elige quien pide.
+total=0; for(const z of ['UTC','Pacific/Kiritimati','Etc/GMT+12','Asia/Kolkata']) total+=(await abuso(E,60,z)).n;
+ok('QA 2: cambiar de zona no da otro día',total<=50,total+' MB');
+total=0; for(let i=0;i<3;i++){ total+=(await abuso(F,60,'<-20>+20')).n; await db.exec('select public.purge_relay_quota()'); }
+ok('QA 2: ni la purga borra el día en curso',total<=50,total+' MB');
+await crear(D); await otraHora(); total=0;
+for(const z of ['UTC','Asia/Kolkata','Asia/Kathmandu']) for(let i=0;i<30;i++){ await db.exec("delete from public.relay_quota where granularity='m'"); if(await publica(D,MB-1000,'authenticated',z)) break; total++; }
+ok('QA 2: ni otra ventana de una hora',total<=20,total+' MB');
+await q("delete from public.relay_write_stats"); await publica(A,10,'authenticated','Pacific/Kiritimati');
+ok('  la estadística por día también es UTC',(await q("select 1 from public.relay_write_stats where day=(now() at time zone 'UTC')::date")).length===1);
+await db.exec("set timezone='Pacific/Kiritimati'; select public.purge_relay_quota(); reset timezone");
+ok('  la purga desde otra zona no borra el día en curso',(await q('select 1 from public.relay_quota_daily where uid=$1',[E])).length===1);
+await db.exec('alter table public.envelopes disable trigger envelopes_a_quota');
+ok('la verificación nota el trigger apagado',(await q(ACTIVO))[0].tope_diario_activo===false);
+await db.exec('alter table public.envelopes enable trigger envelopes_a_quota');
+
+await pega('014_buzon_topes.sql'); ok('re-pegar 014 la deshace, y la verificación lo dice',(await q(ACTIVO))[0].tope_diario_activo===false);
 await otraHora(); ok('  y se puede publicar igual',(await publica(A,10))===null);
 await pega('016_tope_diario.sql');
 
 await pega('016_rollback.sql'); await pega('016_rollback.sql');
-ok('vuelta atrás: función idéntica a la de 014',await def()===def14);
-ok('  consulta da false',(await q(sql[4]))[0].sigue_el_tope_diario===false);
+ok('vuelta atrás: cuota y purga idénticas a como estaban',await def()===def14);
+ok('  consulta da false',(await q(SIGUE))[0].sigue_el_tope_diario===false);
 ok('  sin columnas nuevas',(await q("select 1 from information_schema.columns where table_schema='public' and (column_name='bytes_per_day' or (table_name='relay_quota_daily' and column_name='bytes'))")).length===0);
 ok('  mismos permisos',await permisos()===perm14);
 await otraHora(); ok('  se puede publicar',(await publica(A,10))===null);
-await pega('016_tope_diario.sql'); ok('y volver a aplicarla',(await q(sql[1]))[0].tope_diario_activo===true);
+await pega('016_tope_diario.sql'); ok('y volver a aplicarla',(await q(ACTIVO))[0].tope_diario_activo===true);
 console.log(mal?`\n${mal} MAL`:'\nTODO BIEN');
 process.exitCode=mal?1:0;

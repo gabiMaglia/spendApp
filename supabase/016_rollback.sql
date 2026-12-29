@@ -1,6 +1,7 @@
 -- ---------------------------------------------------------------------------
 -- Vuelta atrás de 016: saca el tope diario y deja la función como en 014.
--- Los topes por minuto y por hora siguen. No se borra ningún sobre.
+-- Los topes por minuto y por hora siguen, y vuelven a poder saltearse borrando la
+-- cuenta o cambiando la zona horaria. No se borra ningún sobre.
 -- ---------------------------------------------------------------------------
 
 begin;
@@ -84,6 +85,8 @@ begin
   return new;
 end;
 $$;
+
+alter function public.purge_relay_quota() reset timezone;
 
 -- Al final: la función de 016 usa estas columnas.
 alter table public.relay_quota_config drop column if exists bytes_per_day;

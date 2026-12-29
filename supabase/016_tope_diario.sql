@@ -3,19 +3,30 @@
 --
 -- QUÉ ARREGLA
 -- La cuota era por minuto y por hora (011a): 20 MB por hora son 480 MB por día,
--- y los sobres duran 30 días. En el plan gratuito el disco es de 2 GB y al 95 %
--- Supabase deja la base en sólo lectura: una sola cuenta abusando frenaba la
--- sincronización de todos en unos 4 días.
+-- y los sobres duran 30 días. Una sola cuenta abusando llenaba en unos 4 días el
+-- disco de 2 GB del plan gratuito, y con el disco lleno la base queda en sólo
+-- lectura: nadie sincroniza.
+-- Además, los topes se podían saltear de dos maneras: borrando la cuenta y
+-- siguiendo con el mismo token, o pidiendo otra zona horaria en cada envío.
 --
--- CUÁNTO: 50 MB por día UTC y por cuenta. En 30 días son 1,5 GB, menos que el
--- disco. Se cambia sin volver a correr nada:
+-- CUÁNTO: 50 MB por día UTC y por cuenta. Demora el abuso, no lo hace inofensivo:
+-- una cuenta en el tope todos los días pasa los 500 MB de base del plan gratuito
+-- en unos 10 días. Por eso el instructivo trae una consulta para mirar cada tanto.
+-- Se cambia sin volver a correr nada:
 --   update public.relay_quota_config set bytes_per_day = 100 * 1024 * 1024;
+--
+-- CUENTA BORRADA: el token sigue siendo válido hasta que vence (una hora, por
+-- defecto). Ahora no puede publicar: 401 `relay_account_deleted`. La app publica
+-- lo último ANTES de borrar la cuenta, así que no pierde nada.
+--
+-- ZONA HORARIA: PostgREST deja que quien pide elija la de la sesión. Los topes, la
+-- estadística y la purga usan siempre UTC.
 --
 -- QUÉ NO CAMBIA: los topes por minuto y por hora, el código del rechazo (429),
 -- permisos, triggers, sobres ni lecturas. El total del día va en la fila que
 -- `relay_quota_daily` ya guardaba por cuenta, sin topic, y se borra con ella.
 --
--- QUÉ NO CUBRE: muchas cuentas a la vez (crearlas pide captcha y tiene su propio
+-- QUÉ NO CUBRE: muchas cuentas, a la vez o una tras otra (crearlas pide captcha y tiene su propio
 -- límite por IP) ni cuánto se lee.
 --
 -- Requiere 014. Idempotente. Si después se vuelve a correr 011a o 014, repetir
@@ -39,12 +50,13 @@ alter table public.relay_quota_config
 alter table public.relay_quota_daily
   add column if not exists bytes bigint not null default 0;
 
--- Igual que en 014 salvo lo que dice «016» y el total del día (`bytes`).
+-- Igual que en 014 salvo la zona horaria, lo que dice «016» y el total del día.
 create or replace function public.relay_enforce_quota()
 returns trigger
 language plpgsql
 security definer
 set search_path = public
+set timezone = 'UTC'
 as $$
 declare
   v_role     text   := coalesce(auth.jwt() ->> 'role', 'none');
@@ -71,6 +83,11 @@ begin
   -- lo corta 011b.
   if v_uid is null then
     return new;
+  end if;
+
+  -- 016: borrar la cuenta borra sus contadores, y el token sigue vivo un rato.
+  if not exists (select 1 from auth.users u where u.id = v_uid) then
+    raise exception 'relay_account_deleted' using errcode = 'PT401';
   end if;
 
   -- Upsert atómico con `returning`: dos inserts concurrentes del mismo uid se
@@ -131,5 +148,8 @@ begin
   return new;
 end;
 $$;
+
+-- La purga borra por fecha: tiene que ser la misma que usan los topes.
+alter function public.purge_relay_quota() set timezone = 'UTC';
 
 commit;
